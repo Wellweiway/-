@@ -1,0 +1,21 @@
+name: App R2 history client checks
+
+on:
+  pull_request:
+    paths:
+      - "index.html"
+      - "r2-history.js"
+      - "scripts/test_r2_history.cjs"
+      - ".github/workflows/app-history-check.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - name: Run offline R2 history tests
+        run: node scripts/test_r2_history.cjs
