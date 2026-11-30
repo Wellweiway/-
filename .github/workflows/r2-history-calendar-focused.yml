@@ -1,8 +1,7 @@
 name: Read-only 2021-2022 official calendar parser diagnostic
 on:
-  push:
-    paths:
-      - ".github/one-time/calendar-2021-2022-run.txt"
+  workflow_dispatch:
+
 permissions:
   contents: read
 jobs:
