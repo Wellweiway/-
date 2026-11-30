@@ -29,6 +29,23 @@ The generated monthly object paths look like:
 The sample prefix poc/ and the application's data/, Firebase, and
 data/series/closes.json are not modified.
 
+## Five-year production backfill workflow
+
+After the full-market pilot is reviewed, the separate
+`.github/workflows/r2-history-backfill.yml` workflow can populate the
+production `history/` prefix. Its default month list covers 60 complete
+calendar months from 2021-12 through 2026-11. The workflow runs one month at a
+time (`max-parallel: 1`) to avoid sending bursts of requests to TWSE and TPEx.
+Each month is a separate GitHub Actions job with a 90-minute timeout; failed
+months are reported individually, while completed months remain safely stored.
+
+The production prefix is distinct from `history-pilot/`. Each object is
+deterministic and uses conditional create-only writes: a rerun skips identical
+objects and refuses to overwrite different content. No delete operation is
+present. The workflow is manual-only and does not start automatically when
+code is merged. Run it only after reviewing the pilot's measured object count,
+storage size, and execution time.
+
 ## Why the pilot comes before five-year backfill
 
 The current sample POC tested five securities. This run measures the actual

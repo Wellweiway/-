@@ -1,11 +1,6 @@
 name: R2 full-market monthly history pilot
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - "tools/r2_poc/backfill_and_upload.py"
-      - ".github/workflows/r2-history-pilot.yml"
   pull_request:
     paths:
       - "tools/r2_history/**"
@@ -17,7 +12,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: r2-history-pilot
+  group: r2-history-pilot-${{ github.event_name }}
   cancel-in-progress: false
 
 jobs:
