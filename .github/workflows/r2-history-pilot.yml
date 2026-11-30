@@ -4,7 +4,6 @@ on:
   push:
     branches: [main]
     paths:
-      - "tools/r2_history/**"
       - "tools/r2_poc/backfill_and_upload.py"
       - ".github/workflows/r2-history-pilot.yml"
   pull_request:
