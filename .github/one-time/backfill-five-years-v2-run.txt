@@ -1,1 +1,0 @@
-One-time full five-year official TWSE/TPEx backfill using independent exchange calendars and corrected TWSE holiday parsing.
