@@ -3,6 +3,7 @@
 from datetime import date
 import hashlib
 import json
+import re
 import sys
 import tempfile
 import unittest
@@ -100,7 +101,7 @@ class FullMarketMonthTests(unittest.TestCase):
             "TPEx": "https://www.tpex.org.tw/storage/zh-tw/web/bulletin/trading_date/trading_date_113.htm",
         }
 
-    def build(self, fetched=None):
+    def build(self, fetched=None, archive_prefix="history-pilot"):
         return pilot.build_security_documents(
             pilot.PILOT_MONTH,
             self.days,
@@ -108,6 +109,7 @@ class FullMarketMonthTests(unittest.TestCase):
             self.calendars,
             self.month_days,
             fetched or self.fetched,
+            archive_prefix,
         )
 
     def test_creates_one_security_file_per_observed_market_code(self):
@@ -191,6 +193,54 @@ class FullMarketMonthTests(unittest.TestCase):
             client.objects[(pilot.EXPECTED_BUCKET, key)]["Body"],
             original,
         )
+
+    def test_production_history_prefix_accepts_exact_five_year_range(self):
+        self.assertEqual(
+            pilot.month_bounds("2021-12", "history")[0],
+            date(2021, 12, 1),
+        )
+        self.assertEqual(
+            pilot.month_bounds("2026-11", "history")[1],
+            date(2026, 11, 30),
+        )
+        self.assertEqual(
+            pilot.history_key("2024-11", "TWSE", "2330", "history"),
+            "history/2024-11/TWSE/2330.json",
+        )
+        self.assertEqual(
+            pilot.validate_history_key("history/2024-11/manifest.json"),
+            "history/2024-11/manifest.json",
+        )
+        for month in ("2021-11", "2026-12"):
+            with self.subTest(month=month), self.assertRaises(pilot.PilotError):
+                pilot.month_bounds(month, "history")
+
+    def test_pilot_prefix_stays_restricted_and_prefixes_do_not_overlap(self):
+        with self.assertRaises(pilot.PilotError):
+            pilot.month_bounds("2024-12", "history-pilot")
+        pilot_outputs, pilot_manifest = self.build()
+        production_outputs, production_manifest = self.build(archive_prefix="history")
+        self.assertIn("history-pilot/2024-11/manifest.json", pilot_outputs)
+        self.assertIn("history/2024-11/manifest.json", production_outputs)
+        self.assertFalse(set(pilot_outputs) & set(production_outputs))
+        self.assertEqual(pilot_manifest["kind"], "full_market_month_pilot")
+        self.assertEqual(production_manifest["kind"], "full_market_month_archive")
+        self.assertEqual(production_manifest["archive_prefix"], "history")
+
+    def test_production_backfill_workflow_is_manual_and_serial(self):
+        workflow_path = Path(__file__).resolve().parents[2] / ".github" / "workflows" / "r2-history-backfill.yml"
+        workflow = workflow_path.read_text(encoding="utf-8")
+        self.assertIn("workflow_dispatch:", workflow)
+        self.assertNotRegex(workflow, r"(?m)^  (push|schedule|pull_request):")
+        self.assertIn("max-parallel: 1", workflow)
+        self.assertIn("fromJSON(inputs.months_json)", workflow)
+        self.assertIn("--prefix history", workflow)
+        self.assertIn("timeout-minutes: 90", workflow)
+        self.assertIn('re.fullmatch(r"\\d{4}-\\d{2}", value)', workflow)
+        action_refs = re.findall(r"(?m)^\s+uses:\s+([^\s#]+)", workflow)
+        self.assertEqual(len(action_refs), 4)
+        for action_ref in action_refs:
+            self.assertRegex(action_ref, r"@[0-9a-f]{40}$")
 
     def test_write_outputs_refuses_existing_destination(self):
         outputs, _ = self.build()
