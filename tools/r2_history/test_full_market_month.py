@@ -128,6 +128,34 @@ class FullMarketMonthTests(unittest.TestCase):
         self.assertIn("history-pilot/2024-11/TPEx/006201.json", outputs)
         self.assertIn("history-pilot/2024-11/manifest.json", outputs)
 
+    def test_twse_calendar_description_overrides_ambiguous_last_trading_day_label(self):
+        payload = {
+            "queryYear": 2021,
+            "data": [
+                ["2021-02-05", "農曆春節前最後交易日", "2月8日及2月9日市場無交易，僅辦理結算交割作業。"],
+                ["2021-02-08", "農曆春節前最後交易日", "2月8日市場無交易，僅辦理結算交割作業。"],
+                ["2021-02-09", "農曆春節前最後交易日", "2月9日市場無交易，僅辦理結算交割作業。"],
+                ["2021-04-30", "勞動節", "5月1日適逢星期六，4月30日（星期五）補假1日。"],
+                ["2021-10-11", "國慶日", "10月10日適逢星期日，10月11日（星期一）補假1日。"],
+                ["2021-12-31", "中華民國開國紀念日", "111年1月1日適逢星期六，110年12月31日（星期五）補假1日。"],
+                ["2021-02-17", "農曆春節後開始交易日", "農曆春節後開始交易。"],
+            ],
+        }
+
+        class FakeCalendarHttp:
+            def get_json(self, url):
+                return payload, "2026-11-30T00:00:00Z", 1234
+
+        opened, closed, _ = pilot.poc.parse_twse_calendar(FakeCalendarHttp(), 2021)
+        self.assertIn(date(2021, 2, 5), opened)
+        self.assertIn(date(2021, 2, 17), opened)
+        for day in (
+            date(2021, 2, 8), date(2021, 2, 9), date(2021, 4, 30),
+            date(2021, 10, 11), date(2021, 12, 31),
+        ):
+            self.assertIn(day, closed)
+            self.assertNotIn(day, opened)
+
     def test_market_calendars_are_independent_and_coverage_uses_own_exchange(self):
         sessions = {
             "TWSE": self.days,
