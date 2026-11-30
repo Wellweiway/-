@@ -60,6 +60,24 @@ poc/delisted/TPEx/6457.json
 R2 object keys are create-once: an existing key with different content causes
 the run to stop. No delete operation or bucket policy change is performed.
 
+## Read-only verification after an upload attempt
+
+If the upload workflow ends with a public GET or CORS error, do not rerun the
+uploader immediately. A rerun downloads the official historical data again and
+the new `fetched_at` timestamps can make the generated object hashes differ
+from objects already stored in R2.
+
+The separate `r2-verify.yml` workflow runs
+`tools/r2_poc/verify_existing.py`. It checks the five fixed object keys using
+S3 HEAD/GET, validates the stored SHA-256 metadata and JSON, downloads each
+object through the public URL, and then checks CORS. It does not download TWSE
+or TPEx source data and does not upload, overwrite, or delete any R2 object.
+It also reports the exact object and HTTP status if a public GET fails.
+
+The verifier uses an explicit application User-Agent instead of urllib's
+default Python-urllib value. This is a diagnostic compatibility adjustment;
+it does not change bucket permissions or weaken the host/path allowlists.
+
 ## Cloudflare Dashboard CORS JSON
 
 In the Cloudflare Dashboard, open the R2 bucket's CORS settings and paste this
