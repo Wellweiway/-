@@ -110,7 +110,7 @@ class FullMarketMonthTests(unittest.TestCase):
     def build(self, fetched=None, archive_prefix="history-pilot"):
         return pilot.build_security_documents(
             pilot.PILOT_MONTH,
-            self.days,
+            {"TWSE": self.days, "TPEx": self.days},
             self.parsed,
             self.calendars,
             self.month_days,
@@ -127,6 +127,50 @@ class FullMarketMonthTests(unittest.TestCase):
         self.assertIn("history-pilot/2024-11/TPEx/6488.json", outputs)
         self.assertIn("history-pilot/2024-11/TPEx/006201.json", outputs)
         self.assertIn("history-pilot/2024-11/manifest.json", outputs)
+
+    def test_market_calendars_are_independent_and_coverage_uses_own_exchange(self):
+        sessions = {
+            "TWSE": self.days,
+            "TPEx": [self.days[1]],
+        }
+        outputs, manifest = pilot.build_security_documents(
+            pilot.PILOT_MONTH,
+            sessions,
+            self.parsed,
+            self.calendars,
+            self.month_days,
+            self.fetched,
+            "history-pilot",
+        )
+        twse = json.loads(outputs["history-pilot/2024-11/TWSE/2330.json"])
+        tpex = json.loads(outputs["history-pilot/2024-11/TPEx/6488.json"])
+        self.assertEqual([x["data_date"] for x in twse["bars"]], ["2024-11-01", "2024-11-04"])
+        self.assertEqual([x["data_date"] for x in tpex["bars"]], ["2024-11-04"])
+        tpex_closed = next(x for x in tpex["coverage"] if x["data_date"] == "2024-11-01")
+        self.assertEqual(tpex_closed["status"], "market_closed")
+        self.assertEqual(manifest["markets"]["TWSE"]["sessions"], 2)
+        self.assertEqual(manifest["markets"]["TPEx"]["sessions"], 1)
+        self.assertEqual(
+            manifest["trading_days_by_market"],
+            {"TWSE": ["2024-11-01", "2024-11-04"], "TPEx": ["2024-11-04"]},
+        )
+        self.assertIn("2024-11-01", manifest["trading_days"])
+        self.assertEqual(
+            pilot.market_sessions_for_month(
+                2022, 1,
+                {date(2022, 1, 26), date(2022, 1, 27), date(2022, 1, 28)},
+                {date(2022, 1, 31)},
+            ),
+            [date(2022, 1, 26), date(2022, 1, 27), date(2022, 1, 28)],
+        )
+        self.assertEqual(
+            pilot.market_sessions_for_month(
+                2022, 1,
+                {date(2022, 1, 26)},
+                {date(2022, 1, 27), date(2022, 1, 28), date(2022, 1, 31)},
+            ),
+            [date(2022, 1, 26)],
+        )
 
     def test_missing_source_row_is_unknown_not_fabricated(self):
         outputs, _ = self.build()
