@@ -110,7 +110,7 @@ class FullMarketMonthTests(unittest.TestCase):
     def build(self, fetched=None, archive_prefix="history-pilot"):
         return pilot.build_security_documents(
             pilot.PILOT_MONTH,
-            self.days,
+            {"TWSE": self.days, "TPEx": self.days},
             self.parsed,
             self.calendars,
             self.month_days,
@@ -127,6 +127,82 @@ class FullMarketMonthTests(unittest.TestCase):
         self.assertIn("history-pilot/2024-11/TPEx/6488.json", outputs)
         self.assertIn("history-pilot/2024-11/TPEx/006201.json", outputs)
         self.assertIn("history-pilot/2024-11/manifest.json", outputs)
+
+    def test_twse_calendar_description_overrides_ambiguous_last_trading_day_label(self):
+        payload = {
+            "queryYear": 2021,
+            "data": [
+                ["2021-02-05", "農曆春節前最後交易日", "2月8日及2月9日市場無交易，僅辦理結算交割作業。"],
+                ["2021-02-08", "農曆春節前最後交易日", "2月8日市場無交易，僅辦理結算交割作業。"],
+                ["2021-02-09", "農曆春節前最後交易日", "2月9日市場無交易，僅辦理結算交割作業。"],
+                ["2021-04-30", "勞動節", "5月1日適逢星期六，4月30日（星期五）補假1日。"],
+                ["2021-10-11", "國慶日", "10月10日適逢星期日，10月11日（星期一）補假1日。"],
+                ["2021-12-31", "中華民國開國紀念日", "111年1月1日適逢星期六，110年12月31日（星期五）補假1日。"],
+                ["2021-02-17", "農曆春節後開始交易日", "農曆春節後開始交易。"],
+            ],
+        }
+
+        class FakeCalendarHttp:
+            def get_json(self, url):
+                return payload, "2026-11-30T00:00:00Z", 1234
+
+        opened, closed, _ = pilot.poc.parse_twse_calendar(FakeCalendarHttp(), 2021)
+        self.assertIn(date(2021, 2, 5), opened)
+        self.assertIn(date(2021, 2, 17), opened)
+        for day in (
+            date(2021, 2, 8), date(2021, 2, 9), date(2021, 4, 30),
+            date(2021, 10, 11), date(2021, 12, 31),
+        ):
+            self.assertIn(day, closed)
+            self.assertNotIn(day, opened)
+
+    def test_market_calendars_are_independent_and_coverage_uses_own_exchange(self):
+        sessions = {
+            "TWSE": self.days,
+            "TPEx": [self.days[1]],
+        }
+        outputs, manifest = pilot.build_security_documents(
+            pilot.PILOT_MONTH,
+            sessions,
+            self.parsed,
+            self.calendars,
+            self.month_days,
+            self.fetched,
+            "history-pilot",
+        )
+        twse = json.loads(outputs["history-pilot/2024-11/TWSE/2330.json"])
+        tpex = json.loads(outputs["history-pilot/2024-11/TPEx/6488.json"])
+        self.assertEqual([x["data_date"] for x in twse["bars"]], ["2024-11-01", "2024-11-04"])
+        self.assertEqual([x["data_date"] for x in tpex["bars"]], ["2024-11-04"])
+        tpex_closed = next(x for x in tpex["coverage"] if x["data_date"] == "2024-11-01")
+        self.assertEqual(tpex_closed["status"], "market_closed")
+        self.assertEqual(manifest["markets"]["TWSE"]["sessions"], 2)
+        self.assertEqual(manifest["markets"]["TPEx"]["sessions"], 1)
+        self.assertEqual(
+            manifest["trading_days_by_market"],
+            {"TWSE": ["2024-11-01", "2024-11-04"], "TPEx": ["2024-11-04"]},
+        )
+        self.assertIn("2024-11-01", manifest["trading_days"])
+        january_weekdays = {
+            day for day in pilot.all_days(date(2022, 1, 1), date(2022, 1, 31))
+            if day.weekday() < 5
+        }
+        twse_sessions = {
+            date(2022, 1, 26), date(2022, 1, 27), date(2022, 1, 28)
+        }
+        tpex_sessions = {date(2022, 1, 26)}
+        self.assertEqual(
+            pilot.market_sessions_for_month(
+                2022, 1, twse_sessions, january_weekdays - twse_sessions
+            ),
+            sorted(twse_sessions),
+        )
+        self.assertEqual(
+            pilot.market_sessions_for_month(
+                2022, 1, tpex_sessions, january_weekdays - tpex_sessions
+            ),
+            sorted(tpex_sessions),
+        )
 
     def test_missing_source_row_is_unknown_not_fabricated(self):
         outputs, _ = self.build()

@@ -298,10 +298,32 @@ def parse_twse_calendar(
         detail = str(row[2]) if len(row) > 2 else ""
         if "債券" in label and "股票" not in label:
             continue
-        if "交易日" in label:
-            opened.add(event_day)
-        elif "市場無交易" in label or "放假" in detail or "不交易" in detail:
+
+        # TWSE holiday rows can use labels such as "最後交易日" while the
+        # description explicitly says that the dated market is not trading
+        # (settlement-only). Read the description before treating the label
+        # as an opening session. Descriptions can also enumerate other
+        # non-trading or substitute-holiday dates.
+        detail_dates = dates_in_tpex_text(detail, year)
+        has_no_trade = any(
+            term in detail or term in label
+            for term in ("市場無交易", "不交易")
+        )
+        has_holiday = any(
+            term in detail or term in label
+            for term in ("放假", "補假")
+        )
+        if has_no_trade:
+            closed.update(detail_dates)
+            if event_day in detail_dates or not detail_dates:
+                closed.add(event_day)
+            elif "最後交易日" in label:
+                opened.add(event_day)
+        elif has_holiday:
             closed.add(event_day)
+            closed.update(detail_dates)
+        elif "交易日" in label:
+            opened.add(event_day)
     if opened & closed:
         raise PocError(f"TWSE calendar has conflicting events for {year}")
     return opened, closed, twse_calendar_url(year)
