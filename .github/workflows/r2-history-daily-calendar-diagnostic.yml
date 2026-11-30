@@ -1,8 +1,7 @@
 name: Read-only official daily calendar validation
 on:
-  push:
-    paths:
-      - ".github/one-time/official-daily-calendar-run.txt"
+  workflow_dispatch:
+
 permissions:
   contents: read
 jobs:
