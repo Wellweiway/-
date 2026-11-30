@@ -326,7 +326,33 @@ class FullMarketMonthTests(unittest.TestCase):
         workflow_path = Path(__file__).resolve().parents[2] / ".github" / "workflows" / "r2-history-backfill.yml"
         workflow = workflow_path.read_text(encoding="utf-8")
         self.assertIn("workflow_dispatch:", workflow)
-        self.assertNotRegex(workflow, r"(?m)^  (push|schedule|pull_request):")
+        self.assertNotRegex(workflow, r"(?m)^  (schedule|pull_request):")
+        self.assertRegex(
+            workflow,
+            r'(?m)^  push:\\n    paths:\\n      - "\\.github/one-time/r2-history-backfill-2021-12-to-2026-11\\.txt"
+        self.assertIn("max-parallel: 1", workflow)
+        self.assertIn("fromJSON(github.event.inputs.months_json ||", workflow)
+        self.assertIn("--prefix history", workflow)
+        self.assertIn("timeout-minutes: 90", workflow)
+        self.assertIn('re.fullmatch(r"\\d{4}-\\d{2}", value)', workflow)
+        action_refs = re.findall(r"(?m)^\s+uses:\s+([^\s#]+)", workflow)
+        self.assertEqual(len(action_refs), 4)
+        for action_ref in action_refs:
+            self.assertRegex(action_ref, r"@[0-9a-f]{40}$")
+
+    def test_write_outputs_refuses_existing_destination(self):
+        outputs, _ = self.build()
+        with tempfile.TemporaryDirectory() as temp:
+            target = Path(temp) / "pilot"
+            pilot.write_outputs(target, outputs)
+            with self.assertRaises(pilot.PilotError):
+                pilot.write_outputs(target, outputs)
+
+
+if __name__ == "__main__":
+    unittest.main()
+,
+        )
         self.assertIn("max-parallel: 1", workflow)
         self.assertIn("fromJSON(inputs.months_json)", workflow)
         self.assertIn("--prefix history", workflow)
