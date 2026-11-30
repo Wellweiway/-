@@ -77,6 +77,12 @@ class FullMarketMonthTests(unittest.TestCase):
                 self.days[0]: {
                     "2330": quote("2330", "台積電", 1000),
                     "0050": quote("0050", "元大台灣50", 190),
+                    "1435": {
+                        "code": "1435",
+                        "security_name": "中福",
+                        "open": None, "high": None, "low": None, "close": None,
+                        "volume": 554,
+                    },
                 },
                 self.days[1]: {
                     "2330": quote("2330", "台積電", 1010),
@@ -114,9 +120,10 @@ class FullMarketMonthTests(unittest.TestCase):
 
     def test_creates_one_security_file_per_observed_market_code(self):
         outputs, manifest = self.build()
-        self.assertEqual(manifest["object_count"], 4)
+        self.assertEqual(manifest["object_count"], 5)
         self.assertIn("history-pilot/2024-11/TWSE/2330.json", outputs)
         self.assertIn("history-pilot/2024-11/TWSE/0050.json", outputs)
+        self.assertIn("history-pilot/2024-11/TWSE/1435.json", outputs)
         self.assertIn("history-pilot/2024-11/TPEx/6488.json", outputs)
         self.assertIn("history-pilot/2024-11/TPEx/006201.json", outputs)
         self.assertIn("history-pilot/2024-11/manifest.json", outputs)
@@ -129,6 +136,18 @@ class FullMarketMonthTests(unittest.TestCase):
         self.assertEqual(missing["status"], "unknown_missing")
         weekend = next(x for x in document["coverage"] if x["data_date"] == "2024-11-02")
         self.assertEqual(weekend["status"], "market_closed")
+
+
+    def test_positive_reported_volume_without_ohlc_is_preserved_without_fabricating_prices(self):
+        outputs, _ = self.build()
+        document = json.loads(outputs["history-pilot/2024-11/TWSE/1435.json"])
+        bar = document["bars"][0]
+        self.assertEqual(bar["status"], "volume_only")
+        self.assertEqual(bar["volume"], 554)
+        for field in ("open", "high", "low", "close"):
+            self.assertIsNone(bar[field])
+        coverage = next(x for x in document["coverage"] if x["data_date"] == "2024-11-01")
+        self.assertEqual(coverage["status"], "volume_only")
 
     def test_no_trade_is_distinct_from_missing_and_market_closed(self):
         outputs, _ = self.build()
