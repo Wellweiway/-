@@ -26,6 +26,10 @@ import backfill_and_upload as poc  # noqa: E402
 EXPECTED_BUCKET = "taiwan-stock-history-poc"
 PILOT_MONTH = "2024-11"
 PILOT_PREFIX = f"history-pilot/{PILOT_MONTH}/"
+PRODUCTION_PREFIX = "history"
+MIN_PRODUCTION_MONTH = "2021-12"
+MAX_PRODUCTION_MONTH = "2026-11"
+ALLOWED_PREFIXES = ("history-pilot", PRODUCTION_PREFIX)
 ALLOWED_PUBLIC_HOST = poc.ALLOWED_PUBLIC_HOST
 CONTENT_TYPE = "application/json"
 CACHE_CONTROL = "public, max-age=3600"
@@ -41,13 +45,25 @@ class PilotError(RuntimeError):
     pass
 
 
-def month_bounds(month_text: str) -> tuple[date, date]:
-    if month_text != PILOT_MONTH:
+def month_bounds(month_text: str, archive_prefix: str = "history-pilot") -> tuple[date, date]:
+    if not isinstance(month_text, str) or re.fullmatch(r"\d{4}-\d{2}", month_text) is None:
+        raise PilotError("month must use YYYY-MM format")
+    if archive_prefix not in ALLOWED_PREFIXES:
+        raise PilotError("archive prefix is not allowlisted")
+    try:
+        start = date.fromisoformat(month_text + "-01")
+    except ValueError as error:
+        raise PilotError("month is not a valid calendar month") from error
+    if archive_prefix == "history-pilot" and month_text != PILOT_MONTH:
         raise PilotError(
-            f"this isolated pilot is restricted to {PILOT_MONTH}; "
-            "the production backfill will use a separate workflow"
+            f"the isolated pilot prefix is restricted to {PILOT_MONTH}"
         )
-    start = date.fromisoformat(month_text + "-01")
+    if archive_prefix == PRODUCTION_PREFIX and not (
+        MIN_PRODUCTION_MONTH <= month_text <= MAX_PRODUCTION_MONTH
+    ):
+        raise PilotError(
+            f"production history is restricted to {MIN_PRODUCTION_MONTH} through {MAX_PRODUCTION_MONTH}"
+        )
     if start.month == 12:
         next_month = date(start.year + 1, 1, 1)
     else:
@@ -74,14 +90,18 @@ def json_bytes(value: Any) -> bytes:
     ).encode("utf-8")
 
 
-def history_key(month_text: str, market: str, code: str) -> str:
-    if month_text != PILOT_MONTH:
-        raise PilotError("history key month is outside the approved pilot")
+def history_key(
+    month_text: str,
+    market: str,
+    code: str,
+    archive_prefix: str = "history-pilot",
+) -> str:
+    month_bounds(month_text, archive_prefix)
     if market not in MARKETS:
         raise PilotError("history key market is not allowlisted")
     if not isinstance(code, str) or SECURITY_CODE_RE.fullmatch(code) is None:
         raise PilotError("history key security code is invalid")
-    key = f"{PILOT_PREFIX}{market}/{code}.json"
+    key = f"{archive_prefix}/{month_text}/{market}/{code}.json"
     validate_history_key(key)
     return key
 
@@ -93,14 +113,14 @@ def validate_history_key(key: str) -> str:
         part in (".", "..") for part in key.split("/")
     ):
         raise PilotError("history object key contains an unsafe path")
-    if key == f"{PILOT_PREFIX}manifest.json":
-        return key
     match = re.fullmatch(
-        re.escape(PILOT_PREFIX) + r"(TWSE|TPEx)/(\d{4,6}[A-Z]?[A-Z0-9]*)\.json",
+        r"(history-pilot|history)/(\d{4}-\d{2})/(manifest\.json|(TWSE|TPEx)/(\d{4,6}[A-Z]?[A-Z0-9]*)\.json)",
         key,
     )
     if not match:
-        raise PilotError("history object key is outside the fixed pilot prefix")
+        raise PilotError("history object key is outside the fixed archive prefixes")
+    month_text = match.group(2)
+    month_bounds(month_text, match.group(1))
     return key
 
 
@@ -157,6 +177,7 @@ def build_security_documents(
     calendar_sources: dict[str, str],
     month_days: list[date],
     fetched_at_by_market_day: dict[str, dict[date, str]],
+    archive_prefix: str = "history-pilot",
 ) -> tuple[dict[str, bytes], dict[str, Any]]:
     outputs: dict[str, bytes] = {}
     object_manifest: list[dict[str, Any]] = []
@@ -240,7 +261,7 @@ def build_security_documents(
                 "coverage": coverage,
             }
             validate_document(document, month_days)
-            key = history_key(month_text, market, code)
+            key = history_key(month_text, market, code, archive_prefix)
             content = json_bytes(document)
             digest = hashlib.sha256(content).hexdigest()
             outputs[key] = content
@@ -279,13 +300,17 @@ def build_security_documents(
         "gaps_policy": "No prices are interpolated. Market closures, observed no-trade rows, and missing source rows have distinct statuses.",
         "price_basis": "raw; not adjusted for dividends, splits, or other corporate actions",
     }
-    manifest_key = f"{PILOT_PREFIX}manifest.json"
+    manifest_key = f"{archive_prefix}/{month_text}/manifest.json"
     outputs[manifest_key] = json_bytes(manifest)
     return outputs, manifest
 
 
-def fetch_month(month_text: str, request_interval: float) -> tuple[dict[str, bytes], dict[str, Any]]:
-    start, end = month_bounds(month_text)
+def fetch_month(
+    month_text: str,
+    request_interval: float,
+    archive_prefix: str = "history-pilot",
+) -> tuple[dict[str, bytes], dict[str, Any]]:
+    start, end = month_bounds(month_text, archive_prefix)
     http = poc.OfficialHttp(interval=request_interval)
     year, month = start.year, start.month
 
@@ -294,6 +319,10 @@ def fetch_month(month_text: str, request_interval: float) -> tuple[dict[str, byt
     sessions = poc.sessions_for_month(
         year, month, twse_open, twse_closed, tpex_open, tpex_closed
     )
+    if not 10 <= len(sessions) <= 23:
+        raise PilotError(
+            f"official calendars returned an implausible {len(sessions)} sessions for {month_text}"
+        )
     if month_text == PILOT_MONTH and len(sessions) != 21:
         raise PilotError(
             f"official calendars returned {len(sessions)} sessions for {month_text}; expected 21"
@@ -340,9 +369,10 @@ def fetch_month(month_text: str, request_interval: float) -> tuple[dict[str, byt
         {"TWSE": twse_calendar, "TPEx": tpex_calendar},
         all_days(start, end),
         fetched_at_by_market_day,
+        archive_prefix,
     )
     manifest["download_stats"] = download_stats
-    outputs[f"{PILOT_PREFIX}manifest.json"] = json_bytes(manifest)
+    outputs[f"{archive_prefix}/{month_text}/manifest.json"] = json_bytes(manifest)
     print(
         f"built {manifest['object_count']} security files, "
         f"{manifest['total_object_bytes']} bytes; "
@@ -461,8 +491,14 @@ def public_get_and_check(base_url: str, key: str, content: bytes) -> None:
         raise PilotError(f"public GET body mismatch: {key}")
 
 
-def upload_and_verify(outputs: dict[str, bytes], public_base_input: str) -> dict[str, int]:
-    if not outputs or f"{PILOT_PREFIX}manifest.json" not in outputs:
+def upload_and_verify(
+    outputs: dict[str, bytes],
+    public_base_input: str,
+    archive_prefix: str = "history-pilot",
+    month_text: str = PILOT_MONTH,
+) -> dict[str, int]:
+    manifest_key = f"{archive_prefix}/{month_text}/manifest.json"
+    if not outputs or manifest_key not in outputs:
         raise PilotError("pilot output set is empty or has no manifest")
     for key, value in outputs.items():
         validate_history_key(key)
@@ -508,9 +544,20 @@ def upload_and_verify(outputs: dict[str, bytes], public_base_input: str) -> dict
             if head is None or head.get("Metadata", {}).get("sha256") != expected:
                 raise PilotError(f"R2 HeadObject SHA-256 verification failed: {key}")
 
-    sample_keys = [key for key in keys if key.endswith("/2330.json")]
-    sample_keys += [key for key in keys if key.endswith("/6488.json")]
-    sample_keys += [f"{PILOT_PREFIX}manifest.json"]
+    sample_keys: list[str] = []
+    for market, preferred_code in (("TWSE", "2330"), ("TPEx", "6488")):
+        preferred = f"{archive_prefix}/{month_text}/{market}/{preferred_code}.json"
+        if preferred in outputs:
+            sample_keys.append(preferred)
+        else:
+            candidates = [
+                key for key in keys
+                if key.startswith(f"{archive_prefix}/{month_text}/{market}/")
+                and key.endswith(".json")
+            ]
+            if candidates:
+                sample_keys.append(candidates[0])
+    sample_keys.append(manifest_key)
     sample_keys = list(dict.fromkeys(sample_keys))
     for key in sample_keys:
         if key not in outputs:
@@ -538,13 +585,14 @@ def redact(error: Exception) -> str:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--month", default=PILOT_MONTH)
+    parser.add_argument("--prefix", choices=ALLOWED_PREFIXES, default="history-pilot")
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--upload", action="store_true")
     parser.add_argument("--public-base-url", default=os.environ.get("R2_PUBLIC_BASE_URL", ""))
     parser.add_argument("--request-interval", type=float, default=0.5)
     args = parser.parse_args()
 
-    month_bounds(args.month)
+    month_bounds(args.month, args.prefix)
     if args.request_interval < 0.25:
         raise PilotError("request interval must be at least 0.25 seconds")
     if args.upload:
@@ -553,7 +601,7 @@ def main() -> int:
             raise PilotError("--public-base-url is required with --upload")
         validate_public_base(args.public_base_url)
 
-    outputs, manifest = fetch_month(args.month, args.request_interval)
+    outputs, manifest = fetch_month(args.month, args.request_interval, args.prefix)
     write_outputs(args.output, outputs)
     total_bytes = sum(len(value) for value in outputs.values())
     print(f"official calendar: {len(manifest['trading_days'])} trading sessions", flush=True)
@@ -567,7 +615,9 @@ def main() -> int:
     print(f"local output bytes, including manifest: {total_bytes}", flush=True)
 
     if args.upload:
-        result = upload_and_verify(outputs, args.public_base_url)
+        result = upload_and_verify(
+            outputs, args.public_base_url, args.prefix, args.month
+        )
         print(
             "SUCCESS: full-market pilot R2 objects verified: "
             + json.dumps(result, sort_keys=True),
