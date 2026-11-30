@@ -11,6 +11,7 @@ from __future__ import annotations
 import argparse
 from collections.abc import Iterable, Mapping
 import hashlib
+from http.client import HTTPException
 import html
 from html.parser import HTMLParser
 import json
@@ -179,7 +180,10 @@ class OfficialHttp:
                 last_error = error
                 if error.code not in (408, 425, 429, 500, 502, 503, 504):
                     break
-            except (URLError, TimeoutError, OSError) as error:
+            except (URLError, TimeoutError, OSError, HTTPException) as error:
+                # IncompleteRead and other HTTP protocol errors can occur when
+                # an official endpoint truncates a chunked response mid-stream.
+                # Discard the partial body and retry the complete request.
                 last_error = error
             if attempt + 1 < attempts:
                 time.sleep(min(2 ** attempt, 8))

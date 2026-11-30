@@ -1,6 +1,7 @@
 """Offline security tests for the isolated R2 POC; no network or credentials."""
 
 import hashlib
+from http.client import IncompleteRead
 from pathlib import Path
 import re
 import sys
@@ -126,6 +127,29 @@ class OfficialRedirectSecurityTests(unittest.TestCase):
                 self.assertIsInstance(
                     builder.call_args.args[0], poc.OfficialRedirectHandler
                 )
+
+    def test_incomplete_chunked_response_is_retried_from_the_start(self):
+        url = "https://www.twse.com.tw/exchangeReport/MI_INDEX?response=json"
+        opener = FakeOfficialOpener()
+        with (
+            patch.object(
+                opener,
+                "open",
+                side_effect=[
+                    IncompleteRead(b'{"partial":', 30),
+                    FakeHttpResponse(b'{"status":"ok"}'),
+                ],
+            ) as open_mock,
+            patch.object(poc, "build_opener", return_value=opener),
+            patch.object(poc.time, "sleep") as sleep_mock,
+        ):
+            client = poc.OfficialHttp(interval=0)
+            body, fetched_at = client.get(url)
+
+        self.assertEqual(body, b'{"status":"ok"}')
+        self.assertTrue(fetched_at.endswith("Z"))
+        self.assertEqual(open_mock.call_count, 2)
+        sleep_mock.assert_called_once_with(1)
 
     def test_tpex_notice_provenance_host_is_not_a_download_host(self):
         opener = FakeOfficialOpener()
