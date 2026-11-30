@@ -192,7 +192,7 @@
       '</svg>' +
       '<div class="row"><span class="mu">' + first.data_date + " → " + last.data_date + '</span><b style="color:' + changeColor + '">' + changeText + '</b></div>' +
       '<div class="row"><span class="mu">起點 ' + fmt(first.close) + '</span><span class="mu">最新 ' + fmt(last.close) + '</span></div>' +
-      '<div class="mu">' + bars.length + " 筆一般收盤價・讀取 " + result.monthly_files_found + " 個月檔案（缺檔 " + result.months_missing + " 個月）</div>" +
+      '<div class="mu">' + bars.length + " 筆一般收盤價・找到 " + result.monthly_files_found + " 個月檔案；" + result.months_missing + " 個月未找到該股月檔（可能是上市前、下市後或當月官方來源未列出）</div>" +
       '<div class="mu">原始收盤價，未還原除權息、減資或其他公司行動；圖表不代表含息報酬。</div>' +
       '</div>';
   }
