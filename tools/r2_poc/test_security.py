@@ -193,6 +193,17 @@ class OfficialRedirectSecurityTests(unittest.TestCase):
 
 
 class PublicUrlAllowlistTests(unittest.TestCase):
+    def test_public_requests_use_explicit_application_user_agent(self):
+        url = APPROVED_BASE + "/poc/2024-11/TWSE/2330.json"
+        request = Request(url)
+        opener = FakeOfficialOpener()
+        with patch.object(poc, "build_opener", return_value=opener):
+            with poc.open_public_url(request, timeout=10):
+                pass
+        self.assertEqual(
+            opener.calls[0][0].get_header("User-agent"), poc.USER_AGENT
+        )
+
     def test_exact_approved_https_url_passes(self):
         self.assertEqual(poc.public_base_url(APPROVED_BASE), APPROVED_BASE)
         self.assertEqual(
@@ -472,6 +483,28 @@ class WorkflowPolicyTests(unittest.TestCase):
         source = source_path.read_text(encoding="utf-8")
         self.assertIn("CORS OPTIONS headers verified", source)
         self.assertIn("browser fetch was not tested", source)
+
+    def test_readonly_verifier_never_writes_or_downloads_official_data(self):
+        source_path = Path(__file__).resolve().parent / "verify_existing.py"
+        source = source_path.read_text(encoding="utf-8")
+        self.assertIn("get_object", source)
+        self.assertIn("verify_cors", source)
+        self.assertNotIn("put_object", source)
+        self.assertNotIn("delete_object", source)
+        self.assertNotIn("OfficialHttp", source)
+        self.assertNotIn("build_poc", source)
+
+    def test_readonly_workflow_is_manual_and_runs_only_the_verifier(self):
+        workflow_path = Path(__file__).resolve().parents[2] / ".github" / "workflows" / "r2-verify.yml"
+        workflow = workflow_path.read_text(encoding="utf-8")
+        self.assertRegex(workflow, r"(?m)^on:\\s*\\r?\\n\\s+workflow_dispatch:")
+        self.assertRegex(workflow, r"(?m)^permissions:\\s*\\r?\\n\\s+contents: read\\s*$")
+        self.assertIn("tools/r2_poc/verify_existing.py", workflow)
+        self.assertNotIn("backfill_and_upload.py", workflow)
+        action_refs = re.findall(r"(?m)^\\s+uses:\\s+([^\\s#]+)", workflow)
+        self.assertEqual(len(action_refs), 2)
+        for action_ref in action_refs:
+            self.assertRegex(action_ref, r"@[0-9a-f]{40}$")
 
 
 if __name__ == "__main__":
