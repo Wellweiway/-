@@ -284,7 +284,12 @@ def build_security_documents(
 
     manifest = {
         "schema_version": 1,
-        "kind": "full_market_month_pilot",
+        "kind": (
+            "full_market_month_pilot"
+            if archive_prefix == "history-pilot"
+            else "full_market_month_archive"
+        ),
+        "archive_prefix": archive_prefix,
         "month": month_text,
         "date_range": {
             "start": month_days[0].isoformat(),
@@ -623,7 +628,7 @@ def main() -> int:
             + json.dumps(result, sort_keys=True),
             flush=True,
         )
-        print("No POC object was overwritten or deleted.", flush=True)
+        print("No existing object with different content was overwritten; no delete operation exists.", flush=True)
     else:
         print("R2 upload skipped (download-only mode)", flush=True)
     return 0
