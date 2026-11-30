@@ -77,6 +77,24 @@ def all_days(start: date, end: date) -> list[date]:
     return [start + timedelta(days=n) for n in range((end - start).days + 1)]
 
 
+def market_sessions_for_month(
+    year: int,
+    month: int,
+    opened: set[date],
+    closed: set[date],
+) -> list[date]:
+    """Return sessions for one market only; TWSE and TPEx calendars can differ."""
+    start, end = month_bounds(f"{year:04d}-{month:02d}", "history")
+    if opened & closed:
+        raise PilotError(f"official calendar has conflicting open/closed dates for {year}-{month:02d}")
+    candidates = {
+        day for day in all_days(start, end) if day.weekday() < 5
+    }
+    candidates.difference_update(closed)
+    candidates.update(opened)
+    return sorted(day for day in candidates if start <= day <= end)
+
+
 def json_bytes(value: Any) -> bytes:
     return (
         json.dumps(
@@ -178,7 +196,7 @@ def validate_document(document: dict[str, Any], month_days: list[date]) -> None:
 
 def build_security_documents(
     month_text: str,
-    sessions: list[date],
+    sessions_by_market: dict[str, list[date]],
     parsed_by_market: dict[str, dict[date, dict[str, dict[str, Any]]]],
     calendar_sources: dict[str, str],
     month_days: list[date],
@@ -187,13 +205,26 @@ def build_security_documents(
 ) -> tuple[dict[str, bytes], dict[str, Any]]:
     outputs: dict[str, bytes] = {}
     object_manifest: list[dict[str, Any]] = []
-    session_set = set(sessions)
     stats: dict[str, Any] = {}
+    if set(sessions_by_market) != set(MARKETS):
+        raise PilotError("session calendars must be supplied separately for TWSE and TPEx")
+
+    month_day_set = set(month_days)
+    normalized_sessions: dict[str, list[date]] = {}
+    for market in MARKETS:
+        supplied = sessions_by_market[market]
+        if len(supplied) != len(set(supplied)):
+            raise PilotError(f"{market} official session calendar contains duplicate dates")
+        if any(day not in month_day_set for day in supplied):
+            raise PilotError(f"{market} official session calendar contains a date outside {month_text}")
+        normalized_sessions[market] = sorted(supplied)
 
     for market in MARKETS:
+        market_sessions = normalized_sessions[market]
+        session_set = set(market_sessions)
         per_code: dict[str, dict[str, Any]] = {}
         row_count = 0
-        for day in sessions:
+        for day in market_sessions:
             day_quotes = parsed_by_market[market].get(day)
             if not isinstance(day_quotes, dict) or not day_quotes:
                 raise PilotError(f"{market} has no parsed records for official session {day}")
@@ -227,7 +258,7 @@ def build_security_documents(
             item = per_code[code]
             bars = [
                 item["bars"][day.isoformat()]
-                for day in sessions
+                for day in market_sessions
                 if day.isoformat() in item["bars"]
             ]
             coverage: list[dict[str, Any]] = []
@@ -282,7 +313,7 @@ def build_security_documents(
             })
 
         stats[market] = {
-            "sessions": len(sessions),
+            "sessions": len(market_sessions),
             "source_rows": row_count,
             "securities": len(per_code),
             "bars": sum(len(v["bars"]) for v in per_code.values()),
@@ -301,7 +332,10 @@ def build_security_documents(
             "start": month_days[0].isoformat(),
             "end": month_days[-1].isoformat(),
         },
-        "trading_days": [d.isoformat() for d in sessions],
+        "trading_days": [
+            d.isoformat()
+            for d in sorted(set(normalized_sessions["TWSE"]) | set(normalized_sessions["TPEx"]))
+        ],
         "calendar_sources": [calendar_sources["TWSE"], calendar_sources["TPEx"]],
         "source_by_market": SOURCE_BY_MARKET,
         "markets": stats,
@@ -311,6 +345,15 @@ def build_security_documents(
         "gaps_policy": "No prices are interpolated. Market closures, observed no-trade rows, and missing source rows have distinct statuses.",
         "price_basis": "raw; not adjusted for dividends, splits, or other corporate actions",
     }
+    if normalized_sessions["TWSE"] != normalized_sessions["TPEx"]:
+        manifest["trading_days_by_market"] = {
+            market: [day.isoformat() for day in normalized_sessions[market]]
+            for market in MARKETS
+        }
+        manifest["calendar_policy"] = (
+            "TWSE and TPEx sessions are derived independently from their own official calendars; "
+            "trading days may differ by market."
+        )
     manifest_key = f"{archive_prefix}/{month_text}/manifest.json"
     outputs[manifest_key] = json_bytes(manifest)
     return outputs, manifest
@@ -327,17 +370,23 @@ def fetch_month(
 
     twse_open, twse_closed, twse_calendar = poc.parse_twse_calendar(http, year)
     tpex_open, tpex_closed, tpex_calendar = poc.parse_tpex_calendar(http, year)
-    sessions = poc.sessions_for_month(
-        year, month, twse_open, twse_closed, tpex_open, tpex_closed
-    )
-    if not 10 <= len(sessions) <= 23:
-        raise PilotError(
-            f"official calendars returned an implausible {len(sessions)} sessions for {month_text}"
-        )
-    if month_text == PILOT_MONTH and len(sessions) != 21:
-        raise PilotError(
-            f"official calendars returned {len(sessions)} sessions for {month_text}; expected 21"
-        )
+    sessions_by_market = {
+        "TWSE": market_sessions_for_month(year, month, twse_open, twse_closed),
+        "TPEx": market_sessions_for_month(year, month, tpex_open, tpex_closed),
+    }
+    for market, market_sessions in sessions_by_market.items():
+        if not 10 <= len(market_sessions) <= 23:
+            raise PilotError(
+                f"{market} official calendar returned an implausible {len(market_sessions)} sessions for {month_text}"
+            )
+    if month_text == PILOT_MONTH:
+        for market, market_sessions in sessions_by_market.items():
+            if len(market_sessions) != 21:
+                raise PilotError(
+                    f"{market} official calendar returned {len(market_sessions)} sessions for {month_text}; expected 21"
+                )
+        if sessions_by_market["TWSE"] != sessions_by_market["TPEx"]:
+            raise PilotError("the November 2024 pilot calendars must agree before the pilot upload")
 
     parsed_by_market: dict[str, dict[date, dict[str, dict[str, Any]]]] = {
         market: {} for market in MARKETS
@@ -350,7 +399,7 @@ def fetch_month(
     }
 
     for market in MARKETS:
-        for day in sessions:
+        for day in sessions_by_market[market]:
             url = (
                 poc.twse_daily_url(day)
                 if market == "TWSE"
@@ -375,7 +424,7 @@ def fetch_month(
 
     outputs, manifest = build_security_documents(
         month_text,
-        sessions,
+        sessions_by_market,
         parsed_by_market,
         {"TWSE": twse_calendar, "TPEx": tpex_calendar},
         all_days(start, end),
