@@ -9,7 +9,10 @@ from datetime import datetime, timezone
 
 from full_market_month import EXPECTED_BUCKET, make_s3_client
 
-PREFIX = "history/2021-12/"
+MONTH = os.environ.get("R2_HISTORY_MONTH", "2021-12")
+if len(MONTH) != 7 or MONTH[4] != "-" or not (MONTH[:4].isdigit() and MONTH[5:].isdigit() and 1 <= int(MONTH[5:]) <= 12):
+    raise SystemExit("R2_HISTORY_MONTH must use YYYY-MM format")
+PREFIX = f"history/{MONTH}/"
 
 
 def main() -> int:
