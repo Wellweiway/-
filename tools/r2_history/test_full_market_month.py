@@ -30,6 +30,43 @@ def quote(code, name, close=10.0, volume=1000):
     }
 
 
+class FakeS3Error(Exception):
+    def __init__(self, code, status):
+        super().__init__(code)
+        self.response = {
+            "Error": {"Code": code},
+            "ResponseMetadata": {"HTTPStatusCode": status},
+        }
+
+
+class FakeS3Client:
+    def __init__(self):
+        self.objects = {}
+
+    def put_object(self, Bucket, Key, Body, ContentType, CacheControl, Metadata, IfNoneMatch=None):
+        if IfNoneMatch != "*":
+            raise AssertionError("conditional create was not requested")
+        object_key = (Bucket, Key)
+        if object_key in self.objects:
+            raise FakeS3Error("412", 412)
+        self.objects[object_key] = {
+            "Body": bytes(Body),
+            "ContentType": ContentType,
+            "CacheControl": CacheControl,
+            "Metadata": dict(Metadata),
+        }
+
+    def head_object(self, Bucket, Key):
+        item = self.objects.get((Bucket, Key))
+        if item is None:
+            raise FakeS3Error("404", 404)
+        return {
+            "Metadata": dict(item["Metadata"]),
+            "ContentType": item["ContentType"],
+            "CacheControl": item["CacheControl"],
+        }
+
+
 class FullMarketMonthTests(unittest.TestCase):
     def setUp(self):
         self.days = [date(2024, 11, 1), date(2024, 11, 4)]
@@ -136,6 +173,23 @@ class FullMarketMonthTests(unittest.TestCase):
             pilot.history_key("2024-12", "TWSE", "2330")
         self.assertTrue(
             pilot.validate_history_key("history-pilot/2024-11/manifest.json")
+        )
+
+    def test_conditional_upload_is_idempotent_and_never_overwrites(self):
+        client = FakeS3Client()
+        key = "history-pilot/2024-11/TWSE/2330.json"
+        original = b'{"close":1000}'
+        self.assertTrue(pilot.upload_one(client, key, original))
+        self.assertFalse(pilot.upload_one(client, key, original))
+        self.assertEqual(
+            client.objects[(pilot.EXPECTED_BUCKET, key)]["Body"],
+            original,
+        )
+        with self.assertRaises(pilot.PilotError):
+            pilot.upload_one(client, key, b'{"close":1001}')
+        self.assertEqual(
+            client.objects[(pilot.EXPECTED_BUCKET, key)]["Body"],
+            original,
         )
 
     def test_write_outputs_refuses_existing_destination(self):
