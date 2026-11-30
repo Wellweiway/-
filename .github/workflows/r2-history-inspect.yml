@@ -3,7 +3,7 @@ name: One-time read-only R2 backfill progress inspection
 on:
   push:
     paths:
-      - ".github/one-time/inspect-r2-history-2021-12.txt"
+      - ".github/one-time/inspect-r2-history-2022-01-v2.txt"
 
 permissions:
   contents: read
