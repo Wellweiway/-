@@ -1,8 +1,6 @@
 name: One-time cancel duplicate five-year backfill
 on:
-  push:
-    paths:
-      - ".github/one-time/cancel-duplicate-backfill-46380406946.txt"
+  workflow_dispatch:
 permissions:
   actions: write
 jobs:
