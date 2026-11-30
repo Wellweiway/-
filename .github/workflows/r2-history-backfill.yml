@@ -51,7 +51,7 @@ jobs:
           if len(months) != len(set(months)):
               raise SystemExit("months_json contains duplicate months")
           for value in months:
-              if not isinstance(value, str) or re.fullmatch(r"\\d{4}-\\d{2}", value) is None:
+              if not isinstance(value, str) or re.fullmatch(r"\d{4}-\d{2}", value) is None:
                   raise SystemExit(f"invalid month value: {value!r}")
               try:
                   date.fromisoformat(value + "-01")
