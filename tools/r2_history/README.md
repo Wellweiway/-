@@ -45,9 +45,9 @@ months are reported individually, while completed months remain safely stored.
 The production prefix is distinct from `history-pilot/`. Each object is
 deterministic and uses conditional create-only writes: a rerun skips identical
 objects and refuses to overwrite different content. No delete operation is
-present. The workflow is manual-only and does not start automatically when
-code is merged. Run it only after reviewing the pilot's measured object count,
-storage size, and execution time.
+present. The production workflow remains manual-only on main. A temporary one-time
+push trigger may be used on a separate branch to launch an explicitly reviewed
+backfill; it must be disabled immediately after launch.
 
 ## Why the pilot comes before five-year backfill
 
