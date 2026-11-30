@@ -67,7 +67,22 @@
     const baseUrl = String(options.baseUrl || DEFAULT_BASE_URL).replace(/\/$/, "");
     const fetchImpl = options.fetchImpl || root.fetch.bind(root);
     const parallel = Math.max(1, Math.min(4, Number(options.parallel) || 3));
-    const months = buildMonths();
+    const months = options.months == null ? buildMonths() : (() => {
+      if (!Array.isArray(options.months) || options.months.length < 1 || options.months.length > 60) {
+        throw new TypeError("months 必須是 1 到 60 個 YYYY-MM 月份");
+      }
+      const allowed = new Set(buildMonths());
+      const values = options.months.map(value => {
+        if (typeof value !== "string" || !allowed.has(value)) {
+          throw new RangeError("歷史資料月份超出 2021-12 到 2026-11 範圍：" + value);
+        }
+        return value;
+      });
+      if (new Set(values).size !== values.length) {
+        throw new Error("歷史資料月份不可重複");
+      }
+      return values.slice().sort();
+    })();
     const cache = new Map();
 
     async function getMonth(code, market, month) {
