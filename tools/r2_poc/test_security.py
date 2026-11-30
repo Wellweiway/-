@@ -432,6 +432,43 @@ class CorsPolicyTests(unittest.TestCase):
             with self.subTest(method=method):
                 poc.validate_cors_preflight(200, headers, origin, method)
 
+    def test_disallowed_method_may_be_rejected_without_allow_methods_header(self):
+        origin = "http://127.0.0.1:5000"
+        for method in ("PUT", "DELETE"):
+            for headers in (
+                {},
+                {"Access-Control-Allow-Origin": origin},
+                self.headers(origin, "GET, HEAD"),
+            ):
+                with self.subTest(method=method, headers=headers):
+                    poc.validate_cors_preflight(403, headers, origin, method)
+
+    def test_disallowed_method_may_receive_success_status_but_not_be_advertised(self):
+        origin = "http://localhost:5000"
+        headers = self.headers(origin, "GET, HEAD")
+        for method in ("PUT", "DELETE"):
+            with self.subTest(method=method):
+                poc.validate_cors_preflight(204, headers, origin, method)
+
+    def test_allowed_methods_must_be_explicitly_advertised(self):
+        origin = "http://localhost:5000"
+        for method in ("GET", "HEAD"):
+            with self.subTest(method=method), self.assertRaises(poc.PocError):
+                poc.validate_cors_preflight(
+                    204, {"Access-Control-Allow-Origin": origin}, origin, method
+                )
+
+    def test_any_method_outside_get_head_is_rejected(self):
+        for method_header in (
+            "GET, HEAD, PUT",
+            "GET, HEAD, DELETE",
+            "GET, HEAD, POST",
+        ):
+            with self.subTest(method_header=method_header), self.assertRaises(poc.PocError):
+                poc.validate_cors_methods(
+                    {"Access-Control-Allow-Methods": method_header}, "GET"
+                )
+
 
 class ConditionalWriteTests(unittest.TestCase):
     def test_if_none_match_prevents_overwrite_and_allows_identical_retry(self):
@@ -503,6 +540,10 @@ class WorkflowPolicyTests(unittest.TestCase):
         self.assertRegex(workflow, r"(?m)^permissions:\s*\r?\n\s+contents: read\s*$")
         self.assertIn("tools/r2_poc/verify_existing.py", workflow)
         self.assertNotIn("backfill_and_upload.py", workflow)
+        self.assertRegex(workflow, r"(?m)^  push:")
+        self.assertIn("branches: [main]", workflow)
+        self.assertIn("if: github.event_name != 'pull_request'", workflow)
+        self.assertIn("inputs.public_base_url ||", workflow)
         action_refs = re.findall(r"(?m)^\s+uses:\s+([^\s#]+)", workflow)
         self.assertEqual(len(action_refs), 2)
         for action_ref in action_refs:
