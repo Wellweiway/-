@@ -1,6 +1,9 @@
 name: R2 five-year full-market history backfill
 
 on:
+  push:
+    paths:
+      - ".github/one-time/backfill-five-years-v2-run.txt"
   workflow_dispatch:
     inputs:
       months_json:
