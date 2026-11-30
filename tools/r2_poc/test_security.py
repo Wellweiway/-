@@ -497,11 +497,11 @@ class WorkflowPolicyTests(unittest.TestCase):
     def test_readonly_workflow_is_manual_and_runs_only_the_verifier(self):
         workflow_path = Path(__file__).resolve().parents[2] / ".github" / "workflows" / "r2-verify.yml"
         workflow = workflow_path.read_text(encoding="utf-8")
-        self.assertRegex(workflow, r"(?m)^on:\\s*\\r?\\n\\s+workflow_dispatch:")
-        self.assertRegex(workflow, r"(?m)^permissions:\\s*\\r?\\n\\s+contents: read\\s*$")
+        self.assertRegex(workflow, r"(?m)^on:\s*\r?\n\s+workflow_dispatch:")
+        self.assertRegex(workflow, r"(?m)^permissions:\s*\r?\n\s+contents: read\s*$")
         self.assertIn("tools/r2_poc/verify_existing.py", workflow)
         self.assertNotIn("backfill_and_upload.py", workflow)
-        action_refs = re.findall(r"(?m)^\\s+uses:\\s+([^\\s#]+)", workflow)
+        action_refs = re.findall(r"(?m)^\s+uses:\s+([^\s#]+)", workflow)
         self.assertEqual(len(action_refs), 2)
         for action_ref in action_refs:
             self.assertRegex(action_ref, r"@[0-9a-f]{40}$")
