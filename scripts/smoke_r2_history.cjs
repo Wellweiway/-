@@ -2,10 +2,23 @@ const assert = require("node:assert/strict");
 const { createClient } = require("../r2-history.js");
 
 async function check(code, market, month) {
+  const smokeOrigin = "http://127.0.0.1:5000";
   const client = createClient({
     baseUrl: "https://pub-0cd9b590d8e7489db206ea912f9aa5e7.r2.dev/history",
     months: [month],
-    parallel: 1
+    parallel: 1,
+    fetchImpl: async (url, init = {}) => {
+      const response = await fetch(url, {
+        ...init,
+        headers: { ...(init.headers || {}), Origin: smokeOrigin }
+      });
+      assert.equal(
+        response.headers.get("access-control-allow-origin"),
+        smokeOrigin,
+        "R2 GET must return the exact allowed localhost origin"
+      );
+      return response;
+    }
   });
   const result = await client.loadStockHistory(code, market);
   assert.equal(result.months_requested, 1);
