@@ -155,21 +155,25 @@ class FullMarketMonthTests(unittest.TestCase):
             {"TWSE": ["2024-11-01", "2024-11-04"], "TPEx": ["2024-11-04"]},
         )
         self.assertIn("2024-11-01", manifest["trading_days"])
+        january_weekdays = {
+            day for day in pilot.all_days(date(2022, 1, 1), date(2022, 1, 31))
+            if day.weekday() < 5
+        }
+        twse_sessions = {
+            date(2022, 1, 26), date(2022, 1, 27), date(2022, 1, 28)
+        }
+        tpex_sessions = {date(2022, 1, 26)}
         self.assertEqual(
             pilot.market_sessions_for_month(
-                2022, 1,
-                {date(2022, 1, 26), date(2022, 1, 27), date(2022, 1, 28)},
-                {date(2022, 1, 31)},
+                2022, 1, twse_sessions, january_weekdays - twse_sessions
             ),
-            [date(2022, 1, 26), date(2022, 1, 27), date(2022, 1, 28)],
+            sorted(twse_sessions),
         )
         self.assertEqual(
             pilot.market_sessions_for_month(
-                2022, 1,
-                {date(2022, 1, 26)},
-                {date(2022, 1, 27), date(2022, 1, 28), date(2022, 1, 31)},
+                2022, 1, tpex_sessions, january_weekdays - tpex_sessions
             ),
-            [date(2022, 1, 26)],
+            sorted(tpex_sessions),
         )
 
     def test_missing_source_row_is_unknown_not_fabricated(self):
