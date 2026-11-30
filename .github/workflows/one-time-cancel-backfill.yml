@@ -1,8 +1,5 @@
 name: One-time cancel superseded history backfill
-on:
-  push:
-    paths:
-      - ".github/one-time/cancel-backfill-46376554454.txt"
+on: {}
 permissions:
   actions: write
 jobs:
