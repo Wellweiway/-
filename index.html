@@ -199,14 +199,14 @@ function trend(s){if(!SER)return{r:'走勢資料載入失敗'};const a=SER.close
 function loadR2History(code,mk){
  const box=$('r2h-'+code);if(!box)return;
  const market=mk==='上櫃'?'TPEx':'TWSE';
- box.innerHTML='<div class="mu">讀取五年資料中，僅下載這檔股票的月資料…</div>';
+ box.textContent='讀取五年資料中，僅下載這檔股票的月資料…';
  R2HistoryClient.loadStockHistory(code,market).then(result=>{
-  box.innerHTML=R2History.renderHistoryHtml(result)+'<button class="btn sm" onclick="loadR2History(\\''+code+'\\',\\''+mk+'\\')">重新載入</button>';
+  box.innerHTML=R2History.renderHistoryHtml(result);
  }).catch(error=>{
   const msg=error&&error.code==='HISTORY_NETWORK_OR_CORS'
    ?'跨網域讀取未成功。Firebase 網站網域必須加入 R2 CORS 的 Allowed origins。'
    :(error&&error.message?error.message:'歷史資料讀取失敗。');
-  box.innerHTML='<div class="bad">'+msg+'</div><button class="btn sm" onclick="loadR2History(\\''+code+'\\',\\''+mk+'\\')">重試</button>';
+  box.textContent=msg;
  });
 }
 const R2HistoryClient=R2History.createClient();
