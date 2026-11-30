@@ -237,7 +237,7 @@ class FullMarketMonthTests(unittest.TestCase):
         self.assertIn("--prefix history", workflow)
         self.assertIn("timeout-minutes: 90", workflow)
         self.assertIn('re.fullmatch(r"\\d{4}-\\d{2}", value)', workflow)
-        action_refs = re.findall(r"(?m)^\\s+uses:\\s+([^\\s#]+)", workflow)
+        action_refs = re.findall(r"(?m)^\s+uses:\s+([^\s#]+)", workflow)
         self.assertEqual(len(action_refs), 4)
         for action_ref in action_refs:
             self.assertRegex(action_ref, r"@[0-9a-f]{40}$")
