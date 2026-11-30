@@ -7,16 +7,19 @@ history-pilot/2024-11/ prefix in the existing POC bucket.
 ## What it does
 
 - Downloads the official TWSE annual calendar and TPEx annual calendar.
-- Downloads every official TWSE MI_INDEX and TPEx afterTrading/otc?type=EW
-  session for November 2024.
+- Derives TWSE and TPEx trading sessions independently from each exchange's
+  official annual calendar, then downloads each market's own official daily
+  MI_INDEX or afterTrading/otc?type=EW sessions. The two markets can have
+  different trading dates in some historical periods.
 - Parses every supported security code in each full-market response.
 - Writes one deterministic JSON object per security and one manifest.
 - Records raw OHLCV, source, and explicit coverage statuses.
 - Never interpolates prices. A missing row is unknown_missing, a no-trade
   row is no_trade, a row with reported positive volume but no OHLC is
-  volume_only, and a non-trading calendar day is market_closed. A volume_only
-  row preserves the source-reported volume but leaves all four OHLC fields
-  null, so it cannot be mistaken for a price bar.
+  volume_only, and a date on which that specific exchange is not trading is
+  market_closed. Coverage is determined separately for TWSE and TPEx. A
+  volume_only row preserves source-reported volume but leaves all four OHLC
+  fields null, so it cannot be mistaken for a price bar.
 - Uploads with conditional create-only writes. An identical prior object is
   skipped on retry; an object with different content is never overwritten.
 - Verifies every object's S3 SHA-256 metadata and publicly downloads sample
