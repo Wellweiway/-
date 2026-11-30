@@ -1,0 +1,421 @@
+{
+  "schema_version": 1,
+  "market": "TPEx",
+  "code": "006201",
+  "security_name": "元大富櫃50",
+  "price_basis": "raw",
+  "date_range": {
+    "start": "2024-11-01",
+    "end": "2024-11-30"
+  },
+  "calendar_sources": [
+    "https://www.twse.com.tw/holidaySchedule/holidaySchedule?response=json&date=20240101",
+    "https://www.tpex.org.tw/storage/zh-tw/web/bulletin/trading_date/trading_date_113.htm"
+  ],
+  "bars": [
+    {
+      "data_date": "2024-11-01",
+      "open": 23.53,
+      "high": 23.83,
+      "low": 23.43,
+      "close": 23.83,
+      "volume": 73000,
+      "status": "normal",
+      "source": "TPEx afterTrading/otc?type=EW",
+      "fetched_at": "2026-11-27T05:17:06Z"
+    },
+    {
+      "data_date": "2024-11-04",
+      "open": 23.85,
+      "high": 23.91,
+      "low": 23.78,
+      "close": 23.9,
+      "volume": 52000,
+      "status": "normal",
+      "source": "TPEx afterTrading/otc?type=EW",
+      "fetched_at": "2026-11-27T05:17:07Z"
+    },
+    {
+      "data_date": "2024-11-05",
+      "open": 23.9,
+      "high": 23.9,
+      "low": 23.75,
+      "close": 23.78,
+      "volume": 58000,
+      "status": "normal",
+      "source": "TPEx afterTrading/otc?type=EW",
+      "fetched_at": "2026-11-27T05:17:07Z"
+    },
+    {
+      "data_date": "2024-11-06",
+      "open": 23.78,
+      "high": 24.12,
+      "low": 23.78,
+      "close": 24.11,
+      "volume": 43000,
+      "status": "normal",
+      "source": "TPEx afterTrading/otc?type=EW",
+      "fetched_at": "2026-11-27T05:17:08Z"
+    },
+    {
+      "data_date": "2024-11-07",
+      "open": 24.13,
+      "high": 24.32,
+      "low": 24,
+      "close": 24.28,
+      "volume": 179000,
+      "status": "normal",
+      "source": "TPEx afterTrading/otc?type=EW",
+      "fetched_at": "2026-11-27T05:17:08Z"
+    },
+    {
+      "data_date": "2024-11-08",
+      "open": 24.45,
+      "high": 24.5,
+      "low": 24.25,
+      "close": 24.35,
+      "volume": 45000,
+      "status": "normal",
+      "source": "TPEx afterTrading/otc?type=EW",
+      "fetched_at": "2026-11-27T05:17:09Z"
+    },
+    {
+      "data_date": "2024-11-11",
+      "open": 24.35,
+      "high": 24.35,
+      "low": 24.04,
+      "close": 24.08,
+      "volume": 84000,
+      "status": "normal",
+      "source": "TPEx afterTrading/otc?type=EW",
+      "fetched_at": "2026-11-27T05:17:10Z"
+    },
+    {
+      "data_date": "2024-11-12",
+      "open": 24.01,
+      "high": 24.01,
+      "low": 23.66,
+      "close": 23.73,
+      "volume": 97000,
+      "status": "normal",
+      "source": "TPEx afterTrading/otc?type=EW",
+      "fetched_at": "2026-11-27T05:17:10Z"
+    },
+    {
+      "data_date": "2024-11-13",
+      "open": 23.73,
+      "high": 23.76,
+      "low": 23.45,
+      "close": 23.45,
+      "volume": 154000,
+      "status": "normal",
+      "source": "TPEx afterTrading/otc?type=EW",
+      "fetched_at": "2026-11-27T05:17:10Z"
+    },
+    {
+      "data_date": "2024-11-14",
+      "open": 23.45,
+      "high": 23.45,
+      "low": 23.17,
+      "close": 23.17,
+      "volume": 96000,
+      "status": "normal",
+      "source": "TPEx afterTrading/otc?type=EW",
+      "fetched_at": "2026-11-27T05:17:11Z"
+    },
+    {
+      "data_date": "2024-11-15",
+      "open": 23.23,
+      "high": 23.26,
+      "low": 23.1,
+      "close": 23.15,
+      "volume": 77000,
+      "status": "normal",
+      "source": "TPEx afterTrading/otc?type=EW",
+      "fetched_at": "2026-11-27T05:17:11Z"
+    },
+    {
+      "data_date": "2024-11-18",
+      "open": 22.95,
+      "high": 22.95,
+      "low": 22,
+      "close": 22,
+      "volume": 159000,
+      "status": "normal",
+      "source": "TPEx afterTrading/otc?type=EW",
+      "fetched_at": "2026-11-27T05:17:12Z"
+    },
+    {
+      "data_date": "2024-11-19",
+      "open": 22.1,
+      "high": 22.5,
+      "low": 22.09,
+      "close": 22.5,
+      "volume": 188000,
+      "status": "normal",
+      "source": "TPEx afterTrading/otc?type=EW",
+      "fetched_at": "2026-11-27T05:17:12Z"
+    },
+    {
+      "data_date": "2024-11-20",
+      "open": 22.55,
+      "high": 22.59,
+      "low": 22.3,
+      "close": 22.5,
+      "volume": 117000,
+      "status": "normal",
+      "source": "TPEx afterTrading/otc?type=EW",
+      "fetched_at": "2026-11-27T05:17:13Z"
+    },
+    {
+      "data_date": "2024-11-21",
+      "open": 22.49,
+      "high": 22.57,
+      "low": 22.49,
+      "close": 22.52,
+      "volume": 81000,
+      "status": "normal",
+      "source": "TPEx afterTrading/otc?type=EW",
+      "fetched_at": "2026-11-27T05:17:13Z"
+    },
+    {
+      "data_date": "2024-11-22",
+      "open": 22.65,
+      "high": 22.77,
+      "low": 22.65,
+      "close": 22.73,
+      "volume": 65000,
+      "status": "normal",
+      "source": "TPEx afterTrading/otc?type=EW",
+      "fetched_at": "2026-11-27T05:17:14Z"
+    },
+    {
+      "data_date": "2024-11-25",
+      "open": 22.8,
+      "high": 22.98,
+      "low": 22.8,
+      "close": 22.93,
+      "volume": 194000,
+      "status": "normal",
+      "source": "TPEx afterTrading/otc?type=EW",
+      "fetched_at": "2026-11-27T05:17:14Z"
+    },
+    {
+      "data_date": "2024-11-26",
+      "open": 22.65,
+      "high": 22.66,
+      "low": 22.44,
+      "close": 22.44,
+      "volume": 122000,
+      "status": "normal",
+      "source": "TPEx afterTrading/otc?type=EW",
+      "fetched_at": "2026-11-27T05:17:15Z"
+    },
+    {
+      "data_date": "2024-11-27",
+      "open": 22.53,
+      "high": 22.53,
+      "low": 22.04,
+      "close": 22.04,
+      "volume": 72000,
+      "status": "normal",
+      "source": "TPEx afterTrading/otc?type=EW",
+      "fetched_at": "2026-11-27T05:17:15Z"
+    },
+    {
+      "data_date": "2024-11-28",
+      "open": 22.15,
+      "high": 22.15,
+      "low": 21.66,
+      "close": 21.92,
+      "volume": 150000,
+      "status": "normal",
+      "source": "TPEx afterTrading/otc?type=EW",
+      "fetched_at": "2026-11-27T05:17:16Z"
+    },
+    {
+      "data_date": "2024-11-29",
+      "open": 21.8,
+      "high": 22.35,
+      "low": 21.8,
+      "close": 22.35,
+      "volume": 62000,
+      "status": "normal",
+      "source": "TPEx afterTrading/otc?type=EW",
+      "fetched_at": "2026-11-27T05:17:17Z"
+    }
+  ],
+  "coverage": [
+    {
+      "data_date": "2024-11-01",
+      "status": "normal",
+      "source": "TPEx afterTrading/otc?type=EW",
+      "fetched_at": "2026-11-27T05:17:06Z"
+    },
+    {
+      "data_date": "2024-11-02",
+      "status": "market_closed",
+      "source": "https://www.tpex.org.tw/storage/zh-tw/web/bulletin/trading_date/trading_date_113.htm"
+    },
+    {
+      "data_date": "2024-11-03",
+      "status": "market_closed",
+      "source": "https://www.tpex.org.tw/storage/zh-tw/web/bulletin/trading_date/trading_date_113.htm"
+    },
+    {
+      "data_date": "2024-11-04",
+      "status": "normal",
+      "source": "TPEx afterTrading/otc?type=EW",
+      "fetched_at": "2026-11-27T05:17:07Z"
+    },
+    {
+      "data_date": "2024-11-05",
+      "status": "normal",
+      "source": "TPEx afterTrading/otc?type=EW",
+      "fetched_at": "2026-11-27T05:17:07Z"
+    },
+    {
+      "data_date": "2024-11-06",
+      "status": "normal",
+      "source": "TPEx afterTrading/otc?type=EW",
+      "fetched_at": "2026-11-27T05:17:08Z"
+    },
+    {
+      "data_date": "2024-11-07",
+      "status": "normal",
+      "source": "TPEx afterTrading/otc?type=EW",
+      "fetched_at": "2026-11-27T05:17:08Z"
+    },
+    {
+      "data_date": "2024-11-08",
+      "status": "normal",
+      "source": "TPEx afterTrading/otc?type=EW",
+      "fetched_at": "2026-11-27T05:17:09Z"
+    },
+    {
+      "data_date": "2024-11-09",
+      "status": "market_closed",
+      "source": "https://www.tpex.org.tw/storage/zh-tw/web/bulletin/trading_date/trading_date_113.htm"
+    },
+    {
+      "data_date": "2024-11-10",
+      "status": "market_closed",
+      "source": "https://www.tpex.org.tw/storage/zh-tw/web/bulletin/trading_date/trading_date_113.htm"
+    },
+    {
+      "data_date": "2024-11-11",
+      "status": "normal",
+      "source": "TPEx afterTrading/otc?type=EW",
+      "fetched_at": "2026-11-27T05:17:10Z"
+    },
+    {
+      "data_date": "2024-11-12",
+      "status": "normal",
+      "source": "TPEx afterTrading/otc?type=EW",
+      "fetched_at": "2026-11-27T05:17:10Z"
+    },
+    {
+      "data_date": "2024-11-13",
+      "status": "normal",
+      "source": "TPEx afterTrading/otc?type=EW",
+      "fetched_at": "2026-11-27T05:17:10Z"
+    },
+    {
+      "data_date": "2024-11-14",
+      "status": "normal",
+      "source": "TPEx afterTrading/otc?type=EW",
+      "fetched_at": "2026-11-27T05:17:11Z"
+    },
+    {
+      "data_date": "2024-11-15",
+      "status": "normal",
+      "source": "TPEx afterTrading/otc?type=EW",
+      "fetched_at": "2026-11-27T05:17:11Z"
+    },
+    {
+      "data_date": "2024-11-16",
+      "status": "market_closed",
+      "source": "https://www.tpex.org.tw/storage/zh-tw/web/bulletin/trading_date/trading_date_113.htm"
+    },
+    {
+      "data_date": "2024-11-17",
+      "status": "market_closed",
+      "source": "https://www.tpex.org.tw/storage/zh-tw/web/bulletin/trading_date/trading_date_113.htm"
+    },
+    {
+      "data_date": "2024-11-18",
+      "status": "normal",
+      "source": "TPEx afterTrading/otc?type=EW",
+      "fetched_at": "2026-11-27T05:17:12Z"
+    },
+    {
+      "data_date": "2024-11-19",
+      "status": "normal",
+      "source": "TPEx afterTrading/otc?type=EW",
+      "fetched_at": "2026-11-27T05:17:12Z"
+    },
+    {
+      "data_date": "2024-11-20",
+      "status": "normal",
+      "source": "TPEx afterTrading/otc?type=EW",
+      "fetched_at": "2026-11-27T05:17:13Z"
+    },
+    {
+      "data_date": "2024-11-21",
+      "status": "normal",
+      "source": "TPEx afterTrading/otc?type=EW",
+      "fetched_at": "2026-11-27T05:17:13Z"
+    },
+    {
+      "data_date": "2024-11-22",
+      "status": "normal",
+      "source": "TPEx afterTrading/otc?type=EW",
+      "fetched_at": "2026-11-27T05:17:14Z"
+    },
+    {
+      "data_date": "2024-11-23",
+      "status": "market_closed",
+      "source": "https://www.tpex.org.tw/storage/zh-tw/web/bulletin/trading_date/trading_date_113.htm"
+    },
+    {
+      "data_date": "2024-11-24",
+      "status": "market_closed",
+      "source": "https://www.tpex.org.tw/storage/zh-tw/web/bulletin/trading_date/trading_date_113.htm"
+    },
+    {
+      "data_date": "2024-11-25",
+      "status": "normal",
+      "source": "TPEx afterTrading/otc?type=EW",
+      "fetched_at": "2026-11-27T05:17:14Z"
+    },
+    {
+      "data_date": "2024-11-26",
+      "status": "normal",
+      "source": "TPEx afterTrading/otc?type=EW",
+      "fetched_at": "2026-11-27T05:17:15Z"
+    },
+    {
+      "data_date": "2024-11-27",
+      "status": "normal",
+      "source": "TPEx afterTrading/otc?type=EW",
+      "fetched_at": "2026-11-27T05:17:15Z"
+    },
+    {
+      "data_date": "2024-11-28",
+      "status": "normal",
+      "source": "TPEx afterTrading/otc?type=EW",
+      "fetched_at": "2026-11-27T05:17:16Z"
+    },
+    {
+      "data_date": "2024-11-29",
+      "status": "normal",
+      "source": "TPEx afterTrading/otc?type=EW",
+      "fetched_at": "2026-11-27T05:17:17Z"
+    },
+    {
+      "data_date": "2024-11-30",
+      "status": "market_closed",
+      "source": "https://www.tpex.org.tw/storage/zh-tw/web/bulletin/trading_date/trading_date_113.htm"
+    }
+  ]
+}

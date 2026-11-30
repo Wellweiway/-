@@ -1,0 +1,421 @@
+{
+  "schema_version": 1,
+  "market": "TWSE",
+  "code": "2330",
+  "security_name": "台積電",
+  "price_basis": "raw",
+  "date_range": {
+    "start": "2024-11-01",
+    "end": "2024-11-30"
+  },
+  "calendar_sources": [
+    "https://www.twse.com.tw/holidaySchedule/holidaySchedule?response=json&date=20240101",
+    "https://www.tpex.org.tw/storage/zh-tw/web/bulletin/trading_date/trading_date_113.htm"
+  ],
+  "bars": [
+    {
+      "data_date": "2024-11-01",
+      "open": 996,
+      "high": 1030,
+      "low": 996,
+      "close": 1025,
+      "volume": 61545741,
+      "status": "normal",
+      "source": "TWSE MI_INDEX",
+      "fetched_at": "2026-11-27T05:16:54Z"
+    },
+    {
+      "data_date": "2024-11-04",
+      "open": 1030,
+      "high": 1045,
+      "low": 1025,
+      "close": 1040,
+      "volume": 28225506,
+      "status": "normal",
+      "source": "TWSE MI_INDEX",
+      "fetched_at": "2026-11-27T05:16:54Z"
+    },
+    {
+      "data_date": "2024-11-05",
+      "open": 1030,
+      "high": 1055,
+      "low": 1030,
+      "close": 1050,
+      "volume": 33407780,
+      "status": "normal",
+      "source": "TWSE MI_INDEX",
+      "fetched_at": "2026-11-27T05:16:55Z"
+    },
+    {
+      "data_date": "2024-11-06",
+      "open": 1050,
+      "high": 1080,
+      "low": 1040,
+      "close": 1060,
+      "volume": 59404980,
+      "status": "normal",
+      "source": "TWSE MI_INDEX",
+      "fetched_at": "2026-11-27T05:16:55Z"
+    },
+    {
+      "data_date": "2024-11-07",
+      "open": 1050,
+      "high": 1075,
+      "low": 1050,
+      "close": 1065,
+      "volume": 46030563,
+      "status": "normal",
+      "source": "TWSE MI_INDEX",
+      "fetched_at": "2026-11-27T05:16:56Z"
+    },
+    {
+      "data_date": "2024-11-08",
+      "open": 1085,
+      "high": 1090,
+      "low": 1080,
+      "close": 1090,
+      "volume": 38840413,
+      "status": "normal",
+      "source": "TWSE MI_INDEX",
+      "fetched_at": "2026-11-27T05:16:56Z"
+    },
+    {
+      "data_date": "2024-11-11",
+      "open": 1080,
+      "high": 1090,
+      "low": 1070,
+      "close": 1085,
+      "volume": 36630666,
+      "status": "normal",
+      "source": "TWSE MI_INDEX",
+      "fetched_at": "2026-11-27T05:16:57Z"
+    },
+    {
+      "data_date": "2024-11-12",
+      "open": 1060,
+      "high": 1065,
+      "low": 1050,
+      "close": 1050,
+      "volume": 54098799,
+      "status": "normal",
+      "source": "TWSE MI_INDEX",
+      "fetched_at": "2026-11-27T05:16:58Z"
+    },
+    {
+      "data_date": "2024-11-13",
+      "open": 1045,
+      "high": 1050,
+      "low": 1035,
+      "close": 1035,
+      "volume": 46420969,
+      "status": "normal",
+      "source": "TWSE MI_INDEX",
+      "fetched_at": "2026-11-27T05:16:58Z"
+    },
+    {
+      "data_date": "2024-11-14",
+      "open": 1030,
+      "high": 1040,
+      "low": 1025,
+      "close": 1035,
+      "volume": 49328914,
+      "status": "normal",
+      "source": "TWSE MI_INDEX",
+      "fetched_at": "2026-11-27T05:16:58Z"
+    },
+    {
+      "data_date": "2024-11-15",
+      "open": 1040,
+      "high": 1045,
+      "low": 1030,
+      "close": 1035,
+      "volume": 37405855,
+      "status": "normal",
+      "source": "TWSE MI_INDEX",
+      "fetched_at": "2026-11-27T05:16:59Z"
+    },
+    {
+      "data_date": "2024-11-18",
+      "open": 1030,
+      "high": 1035,
+      "low": 1020,
+      "close": 1025,
+      "volume": 33583180,
+      "status": "normal",
+      "source": "TWSE MI_INDEX",
+      "fetched_at": "2026-11-27T05:16:59Z"
+    },
+    {
+      "data_date": "2024-11-19",
+      "open": 1030,
+      "high": 1045,
+      "low": 1025,
+      "close": 1040,
+      "volume": 25497606,
+      "status": "normal",
+      "source": "TWSE MI_INDEX",
+      "fetched_at": "2026-11-27T05:17:00Z"
+    },
+    {
+      "data_date": "2024-11-20",
+      "open": 1045,
+      "high": 1050,
+      "low": 1020,
+      "close": 1025,
+      "volume": 40203197,
+      "status": "normal",
+      "source": "TWSE MI_INDEX",
+      "fetched_at": "2026-11-27T05:17:00Z"
+    },
+    {
+      "data_date": "2024-11-21",
+      "open": 1020,
+      "high": 1025,
+      "low": 1010,
+      "close": 1010,
+      "volume": 44679981,
+      "status": "normal",
+      "source": "TWSE MI_INDEX",
+      "fetched_at": "2026-11-27T05:17:01Z"
+    },
+    {
+      "data_date": "2024-11-22",
+      "open": 1035,
+      "high": 1050,
+      "low": 1035,
+      "close": 1040,
+      "volume": 32509453,
+      "status": "normal",
+      "source": "TWSE MI_INDEX",
+      "fetched_at": "2026-11-27T05:17:01Z"
+    },
+    {
+      "data_date": "2024-11-25",
+      "open": 1045,
+      "high": 1050,
+      "low": 1030,
+      "close": 1030,
+      "volume": 54443912,
+      "status": "normal",
+      "source": "TWSE MI_INDEX",
+      "fetched_at": "2026-11-27T05:17:02Z"
+    },
+    {
+      "data_date": "2024-11-26",
+      "open": 1015,
+      "high": 1020,
+      "low": 1010,
+      "close": 1010,
+      "volume": 31309332,
+      "status": "normal",
+      "source": "TWSE MI_INDEX",
+      "fetched_at": "2026-11-27T05:17:02Z"
+    },
+    {
+      "data_date": "2024-11-27",
+      "open": 1010,
+      "high": 1020,
+      "low": 1000,
+      "close": 1000,
+      "volume": 34602143,
+      "status": "normal",
+      "source": "TWSE MI_INDEX",
+      "fetched_at": "2026-11-27T05:17:03Z"
+    },
+    {
+      "data_date": "2024-11-28",
+      "open": 1005,
+      "high": 1005,
+      "low": 992,
+      "close": 1005,
+      "volume": 37166049,
+      "status": "normal",
+      "source": "TWSE MI_INDEX",
+      "fetched_at": "2026-11-27T05:17:04Z"
+    },
+    {
+      "data_date": "2024-11-29",
+      "open": 995,
+      "high": 1010,
+      "low": 994,
+      "close": 996,
+      "volume": 43621329,
+      "status": "normal",
+      "source": "TWSE MI_INDEX",
+      "fetched_at": "2026-11-27T05:17:05Z"
+    }
+  ],
+  "coverage": [
+    {
+      "data_date": "2024-11-01",
+      "status": "normal",
+      "source": "TWSE MI_INDEX",
+      "fetched_at": "2026-11-27T05:16:54Z"
+    },
+    {
+      "data_date": "2024-11-02",
+      "status": "market_closed",
+      "source": "https://www.twse.com.tw/holidaySchedule/holidaySchedule?response=json&date=20240101"
+    },
+    {
+      "data_date": "2024-11-03",
+      "status": "market_closed",
+      "source": "https://www.twse.com.tw/holidaySchedule/holidaySchedule?response=json&date=20240101"
+    },
+    {
+      "data_date": "2024-11-04",
+      "status": "normal",
+      "source": "TWSE MI_INDEX",
+      "fetched_at": "2026-11-27T05:16:54Z"
+    },
+    {
+      "data_date": "2024-11-05",
+      "status": "normal",
+      "source": "TWSE MI_INDEX",
+      "fetched_at": "2026-11-27T05:16:55Z"
+    },
+    {
+      "data_date": "2024-11-06",
+      "status": "normal",
+      "source": "TWSE MI_INDEX",
+      "fetched_at": "2026-11-27T05:16:55Z"
+    },
+    {
+      "data_date": "2024-11-07",
+      "status": "normal",
+      "source": "TWSE MI_INDEX",
+      "fetched_at": "2026-11-27T05:16:56Z"
+    },
+    {
+      "data_date": "2024-11-08",
+      "status": "normal",
+      "source": "TWSE MI_INDEX",
+      "fetched_at": "2026-11-27T05:16:56Z"
+    },
+    {
+      "data_date": "2024-11-09",
+      "status": "market_closed",
+      "source": "https://www.twse.com.tw/holidaySchedule/holidaySchedule?response=json&date=20240101"
+    },
+    {
+      "data_date": "2024-11-10",
+      "status": "market_closed",
+      "source": "https://www.twse.com.tw/holidaySchedule/holidaySchedule?response=json&date=20240101"
+    },
+    {
+      "data_date": "2024-11-11",
+      "status": "normal",
+      "source": "TWSE MI_INDEX",
+      "fetched_at": "2026-11-27T05:16:57Z"
+    },
+    {
+      "data_date": "2024-11-12",
+      "status": "normal",
+      "source": "TWSE MI_INDEX",
+      "fetched_at": "2026-11-27T05:16:58Z"
+    },
+    {
+      "data_date": "2024-11-13",
+      "status": "normal",
+      "source": "TWSE MI_INDEX",
+      "fetched_at": "2026-11-27T05:16:58Z"
+    },
+    {
+      "data_date": "2024-11-14",
+      "status": "normal",
+      "source": "TWSE MI_INDEX",
+      "fetched_at": "2026-11-27T05:16:58Z"
+    },
+    {
+      "data_date": "2024-11-15",
+      "status": "normal",
+      "source": "TWSE MI_INDEX",
+      "fetched_at": "2026-11-27T05:16:59Z"
+    },
+    {
+      "data_date": "2024-11-16",
+      "status": "market_closed",
+      "source": "https://www.twse.com.tw/holidaySchedule/holidaySchedule?response=json&date=20240101"
+    },
+    {
+      "data_date": "2024-11-17",
+      "status": "market_closed",
+      "source": "https://www.twse.com.tw/holidaySchedule/holidaySchedule?response=json&date=20240101"
+    },
+    {
+      "data_date": "2024-11-18",
+      "status": "normal",
+      "source": "TWSE MI_INDEX",
+      "fetched_at": "2026-11-27T05:16:59Z"
+    },
+    {
+      "data_date": "2024-11-19",
+      "status": "normal",
+      "source": "TWSE MI_INDEX",
+      "fetched_at": "2026-11-27T05:17:00Z"
+    },
+    {
+      "data_date": "2024-11-20",
+      "status": "normal",
+      "source": "TWSE MI_INDEX",
+      "fetched_at": "2026-11-27T05:17:00Z"
+    },
+    {
+      "data_date": "2024-11-21",
+      "status": "normal",
+      "source": "TWSE MI_INDEX",
+      "fetched_at": "2026-11-27T05:17:01Z"
+    },
+    {
+      "data_date": "2024-11-22",
+      "status": "normal",
+      "source": "TWSE MI_INDEX",
+      "fetched_at": "2026-11-27T05:17:01Z"
+    },
+    {
+      "data_date": "2024-11-23",
+      "status": "market_closed",
+      "source": "https://www.twse.com.tw/holidaySchedule/holidaySchedule?response=json&date=20240101"
+    },
+    {
+      "data_date": "2024-11-24",
+      "status": "market_closed",
+      "source": "https://www.twse.com.tw/holidaySchedule/holidaySchedule?response=json&date=20240101"
+    },
+    {
+      "data_date": "2024-11-25",
+      "status": "normal",
+      "source": "TWSE MI_INDEX",
+      "fetched_at": "2026-11-27T05:17:02Z"
+    },
+    {
+      "data_date": "2024-11-26",
+      "status": "normal",
+      "source": "TWSE MI_INDEX",
+      "fetched_at": "2026-11-27T05:17:02Z"
+    },
+    {
+      "data_date": "2024-11-27",
+      "status": "normal",
+      "source": "TWSE MI_INDEX",
+      "fetched_at": "2026-11-27T05:17:03Z"
+    },
+    {
+      "data_date": "2024-11-28",
+      "status": "normal",
+      "source": "TWSE MI_INDEX",
+      "fetched_at": "2026-11-27T05:17:04Z"
+    },
+    {
+      "data_date": "2024-11-29",
+      "status": "normal",
+      "source": "TWSE MI_INDEX",
+      "fetched_at": "2026-11-27T05:17:05Z"
+    },
+    {
+      "data_date": "2024-11-30",
+      "status": "market_closed",
+      "source": "https://www.twse.com.tw/holidaySchedule/holidaySchedule?response=json&date=20240101"
+    }
+  ]
+}
