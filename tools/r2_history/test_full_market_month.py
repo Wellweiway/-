@@ -226,6 +226,21 @@ class FullMarketMonthTests(unittest.TestCase):
         self.assertEqual(production_manifest["kind"], "full_market_month_archive")
         self.assertEqual(production_manifest["archive_prefix"], "history")
 
+    def test_production_backfill_workflow_is_manual_and_serial(self):
+        workflow_path = Path(__file__).resolve().parents[2] / ".github" / "workflows" / "r2-history-backfill.yml"
+        workflow = workflow_path.read_text(encoding="utf-8")
+        self.assertIn("workflow_dispatch:", workflow)
+        self.assertNotRegex(workflow, r"(?m)^  (push|schedule|pull_request):")
+        self.assertIn("max-parallel: 1", workflow)
+        self.assertIn("fromJSON(inputs.months_json)", workflow)
+        self.assertIn("--prefix history", workflow)
+        self.assertIn("timeout-minutes: 90", workflow)
+        self.assertIn('re.fullmatch(r"\\d{4}-\\d{2}", value)', workflow)
+        action_refs = re.findall(r"(?m)^\\s+uses:\\s+([^\\s#]+)", workflow)
+        self.assertEqual(len(action_refs), 4)
+        for action_ref in action_refs:
+            self.assertRegex(action_ref, r"@[0-9a-f]{40}$")
+
     def test_write_outputs_refuses_existing_destination(self):
         outputs, _ = self.build()
         with tempfile.TemporaryDirectory() as temp:
