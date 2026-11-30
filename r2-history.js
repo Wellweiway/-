@@ -4,11 +4,11 @@
   const DEFAULT_BASE_URL = "https://pub-0cd9b590d8e7489db206ea912f9aa5e7.r2.dev/history";
   const FIRST_MONTH = "2021-12";
   const LAST_MONTH = "2026-11";
-  const CODE_RE = /^\\d{4,6}$/;
+  const CODE_RE = /^\d{4,6}$/;
   const MARKETS = new Set(["TWSE", "TPEx"]);
 
   function buildMonths(start = FIRST_MONTH, end = LAST_MONTH) {
-    if (!/^\\d{4}-\\d{2}$/.test(start) || !/^\\d{4}-\\d{2}$/.test(end)) {
+    if (!/^\d{4}-\d{2}$/.test(start) || !/^\d{4}-\d{2}$/.test(end)) {
       throw new TypeError("月份必須使用 YYYY-MM 格式");
     }
     const [sy, sm] = start.split("-").map(Number);
@@ -40,7 +40,8 @@
     const bars = [];
     for (const bar of document.bars) {
       if (!bar || typeof bar.data_date !== "string" ||
-          !bar.data_date.startsWith(month + "-")) {
+          !bar.data_date.startsWith(month + "-") ||
+          !/^\d{4}-\d{2}-\d{2}$/.test(bar.data_date)) {
         throw new Error("R2 歷史檔案日期不符合月份：" + month);
       }
       if (seen.has(bar.data_date)) {
@@ -48,7 +49,7 @@
       }
       seen.add(bar.data_date);
       // Only regular OHLC rows are charted. no_trade, volume_only,
-      // suspended, and unknown_missing never become invented price points.
+      // suspended, and missing days never become invented price points.
       if (bar.status !== "normal") continue;
       if (typeof bar.close !== "number" || !Number.isFinite(bar.close) || bar.close <= 0) {
         throw new Error("R2 一般行情收盤價無效：" + bar.data_date);
@@ -63,7 +64,7 @@
   }
 
   function createClient(options = {}) {
-    const baseUrl = String(options.baseUrl || DEFAULT_BASE_URL).replace(/\\/$/, "");
+    const baseUrl = String(options.baseUrl || DEFAULT_BASE_URL).replace(/\/$/, "");
     const fetchImpl = options.fetchImpl || root.fetch.bind(root);
     const parallel = Math.max(1, Math.min(4, Number(options.parallel) || 3));
     const months = buildMonths();
