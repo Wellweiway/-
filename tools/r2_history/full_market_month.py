@@ -160,6 +160,12 @@ def validate_document(document: dict[str, Any], month_days: list[date]) -> None:
                 value = bar.get(field)
                 if isinstance(value, bool) or not isinstance(value, (int, float)):
                     raise PilotError(f"{document['market']} {code} has invalid {field}")
+        elif bar.get("status") == "volume_only":
+            volume = bar.get("volume")
+            if isinstance(volume, bool) or not isinstance(volume, (int, float)) or volume <= 0:
+                raise PilotError(f"{document['market']} {code} has invalid volume_only volume")
+            if any(bar.get(field) is not None for field in ("open", "high", "low", "close")):
+                raise PilotError(f"{document['market']} {code} volume_only bar must not contain OHLC prices")
     coverage_days = [item.get("data_date") for item in document["coverage"]]
     if set(coverage_days) != expected_days or len(coverage_days) != len(set(coverage_days)):
         raise PilotError(f"{document['market']} {code} coverage dates are incomplete or duplicated")

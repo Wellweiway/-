@@ -13,7 +13,10 @@ history-pilot/2024-11/ prefix in the existing POC bucket.
 - Writes one deterministic JSON object per security and one manifest.
 - Records raw OHLCV, source, and explicit coverage statuses.
 - Never interpolates prices. A missing row is unknown_missing, a no-trade
-  row is no_trade, and a non-trading calendar day is market_closed.
+  row is no_trade, a row with reported positive volume but no OHLC is
+  volume_only, and a non-trading calendar day is market_closed. A volume_only
+  row preserves the source-reported volume but leaves all four OHLC fields
+  null, so it cannot be mistaken for a price bar.
 - Uploads with conditional create-only writes. An identical prior object is
   skipped on retry; an object with different content is never overwritten.
 - Verifies every object's S3 SHA-256 metadata and publicly downloads sample

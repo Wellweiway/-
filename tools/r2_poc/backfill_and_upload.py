@@ -83,6 +83,7 @@ TPEX_DEL_LISTED_SAMPLE = "6457"
 VALID_STATUSES = {
     "normal",
     "no_trade",
+    "volume_only",
     "suspended",
     "not_listed",
     "delisted",
@@ -500,6 +501,11 @@ def normalize_quote(
     prices = [quote["open"], quote["high"], quote["low"], quote["close"]]
     if volume == 0 and all(value is None for value in prices):
         status = "no_trade"
+    elif volume is not None and volume > 0 and all(value is None for value in prices):
+        # Some official rows report transaction volume/value but no regular
+        # OHLC prices (for example, odd-lot-only activity). Preserve the
+        # reported volume without inventing or deriving OHLC prices.
+        status = "volume_only"
     else:
         if volume is None or any(value is None for value in prices):
             raise PocError(
