@@ -3,6 +3,7 @@
 from datetime import date
 import hashlib
 import json
+import re
 import sys
 import tempfile
 import unittest
