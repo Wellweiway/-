@@ -542,7 +542,7 @@ class WorkflowPolicyTests(unittest.TestCase):
         self.assertIn("tools/r2_poc/verify_existing.py", workflow)
         self.assertNotIn("backfill_and_upload.py", workflow)
         self.assertIn("branches: [main]", workflow)
-        self.assertIn('if: github.event_name != \\'pull_request\\'', workflow)
+        self.assertIn("if: github.event_name != 'pull_request'", workflow)
         self.assertIn("inputs.public_base_url ||", workflow)
         action_refs = re.findall(r"(?m)^\s+uses:\s+([^\s#]+)", workflow)
         self.assertEqual(len(action_refs), 2)
