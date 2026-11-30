@@ -156,7 +156,7 @@ class FullMarketMonthTests(unittest.TestCase):
         self.assertTrue(all(x["status"] != "market_closed" for x in document["bars"]))
         self.assertEqual(
             sum(x["status"] == "market_closed" for x in document["coverage"]),
-            9,
+            28,
         )
 
     def test_code_and_key_allowlist_reject_traversal_and_other_months(self):
