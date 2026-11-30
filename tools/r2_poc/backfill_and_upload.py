@@ -991,18 +991,29 @@ def _allowed_method_set(headers: Any) -> set[str]:
 
 
 def validate_cors_methods(headers: Any, requested_method: str) -> set[str]:
-    """Validate the method policy independently from ACAO and HTTP status."""
+    """Validate advertised methods without requiring headers on rejected probes."""
     method = requested_method.strip().upper()
     if method not in {"GET", "HEAD", "PUT", "DELETE"}:
         raise PocError("CORS request method is not part of the POC check")
+
     allowed_methods = _allowed_method_set(headers)
-    for forbidden_method in ("PUT", "DELETE"):
-        if forbidden_method in allowed_methods:
-            raise PocError(
-                f"R2 CORS unexpectedly allows browser {forbidden_method}"
-            )
-    if allowed_methods != ALLOWED_CORS_METHODS:
-        raise PocError("R2 CORS methods must be exactly GET and HEAD")
+    unexpected_methods = allowed_methods - ALLOWED_CORS_METHODS
+    if unexpected_methods:
+        raise PocError(
+            "R2 CORS advertises methods outside the GET/HEAD allowlist: "
+            + ", ".join(sorted(unexpected_methods))
+        )
+
+    # For a method that should work, Cloudflare must explicitly advertise the
+    # complete safe method set. For PUT/DELETE negative probes, Cloudflare may
+    # either return GET/HEAD or omit Access-Control-Allow-Methods entirely
+    # while rejecting the preflight with 403. Both outcomes deny that method.
+    if method in ALLOWED_CORS_METHODS and allowed_methods != ALLOWED_CORS_METHODS:
+        advertised = ", ".join(sorted(allowed_methods)) or "(header absent)"
+        raise PocError(
+            f"R2 CORS must explicitly advertise GET and HEAD for {method}; "
+            f"received {advertised}"
+        )
     return allowed_methods
 
 
@@ -1065,11 +1076,34 @@ def verify_cors(public_url: str) -> None:
     for origin in sorted(ALLOWED_CORS_ORIGINS):
         for method in ("GET", "HEAD", "PUT", "DELETE"):
             status, headers = _options_response(public_url, origin, method)
-            validate_cors_preflight(status, headers, origin, method)
+            allow_origin = _header_value(headers, "Access-Control-Allow-Origin") or "(absent)"
+            allow_methods = _header_value(headers, "Access-Control-Allow-Methods") or "(absent)"
+            ray_id = _header_value(headers, "cf-ray") or "(absent)"
+            print(
+                f"[CORS] origin={origin} requested_method={method} "
+                f"HTTP={status} allow_origin={allow_origin} "
+                f"allow_methods={allow_methods} cf-ray={ray_id}",
+                flush=True,
+            )
+            try:
+                validate_cors_preflight(status, headers, origin, method)
+            except PocError as error:
+                raise PocError(
+                    f"preflight failed for origin={origin}, method={method}, "
+                    f"HTTP={status}, allow_origin={allow_origin}, "
+                    f"allow_methods={allow_methods}, cf-ray={ray_id}: {error}"
+                ) from error
 
     # Probe one origin outside the allowlist; no real data write is attempted.
     unexpected_origin = "https://cors-probe.invalid"
-    _, headers = _options_response(public_url, unexpected_origin, "GET")
+    status, headers = _options_response(public_url, unexpected_origin, "GET")
+    allow_origin = _header_value(headers, "Access-Control-Allow-Origin") or "(absent)"
+    allow_methods = _header_value(headers, "Access-Control-Allow-Methods") or "(absent)"
+    print(
+        f"[CORS] negative-origin={unexpected_origin} HTTP={status} "
+        f"allow_origin={allow_origin} allow_methods={allow_methods}",
+        flush=True,
+    )
     validate_disallowed_origin(headers, unexpected_origin)
 
 

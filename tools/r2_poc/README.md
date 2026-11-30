@@ -68,15 +68,23 @@ the new `fetched_at` timestamps can make the generated object hashes differ
 from objects already stored in R2.
 
 The separate `r2-verify.yml` workflow runs
-`tools/r2_poc/verify_existing.py`. It checks the five fixed object keys using
-S3 HEAD/GET, validates the stored SHA-256 metadata and JSON, downloads each
-object through the public URL, and then checks CORS. It does not download TWSE
-or TPEx source data and does not upload, overwrite, or delete any R2 object.
-It also reports the exact object and HTTP status if a public GET fails.
+`tools/r2_poc/verify_existing.py`. It runs automatically after changes to the
+R2 POC files are merged into `main`, and can also be started manually. Pull
+requests run the offline security tests only; they do not access Cloudflare
+secrets. The verifier checks the five fixed object keys using S3 HEAD/GET,
+validates the stored SHA-256 metadata and JSON, downloads each object through
+the public URL, and then checks CORS. It does not download TWSE or TPEx source
+data and does not upload, overwrite, or delete any R2 object.
+
+For allowed GET/HEAD preflights, the verifier requires an exact GET/HEAD method
+allowlist. For negative PUT/DELETE probes it accepts either a non-2xx rejection
+with no CORS allow-method header or a response that advertises only GET/HEAD;
+it still fails if any other method is advertised. It prints the response status,
+CORS headers, and Cloudflare Ray ID to aid diagnosis.
 
 The verifier uses an explicit application User-Agent instead of urllib's
-default Python-urllib value. This is a diagnostic compatibility adjustment;
-it does not change bucket permissions or weaken the host/path allowlists.
+default Python-urllib value. This does not change bucket permissions or weaken
+the host/path allowlists.
 
 ## Cloudflare Dashboard CORS JSON
 
