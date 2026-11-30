@@ -116,3 +116,10 @@ checks. OPTIONS checks are not a real browser `fetch()` test. CORS only controls
 browser cross-origin access; it does not grant or revoke S3 write permissions.
 The R2 S3 credentials stay in GitHub Secrets and are not sent to the browser or
 written to generated files. The POC uploader has no delete operation.
+
+
+## Network reliability
+
+The official downloader retries bounded network failures, including incomplete
+HTTP chunked responses. Partial response bodies are discarded; the whole
+official request is repeated and only fully parsed responses are used.
