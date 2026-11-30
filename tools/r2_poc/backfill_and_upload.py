@@ -897,6 +897,10 @@ class R2PublicRedirectHandler(HTTPRedirectHandler):
 
 def open_public_url(request: Request, *, timeout: int):
     _validated_public_url(request.full_url, base_url=False)
+    # Avoid urllib's generic Python-urllib User-Agent on the public endpoint.
+    # Keep one explicit application User-Agent for both GET and OPTIONS probes.
+    if not request.has_header("User-agent"):
+        request.add_header("User-Agent", USER_AGENT)
     opener = build_opener(R2PublicRedirectHandler())
     return opener.open(request, timeout=timeout)
 
@@ -1144,13 +1148,23 @@ def upload_and_verify(outputs: dict[str, bytes], base_url_input: str) -> dict[st
         etags[key] = str(head.get("ETag", "")).strip('"')
 
         url = public_object_url(base_url, key)
-        request = Request(url, headers={"Accept": "application/json"})
-        with open_public_url(request, timeout=30) as response:
-            downloaded = response.read()
-            if response.headers.get("Content-Type", "").split(";", 1)[0].strip() != CONTENT_TYPE:
-                raise PocError(f"public R2 GET Content-Type mismatch: {key}")
-            if response.headers.get("Cache-Control") != CACHE_CONTROL:
-                raise PocError(f"public R2 GET Cache-Control mismatch: {key}")
+        request = Request(
+            url,
+            headers={"Accept": "application/json", "User-Agent": USER_AGENT},
+        )
+        try:
+            with open_public_url(request, timeout=30) as response:
+                downloaded = response.read()
+                if response.headers.get("Content-Type", "").split(";", 1)[0].strip() != CONTENT_TYPE:
+                    raise PocError(f"public R2 GET Content-Type mismatch: {key}")
+                if response.headers.get("Cache-Control") != CACHE_CONTROL:
+                    raise PocError(f"public R2 GET Cache-Control mismatch: {key}")
+        except HTTPError as error:
+            ray_id = error.headers.get("cf-ray", "not provided") if error.headers else "not provided"
+            raise PocError(
+                f"public R2 GET failed for {key}: HTTP {error.code} {error.reason}; "
+                f"cf-ray={ray_id}"
+            ) from error
         if (
             hashlib.sha256(downloaded).hexdigest() != expected_hashes[key]
             or downloaded != outputs[key]
