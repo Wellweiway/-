@@ -6,6 +6,10 @@ on:
     paths:
       - "tools/r2_history/**"
       - ".github/workflows/r2-history-pilot.yml"
+  pull_request:
+    paths:
+      - "tools/r2_history/**"
+      - ".github/workflows/r2-history-pilot.yml"
   workflow_dispatch:
 
 permissions:
@@ -35,6 +39,7 @@ jobs:
         run: python -m unittest discover -s tools/r2_history -p 'test_*.py' -v
 
       - name: Download all official November 2024 quotes and upload monthly security files
+        if: github.event_name != 'pull_request'
         env:
           R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
           R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
