@@ -534,7 +534,10 @@ class WorkflowPolicyTests(unittest.TestCase):
     def test_readonly_workflow_is_manual_and_runs_only_the_verifier(self):
         workflow_path = Path(__file__).resolve().parents[2] / ".github" / "workflows" / "r2-verify.yml"
         workflow = workflow_path.read_text(encoding="utf-8")
-        self.assertRegex(workflow, r"(?m)^on:\s*$")
+        self.assertRegex(workflow, r"(?m)^on:\\s*$")
+        self.assertRegex(workflow, r"(?m)^  push:")
+        self.assertRegex(workflow, r"(?m)^  pull_request:")
+        self.assertRegex(workflow, r"(?m)^  workflow_dispatch:")
         self.assertRegex(workflow, r"(?m)^  pull_request:")
         self.assertRegex(workflow, r"(?m)^  workflow_dispatch:")
         self.assertRegex(workflow, r"(?m)^permissions:\s*\r?\n\s+contents: read\s*$")
