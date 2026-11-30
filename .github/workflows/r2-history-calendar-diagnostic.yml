@@ -1,13 +1,7 @@
 name: Read-only historical exchange calendar diagnostic
 
 on:
-  push:
-    paths:
-      - ".github/one-time/calendar-diagnostic-run.txt"
-  pull_request:
-    paths:
-      - "tools/r2_history/diagnose_calendar_mismatch.py"
-      - ".github/workflows/r2-history-calendar-diagnostic.yml"
+  workflow_dispatch:
 
 permissions:
   contents: read
