@@ -250,7 +250,8 @@ class FullMarketMonthTests(unittest.TestCase):
         workflow_path = Path(__file__).resolve().parents[2] / ".github" / "workflows" / "r2-history-backfill.yml"
         workflow = workflow_path.read_text(encoding="utf-8")
         self.assertIn("workflow_dispatch:", workflow)
-        self.assertNotRegex(workflow, r"(?m)^  (push|schedule|pull_request):")
+        self.assertNotRegex(workflow, r"(?m)^  (schedule|pull_request):")
+        self.assertIn('".github/one-time/backfill-five-years-run.txt"', workflow)
         self.assertIn("max-parallel: 1", workflow)
         self.assertIn("fromJSON(inputs.months_json ||", workflow)
         self.assertIn("--prefix history", workflow)
