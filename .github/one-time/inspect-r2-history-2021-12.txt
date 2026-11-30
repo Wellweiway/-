@@ -1,1 +1,1 @@
-Second one-time read-only inventory check for history/2021-12/. No object writes or deletes.
+One-time read-only inventory check for history/2022-01/. No object writes or deletes.
