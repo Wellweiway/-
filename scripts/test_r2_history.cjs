@@ -49,6 +49,7 @@ async function main() {
   assert.match(html, /五年歷史收盤價走勢圖/);
   assert.match(html, /\+10\.00%/);
   assert.match(html, /未還原除權息/);
+  assert.match(html, /可能是上市前、下市後或當月官方來源未列出/);
 
   const again = await client.loadStockHistory("2330", "TWSE");
   assert.equal(again.bars.length, 2);
