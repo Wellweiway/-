@@ -1,0 +1,17 @@
+name: One-time cancel duplicate five-year backfill
+on:
+  push:
+    paths:
+      - ".github/one-time/cancel-duplicate-backfill-46380406946.txt"
+permissions:
+  actions: write
+jobs:
+  cancel:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Cancel duplicate backfill run
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TARGET_RUN_ID: "46380406946"
+        run: gh api --method POST "/repos/${GITHUB_REPOSITORY}/actions/runs/${TARGET_RUN_ID}/cancel"
