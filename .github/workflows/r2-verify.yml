@@ -1,6 +1,10 @@
 name: R2 verify existing POC objects
 
 on:
+  pull_request:
+    paths:
+      - ".github/workflows/r2-verify.yml"
+      - "tools/r2_poc/**"
   workflow_dispatch:
     inputs:
       public_base_url:
@@ -35,6 +39,7 @@ jobs:
         run: python -m unittest discover -s tools/r2_poc -p 'test_*.py' -v
 
       - name: Verify existing R2 objects without uploading
+        if: github.event_name == 'workflow_dispatch'
         env:
           R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
           R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
