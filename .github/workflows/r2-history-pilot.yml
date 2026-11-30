@@ -1,6 +1,9 @@
 name: R2 full-market monthly history pilot
 
 on:
+  push:
+    paths:
+      - ".github/one-time/r2-history-pilot-2024-11-run.txt"
   pull_request:
     paths:
       - "tools/r2_history/**"
