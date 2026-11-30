@@ -252,7 +252,7 @@ class FullMarketMonthTests(unittest.TestCase):
         self.assertIn("workflow_dispatch:", workflow)
         self.assertNotRegex(workflow, r"(?m)^  (push|schedule|pull_request):")
         self.assertIn("max-parallel: 1", workflow)
-        self.assertIn("fromJSON(inputs.months_json)", workflow)
+        self.assertIn("fromJSON(inputs.months_json ||", workflow)
         self.assertIn("--prefix history", workflow)
         self.assertIn("timeout-minutes: 90", workflow)
         self.assertIn('re.fullmatch(r"\\d{4}-\\d{2}", value)', workflow)
