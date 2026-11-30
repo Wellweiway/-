@@ -1,0 +1,1 @@
+One-time launch of the official five-year TWSE/TPEx history backfill. The workflow runs 60 months from 2021-12 through 2026-11 sequentially.
