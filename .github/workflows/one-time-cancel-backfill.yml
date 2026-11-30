@@ -1,0 +1,18 @@
+name: One-time cancel superseded history backfill
+on:
+  push:
+    paths:
+      - ".github/one-time/cancel-backfill-46376554454.txt"
+permissions:
+  actions: write
+jobs:
+  cancel:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Cancel superseded backfill
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TARGET_RUN_ID: "46376554454"
+        run: |
+          gh api --method POST "/repos/${GITHUB_REPOSITORY}/actions/runs/${TARGET_RUN_ID}/cancel"
