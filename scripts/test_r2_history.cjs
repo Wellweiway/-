@@ -16,7 +16,7 @@ async function main() {
     maxActive = Math.max(maxActive, active);
     await Promise.resolve();
     active -= 1;
-    const match = url.match(/history\\/(\\d{4}-\\d{2})\\/(TWSE|TPEx)\\/(\\d{4,6})\\.json$/);
+    const match = url.match(/history\/(\d{4}-\d{2})\/(TWSE|TPEx)\/(\d{4,6})\.json$/);
     assert.ok(match, "request URL should use the allowlisted history key shape");
     const month = match[1];
     const code = match[3];
