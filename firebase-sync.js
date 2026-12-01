@@ -287,7 +287,12 @@
       const result = await current.linkWithPopup(provider);
       activeUid = null;
       await activateUser(result.user, true);
-      say("Google 已連結成功；原匿名帳號 UID 與雲端資料均保留");
+      // activateUser may intentionally pause on a local/cloud conflict or
+      // a read/write error. Do not replace that actionable status with a
+      // generic "success" message merely because Auth linking succeeded.
+      if (ready) {
+        say("Google 已連結成功；原匿名帳號 UID 與雲端資料均保留");
+      }
     } catch (e) {
       console.error("Google account linking error:", e);
       if (e && e.code === "auth/credential-already-in-use") {
