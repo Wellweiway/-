@@ -347,10 +347,10 @@ class FullMarketMonthTests(unittest.TestCase):
 
 
     def test_tpex_2026_supplemental_official_notice_closes_april_3_and_6(self):
-        html = """<html><body>
-        <h1>115年有價證券櫃檯買賣市場開（休）市日期表</h1>
-        <table><tr><td>兒童節及民族掃墓節</td><td>4月4日 4月5日</td><td>六 日</td><td>依規定放假。4月3日及4月6日補假二日，市場休市二日。</td></tr></table>
-        </body></html>"""
+        html = """<html><body><table>
+        <tr><td>115年有價證券櫃檯買賣市場開（休）市日期表</td><td></td></tr>
+        <tr><td>兒童節及民族掃墓節</td><td>4月4日 4月5日</td><td>六 日</td><td>依規定放假。4月3日及4月6日補假二日，市場休市二日。</td></tr>
+        </table></body></html>"""
 
         class FakeCalendarHttp:
             def get(self, url):
