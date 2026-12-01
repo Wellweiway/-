@@ -89,7 +89,7 @@ details{margin-top:6px}summary{color:var(--ac);font-size:13px}
 <script>
 const $=id=>document.getElementById(id),N=x=>{const v=parseFloat(String(x==null?'':x).replace(/,/g,''));return isNaN(v)?null:v};
 const f=(x,d=0)=>x==null?'資料不足':x.toLocaleString('zh-TW',{maximumFractionDigits:d,minimumFractionDigits:d});
-const FILES=['twse_price','tpex_price','twse_etf_price','twse_fund_list','twse_valuation','tpex_valuation','twse_revenue','tpex_revenue','twse_income','tpex_income','twse_index_taiex','twse_punish','twse_notice','tpex_disposal','tpex_warning'];
+const FILES=['twse_price','tpex_price','twse_etf_price','twse_fund_list','twse_valuation','tpex_valuation','twse_revenue','tpex_revenue','twse_income','tpex_income','twse_index_taiex','twse_institutional','tpex_institutional','twse_punish','twse_notice','tpex_disposal','tpex_warning'];
 const D={},S={};
 async function load(n){try{const r=await fetch('data/latest/'+n+'.json',{cache:'no-store'});if(!r.ok)throw 0;D[n]=await r.json()}catch(e){D[n]=null}}
 const get=(c,mk,nm)=>S[c]||(S[c]={code:c,name:nm,mk:mk,al:[]});
@@ -181,8 +181,39 @@ function marketPulse(){
  const date=D.twse_index_taiex&&D.twse_index_taiex.meta.data_date||'日期未知';
  const age=date!=='日期未知'?Math.floor((new Date().setHours(0,0,0,0)-Date.parse(date))/86400000):null;
  const freshness=age!=null&&age>5?'<span class="pill bad">資料可能過期</span>':'<span class="pill">資料日期 '+date+'</span>';
- box.innerHTML='<div class="row"><div><div class="mu">加權股價指數（收盤）</div><div class="px">'+f(close,2)+'</div></div><div class="'+tone+'" style="text-align:right;font-weight:700">'+(delta==null?'資料不足':sign(delta)+f(delta,2)+'<br>'+sign(pct)+f(pct,2)+'%')+'</div></div><div class="hb"><div><span>上漲</span><b class="up">'+f(up)+'</b></div><div><span>下跌</span><b class="dn">'+f(down)+'</b></div><div><span>平盤</span><b>'+f(flat)+'</b></div></div><div class="mu" style="margin-top:8px">上市＋上櫃有漲跌資料 '+f(valid)+' 檔；成交量合計約 '+f(volume/100000000,2)+' 億股。'+freshness+'。僅呈現收盤統計，不代表市場預測。</div>';
- if(!last)box.innerHTML='<div class="bad">加權指數資料無法取得；請查看下方資料狀態。</div>';
+ const rows=obj=>obj&&Array.isArray(obj.records)?obj.records:[];
+ const sumField=(records,key)=>{
+  let total=0,count=0;
+  records.forEach(r=>{const raw=r&&r[key];if(raw==null||String(raw).trim()==='')return;const v=N(String(raw).replace(/,/g,''));if(v==null)return;total+=v;count++});
+  return count?{total,count}:null;
+ };
+ const tw=D.twse_institutional||null,ot=D.tpex_institutional||null;
+ const twDate=tw&&tw.meta&&tw.meta.data_date||null,otDate=ot&&ot.meta&&ot.meta.data_date||null;
+ const twRows=rows(tw),otRows=rows(ot);
+ const twTotal=sumField(twRows,'三大法人買賣超股數');
+ const otTotal=sumField(otRows,'TotalDifference');
+ const flowCell=(label,result,day)=>{
+  if(!result)return '<div><span>'+label+'</span><b class="mu">資料不足</b><small class="mu" style="display:block">'+(day||'未取得資料')+'</small></div>';
+  const v=result.total/10000,k=result.total>0?'up':result.total<0?'dn':'';
+  return '<div><span>'+label+'</span><b class="'+k+'">'+sign(v)+f(v,2)+' 萬股</b><small class="mu" style="display:block">'+(day||'日期未知')+'・'+f(result.count)+' 筆有效資料</small></div>';
+ };
+ const twForeign=sumField(twRows,'外陸資買賣超股數(不含外資自營商)');
+ const twTrust=sumField(twRows,'投信買賣超股數');
+ const twDealer=sumField(twRows,'自營商買賣超股數');
+ const twDateText=twDate||'日期未知',otDateText=otDate||'日期未知';
+ const bothSame=!!(twTotal&&otTotal&&twDate&&otDate&&twDate===otDate);
+ const combined=bothSame?flowCell('上市＋上櫃合計',{total:twTotal.total+otTotal.total,count:twTotal.count+otTotal.count},twDate):'';
+ const dateNotice=twDate&&otDate&&twDate!==otDate
+  ?'<div class="mu w" style="margin-top:8px">兩市場資料日期不同（上市 '+twDateText+'／上櫃 '+otDateText+'），不合併計算，避免跨日比較。</div>'
+  :(!twDate||!otDate?'<div class="mu w" style="margin-top:8px">至少一個市場缺少可用資料日期；不計算兩市場合計。</div>':'');
+ const twStale=twDate&&Math.floor((Date.now()-Date.parse(twDate+'T00:00:00+08:00'))/86400000)>5;
+ const otStale=otDate&&Math.floor((Date.now()-Date.parse(otDate+'T00:00:00+08:00'))/86400000)>5;
+ const flowHtml='<div style="margin-top:14px;padding-top:12px;border-top:1px solid var(--bd)"><div class="row"><b>三大法人買賣超</b><span class="mu">單位：萬股</span></div><div class="hb"><div>'+flowCell('上市・三大法人',twTotal,twDateText)+'</div><div>'+flowCell('上櫃・三大法人',otTotal,otDateText)+'</div>'+combined+'</div>'+
+  (twTotal?'<div class="mu" style="margin-top:8px">上市法人拆分：外陸資 '+(twForeign?sign(twForeign.total)+f(twForeign.total/10000,2):'資料不足')+'、投信 '+(twTrust?sign(twTrust.total)+f(twTrust.total/10000,2):'資料不足')+'、自營商 '+(twDealer?sign(twDealer.total)+f(twDealer.total/10000,2):'資料不足')+' 萬股。</div>':'')+
+  dateNotice+(twStale||otStale?'<div class="mu bad" style="margin-top:6px">法人資料日期較舊，請勿視為今日資金流向。</div>':'')+
+  '<div class="mu" style="margin-top:6px">正值代表買超，負值代表賣超；上市與上櫃各自依官方資料加總，只有資料日期相同時才顯示合計。個股買賣超加總不等於資金金額，也不是行情預測。來源：<a href="https://www.twse.com.tw/zh/trading/foreign/t86.html" target="_blank" rel="noopener">證交所 T86</a>／<a href="https://www.tpex.org.tw/zh-tw/mainboard/trading/major-institutional/3itrade/day.html" target="_blank" rel="noopener">櫃買中心三大法人</a>。</div></div>';
+ box.innerHTML='<div class="row"><div><div class="mu">加權股價指數（收盤）</div><div class="px">'+f(close,2)+'</div></div><div class="'+tone+'" style="text-align:right;font-weight:700">'+(delta==null?'資料不足':sign(delta)+f(delta,2)+'<br>'+sign(pct)+f(pct,2)+'%')+'</div></div><div class="hb"><div><span>上漲</span><b class="up">'+f(up)+'</b></div><div><span>下跌</span><b class="dn">'+f(down)+'</b></div><div><span>平盤</span><b>'+f(flat)+'</b></div></div><div class="mu" style="margin-top:8px">上市＋上櫃有漲跌資料 '+f(valid)+' 檔；成交量合計約 '+f(volume/100000000,2)+' 億股。'+freshness+'。僅呈現收盤統計，不代表市場預測。</div>'+flowHtml;
+ if(!last)box.innerHTML='<div class="bad">加權指數資料無法取得；請查看下方資料狀態。</div>'+flowHtml;
 }
 
 const LS={get(k){try{return JSON.parse(localStorage.getItem(k))||[]}catch(e){return[]}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v));return true}catch(e){alert('這個瀏覽器無法儲存資料(可能是無痕模式)');return false}}};
