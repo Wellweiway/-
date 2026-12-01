@@ -50,10 +50,14 @@ def check_inline_javascript() -> None:
     if result.returncode:
         fail("Transaction-cost tests failed:\\n" + result.stderr)
     print(result.stdout.strip())
-    for required in ("function priceChart(s)", "MA5", "MA20", "RSI14", "function marketPulse()", "function peerTable(s)", "function researchSummary(s)", "function researchPrompt(s)", "copyResearchPrompt(c)", "showConflict(local, cloud, ref)", "stockAppState.syncConflictBackup.v1", "syncConflictBackup:", "review.push", "加碼/重新試算", "twse_index_taiex", "Index/History/SOX", "DGS10", "data/series/closes.json"):
+    for required in ("function priceChart(s)", "MA5", "MA20", "RSI14", "function marketPulse()", "function peerTable(s)", "function researchSummary(s)", "function researchPrompt(s)", "copyResearchPrompt(c)", "syncConflictBackup:", "review.push", "加碼/重新試算", "twse_index_taiex", "Index/History/SOX", "DGS10", "data/series/closes.json"):
         if required not in html:
             fail(f"Expected app feature marker is missing: {required}")
-    print("PASS: inline JavaScript and costs.js syntax; chart feature markers")
+    sync = (ROOT / "firebase-sync.js").read_text(encoding="utf-8")
+    for required in ("function showConflict(local, cloud, ref)", "const BACKUP_KEY", "saveConflictBackup(local, cloud)", "ready = false"):
+        if required not in sync:
+            fail(f"Expected sync-safety marker is missing: {required}")
+    print("PASS: inline JavaScript, costs/Firebase syntax, app features, and sync-safety markers")
 
 
 def check_python_scripts() -> None:
