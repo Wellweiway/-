@@ -54,10 +54,17 @@ def check_inline_javascript() -> None:
     if result.returncode:
         fail("Firebase account-safety tests failed:\\n" + result.stderr)
     print(result.stdout.strip())
-    for required in ("function priceChart(s)", "MA5", "MA20", "RSI14", "function marketPulse()", "function peerTable(s)", "function researchSummary(s)", "function researchPrompt(s)", "copyResearchPrompt(c)", "syncConflictBackup:", "review.push", "加碼/重新試算", "twse_index_taiex", "Index/History/SOX", "DGS10", "data/series/closes.json", "preGoogleLoginBackup", "stockAppState.preGoogleLoginBackup.v1"):
+    result = subprocess.run([sys.executable, str(ROOT / "tests" / "test_fetch_daily.py")], capture_output=True, text=True)
+    if result.returncode:
+        fail("Official-data ingestion tests failed:\\n" + result.stderr + result.stdout)
+    print(result.stdout.strip())
+    for required in ("function priceChart(s)", "MA5", "MA20", "RSI14", "function marketPulse()", "function peerTable(s)", "function researchSummary(s)", "function researchPrompt(s)", "copyResearchPrompt(c)", "syncConflictBackup:", "review.push", "加碼/重新試算", "twse_index_taiex", "twse_institutional", "tpex_institutional", "三大法人買賣超股數", "TotalDifference", "外陸資買賣超股數(不含外資自營商)", "Index/History/SOX", "DGS10", "data/series/closes.json", "preGoogleLoginBackup", "stockAppState.preGoogleLoginBackup.v1"):
         if required not in html:
             fail(f"Expected app feature marker is missing: {required}")
     sync = (ROOT / "firebase-sync.js").read_text(encoding="utf-8")
+    for required in ("def fetch_twse_t86(fetch, fetch_date)", "TWSE T86 最近 8 個日曆日", "filt=False, min_rows=300"):
+        if required not in (ROOT / "scripts" / "fetch_daily.py").read_text(encoding="utf-8"):
+            fail(f"Expected official institutional-flow ingestion marker is missing: {required}")
     for required in ("function showConflict(local, cloud)", "const BACKUP_KEY", "const ACCOUNT_BACKUP_KEY", "saveConflictBackup(local, cloud)", "saveAccountSwitchBackup(user)", "current.linkWithPopup(provider)", "auth.signInWithCredential(credential)", "waitForRestoredUser()", "auth.setPersistence(firebase.auth.Auth.Persistence.LOCAL)", "ready = false"):
         if required not in sync:
             fail(f"Expected sync-safety marker is missing: {required}")
