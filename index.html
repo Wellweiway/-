@@ -284,6 +284,7 @@ function researchPrompt(s){
  '殖利率：'+f(s.dy,2)+'%；官方注意/處置標示：'+((s.al&&s.al.length)?s.al.join('、'):'目前資料未標示'),
  '台股加權指數資料日期：'+(D.twse_index_taiex&&D.twse_index_taiex.meta.data_date||'未提供')+'；最近收盤指數：'+f(ix&&ix.ClosingIndex,2),
  '投資條件：總資金 '+f(c.cap)+' 元；本次投入 '+f(c.inv)+' 元；持有期間 '+c.h+'；風險偏好 '+pref+'；單筆最大損失 '+f(c.rk,2)+'%；單股上限 '+(c.pc?f(c.pc,2)+'%':'未設定')+'；交易單位 '+c.mode,
+ '全球市場背景請自行查閱最新收盤並附日期與來源：SOX https://indexes.nasdaq.com/Index/History/SOX；NASDAQ Composite https://fred.stlouisfed.org/series/NASDAQCOM；S&P 500 https://fred.stlouisfed.org/series/SP500；VIX https://fred.stlouisfed.org/series/VIXCLS；美國 10 年期公債 https://fred.stlouisfed.org/series/DGS10；USD/TWD https://cpx.cbc.gov.tw/API/DataAPI/Get?FileName=BP01D01en；TSM ADR https://investor.tsmc.com/english/shareholder-services/stock-quotes；NVDA、AVGO、AMD、MU 可查 Nasdaq 官方股票頁。請將全球指標與台股/半導體族群關聯分開分析，不要只憑單日漲跌推論因果。',
  '請用繁體中文分析：1) 資料與日期是否一致、哪些欄位缺漏；2) 技術面與趨勢，區分短期和長期；3) 基本面與 PE/PB 同業比較；4) 可能風險與需再查證的資訊；5) 在上述投資條件下，列出持有、減碼、退出或加碼前需要滿足的條件與反例。',
  '請勿補造數據、新聞、財報或價格目標；若資料不足請明確說明。將來源事實、推論、假設分開。不要把技術指標當成單獨買賣訊號，也不要保證獲利。'
  ];
