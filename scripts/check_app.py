@@ -19,8 +19,8 @@ def fail(message: str) -> None:
 
 def check_inline_javascript() -> None:
     html = (ROOT / "index.html").read_text(encoding="utf-8")
-    blocks = re.findall(r"<script\\b([^>]*)>(.*?)</script\\s*>", html, re.I | re.S)
-    inline = [body for attrs, body in blocks if not re.search(r"\\bsrc\\s*=", attrs, re.I) and body.strip()]
+    blocks = re.findall(r"<script\b([^>]*)>(.*?)</script\s*>", html, re.I | re.S)
+    inline = [body for attrs, body in blocks if not re.search(r"\bsrc\s*=", attrs, re.I) and body.strip()]
     if not inline:
         fail("index.html has no inline application script")
     node = subprocess.run(["node", "--version"], capture_output=True, text=True)
