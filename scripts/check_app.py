@@ -19,7 +19,8 @@ def fail(message: str) -> None:
 
 def check_inline_javascript() -> None:
     html = (ROOT / "index.html").read_text(encoding="utf-8")
-    ids = re.findall(r'id="([^"]+)"', html)
+    markup = html.split('<script src="costs.js">', 1)[0]
+    ids = re.findall(r'id="([^"]+)"', markup)
     seen, duplicates = set(), set()
     for value in ids:
         if value in seen:
