@@ -66,7 +66,7 @@ details{margin-top:6px}summary{color:var(--ac);font-size:13px}
 
 <section id="r"><div class="card"><h2>前 20 名候選(基本面體質評分)</h2>
 <div class="mu">使用上方「投資條件」。這是依公開評分公式排序的研究名單,<b>不是預估獲利最多的名單</b>:目前沒有可驗證的報酬預測模型,評分也沒有經過回測。</div>
-<button class="btn" id="rk">產生排行榜</button></div><div id="rout"></div></section>
+<button class="btn" id="rankBtn">產生排行榜</button></div><div id="rout"></div></section>
 
 <section id="w" class="on"><div class="card"><h2>台股市場概況</h2><div id="marketPulse" class="mu">載入市場資料…</div></div><div class="card"><h2>搜尋股票 / ETF</h2><input id="s" placeholder="輸入代號或名稱(例:2330、台積電、0050)" autocomplete="off"></div><div id="res"></div>
 <div class="card"><h2>我的自選</h2><div id="wl" class="mu"></div></div></section>
@@ -77,7 +77,7 @@ details{margin-top:6px}summary{color:var(--ac);font-size:13px}
 <div class="g"><div><label>總股數</label><input id="hn" type="number" inputmode="numeric"></div><div><label>成交均價(元)</label><input id="ha" type="number" inputmode="decimal"></div></div><button class="btn" id="hsv">儲存</button>
 <label style="margin-top:18px">批次新增(貼上文字)</label><textarea id="bb" rows="4" placeholder="每行一筆:代號或名稱 股數 均價&#10;例:6173 94 310.01" style="width:100%;border-radius:12px;padding:8px;background:var(--bg);color:var(--fg);border:1px solid var(--bd)"></textarea>
 <div class="g" style="margin-top:8px"><select id="bm"><option value="add">加入現有持股</option><option value="rep">取代全部持股</option></select><button class="btn sm" id="bgo" style="margin-top:0">匯入</button></div><div class="mu">可把券商庫存截圖傳給 Claude,請它整理成這種格式,核對後再貼進來。</div></details>
-<details class="card"><summary>持股風險檢查</summary><label>單一股票占比提醒門檻 %(自訂,不是建議值)</label><input id="th" type="number" value="30" inputmode="decimal"><div id="rk" style="margin-top:8px"></div></details>
+<details class="card"><summary>持股風險檢查</summary><label>單一股票占比提醒門檻 %(自訂,不是建議值)</label><input id="th" type="number" value="30" inputmode="decimal"><div id="riskAlerts" style="margin-top:8px"></div></details>
 <details class="card"><summary>股息目標計算</summary><div class="g"><div><label>每月想領(元)</label><input id="dm" type="number" value="50000" inputmode="decimal"></div><div><label>假設年殖利率 %(自訂)</label><input id="dy" type="number" step="any" inputmode="decimal" placeholder="例:5"></div></div><div id="dv" style="margin-top:8px"></div></details>
 <details class="card"><summary>備份與還原</summary><div class="mu">把自選、持股與目標價複製成文字,存進備忘錄;換手機或資料遺失時貼回來。</div><button class="btn sm" id="bx">產生備份文字</button><textarea id="bt" rows="5" style="width:100%;margin-top:8px;border-radius:12px;padding:8px;background:var(--bg);color:var(--fg);border:1px solid var(--bd)"></textarea><button class="btn sm" id="bi">用上方文字還原(會取代現有資料)</button></details>
 <div class="card mu">持股只存在這支手機的瀏覽器,不會上傳。清除網站資料或換手機會消失。Safari 與「加入主畫面」的 App 資料是分開的,請固定用其中一個。</div></section>
@@ -145,7 +145,7 @@ const cl=(x,a,b)=>Math.max(a,Math.min(b,x));
 function score(s){let have=0;if(s.pe!=null)have++;if(s.pb!=null)have++;if(s.eps!=null)have++;if(s.ry!=null)have++;
  const p={pe:s.pe>0?cl((30-s.pe)/20,0,1)*15:0,pb:s.pb>0?cl((4-s.pb)/3,0,1)*10:0,eps:s.eps>0?20:0,rv:s.ry!=null?cl(s.ry,0,30)/30*25:0,dv:s.dy!=null?cl(s.dy,0,6)/6*15:0,lq:s.vol!=null?cl(s.vol/2e6,0,1)*15:0};
  return{have,p,t:p.pe+p.pb+p.eps+p.rv+p.dv+p.lq}}
-$('rk').onclick=()=>{const c=cfg();
+$('rankBtn').onclick=()=>{const c=cfg();
  if([c.cap,c.inv,c.rk].some(v=>v==null||v<=0))return $('rout').innerHTML='<div class="card bad">請先在「分析」頁填好投資條件。</div>';
  if(!['中期(1~6月)','長期(6月~3年)','長期投資(3年以上)'].includes(c.h))return $('rout').innerHTML=`<div class="card warn"><b class="w">「${c.h}」目前無法排名</b><div class="mu">這類排名需要價格走勢、動能與盤中資料。歷史日線才剛開始累積(約需 35 個交易日以上才算得出 MACD 等指標),盤中資料則沒有合法的免費來源。為了不給你假排名,先不提供。你可以改選「中期」以上,或到「分析」頁看單一股票。</div></div>`;
  const all=Object.values(S).filter(s=>s.close>0&&!s.etf),ex={al:0,eps:0,few:0,buy:0};const L=[];
@@ -295,7 +295,7 @@ function rh(){const h=LS.get('hd'),p=cfg(0).p,L=[];let mv=0,tc=0,tn=0,d1=0,html=
  e('d2',L.length?(tn>0?'+':'')+f(tn):'—',cc(tn));$('d2p').textContent=L.length&&tc>0?f(tn/tc*100,2)+'%':'';
  e('tv',L.length?f(mv):'—');e('tc',L.length?f(tc):'—');
  $('tp').innerHTML=L.length?'最近一日損益=(收盤價−昨收)×股數,收盤後資料,不含當天新買的股數與費用。累積損益已扣估算的買賣手續費與證交稅(0.3%、ETF 0.1%,假設值)。':'還沒有持股,請在下方新增。';
- $('rk').innerHTML=(hi.concat(bad.length?['⚠ 持有處置/注意股:'+bad.join('、')]:[]).concat(review)).map(x=>`<div class="w">${x}</div>`).join('')||`<div class="mu">${L.length?'目前沒有觸發提醒。':'新增持股後才會檢查。'}</div>`;
+ $('riskAlerts').innerHTML=(hi.concat(bad.length?['⚠ 持有處置/注意股:'+bad.join('、')]:[]).concat(review)).map(x=>`<div class="w">${x}</div>`).join('')||`<div class="mu">${L.length?'目前沒有觸發提醒。':'新增持股後才會檢查。'}</div>`;
  cur={mv:mv,wy:wv>0?ws/wv:null};$('hl').innerHTML=html?`<div class="card"><h2>庫存(${L.length} 檔)</h2>${html}<div class="mu">目標與停損預設用「規則」:依你在「分析」頁選的持有時間與風險偏好,以最新收盤價為基準算出(停損距離固定%,目標=風險報酬1:2),是風險管理規則,<b>不是對行情的預測</b>。達標/停損報酬是已扣估算費稅的情境數字,不是預估會發生。無法預測達標日期,所以改顯示檢視日(持有期結束日)。</div></div>`:'';rdv()}
 function rdv(){const m=N($('dm').value),y=N($('dy').value);
  if(!(m>0))return $('dv').innerHTML='<div class="mu">請輸入每月想領的金額。</div>';
