@@ -179,7 +179,9 @@ function marketPulse(){
  const tone=pct==null?'':pct>0?'up':pct<0?'dn':'';
  const sign=x=>x>0?'+':'';
  const date=D.twse_index_taiex&&D.twse_index_taiex.meta.data_date||'日期未知';
- box.innerHTML='<div class="row"><div><div class="mu">加權股價指數（收盤）</div><div class="px">'+f(close,2)+'</div></div><div class="'+tone+'" style="text-align:right;font-weight:700">'+(delta==null?'資料不足':sign(delta)+f(delta,2)+'<br>'+sign(pct)+f(pct,2)+'%')+'</div></div><div class="hb"><div><span>上漲</span><b class="up">'+f(up)+'</b></div><div><span>下跌</span><b class="dn">'+f(down)+'</b></div><div><span>平盤</span><b>'+f(flat)+'</b></div></div><div class="mu" style="margin-top:8px">上市＋上櫃有漲跌資料 '+f(valid)+' 檔；成交量合計約 '+f(volume/100000000,2)+' 億股。資料日期：'+date+'。僅呈現收盤統計，不代表市場預測。</div>';
+ const age=date!=='日期未知'?Math.floor((new Date().setHours(0,0,0,0)-Date.parse(date))/86400000):null;
+ const freshness=age!=null&&age>5?'<span class="pill bad">資料可能過期</span>':'<span class="pill">資料日期 '+date+'</span>';
+ box.innerHTML='<div class="row"><div><div class="mu">加權股價指數（收盤）</div><div class="px">'+f(close,2)+'</div></div><div class="'+tone+'" style="text-align:right;font-weight:700">'+(delta==null?'資料不足':sign(delta)+f(delta,2)+'<br>'+sign(pct)+f(pct,2)+'%')+'</div></div><div class="hb"><div><span>上漲</span><b class="up">'+f(up)+'</b></div><div><span>下跌</span><b class="dn">'+f(down)+'</b></div><div><span>平盤</span><b>'+f(flat)+'</b></div></div><div class="mu" style="margin-top:8px">上市＋上櫃有漲跌資料 '+f(valid)+' 檔；成交量合計約 '+f(volume/100000000,2)+' 億股。'+freshness+'。僅呈現收盤統計，不代表市場預測。</div>';
  if(!last)box.innerHTML='<div class="bad">加權指數資料無法取得；請查看下方資料狀態。</div>';
 }
 
