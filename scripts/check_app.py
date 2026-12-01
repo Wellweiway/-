@@ -50,11 +50,15 @@ def check_inline_javascript() -> None:
     if result.returncode:
         fail("Transaction-cost tests failed:\\n" + result.stderr)
     print(result.stdout.strip())
-    for required in ("function priceChart(s)", "MA5", "MA20", "RSI14", "function marketPulse()", "function peerTable(s)", "function researchSummary(s)", "function researchPrompt(s)", "copyResearchPrompt(c)", "syncConflictBackup:", "review.push", "加碼/重新試算", "twse_index_taiex", "Index/History/SOX", "DGS10", "data/series/closes.json"):
+    result = subprocess.run(["node", str(ROOT / "tests" / "test_firebase_sync.js")], capture_output=True, text=True)
+    if result.returncode:
+        fail("Firebase account-safety tests failed:\\n" + result.stderr)
+    print(result.stdout.strip())
+    for required in ("function priceChart(s)", "MA5", "MA20", "RSI14", "function marketPulse()", "function peerTable(s)", "function researchSummary(s)", "function researchPrompt(s)", "copyResearchPrompt(c)", "syncConflictBackup:", "review.push", "加碼/重新試算", "twse_index_taiex", "Index/History/SOX", "DGS10", "data/series/closes.json", "preGoogleLoginBackup", "stockAppState.preGoogleLoginBackup.v1"):
         if required not in html:
             fail(f"Expected app feature marker is missing: {required}")
     sync = (ROOT / "firebase-sync.js").read_text(encoding="utf-8")
-    for required in ("function showConflict(local, cloud, ref)", "const BACKUP_KEY", "saveConflictBackup(local, cloud)", "ready = false"):
+    for required in ("function showConflict(local, cloud)", "const BACKUP_KEY", "const ACCOUNT_BACKUP_KEY", "saveConflictBackup(local, cloud)", "saveAccountSwitchBackup(user)", "current.linkWithPopup(provider)", "auth.signInWithCredential(credential)", "waitForRestoredUser()", "auth.setPersistence(firebase.auth.Auth.Persistence.LOCAL)", "ready = false"):
         if required not in sync:
             fail(f"Expected sync-safety marker is missing: {required}")
     print("PASS: inline JavaScript, costs/Firebase syntax, app features, and sync-safety markers")
