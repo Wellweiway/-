@@ -40,7 +40,7 @@ def check_inline_javascript() -> None:
     if result.returncode:
         fail("Transaction-cost tests failed:\\n" + result.stderr)
     print(result.stdout.strip())
-    for required in ("function priceChart(s)", "MA5", "MA20", "RSI14", "function marketPulse()", "twse_index_taiex", "data/series/closes.json"):
+    for required in ("function priceChart(s)", "MA5", "MA20", "RSI14", "function marketPulse()", "function peerTable(s)", "function researchSummary(s)", "twse_index_taiex", "data/series/closes.json"):
         if required not in html:
             fail(f"Expected app feature marker is missing: {required}")
     print("PASS: inline JavaScript and costs.js syntax; chart feature markers")
