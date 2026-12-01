@@ -4,6 +4,7 @@ const sync = fs.readFileSync("firebase-sync.js", "utf8");
 const html = fs.readFileSync("index.html", "utf8");
 
 assert.match(sync, /current\.linkWithPopup\(provider\)/);
+assert.match(sync, /if \(ready\) \{\s*say\("Google 已連結成功/);
 assert.match(sync, /credential-already-in-use/);
 assert.match(sync, /auth\.signInWithCredential\(credential\)/);
 assert.match(sync, /auth\.setPersistence\(firebase\.auth\.Auth\.Persistence\.LOCAL\)/);
