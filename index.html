@@ -197,12 +197,27 @@ function trend(s){if(!SER)return{r:'走勢資料載入失敗'};const a=SER.close
  if(pts.length>=6){const b=pts[pts.length-6];o.chg=(last[1]/b[1]-1)*100;o.b=b[0]}return o}
 function trh(s){const t=trend(s);if(t.r)return `<div class="mu" style="margin-top:6px">5日均價:${t.r}</div>`;const md=x=>x.slice(5).replace('-','/');
  return `<div class="mu" style="margin-top:6px">5日均價 <b>${f(t.ma,2)}</b>(${md(t.from)}~${md(t.to)} 的 5 筆收盤),最新收盤距均價 ${sg2(t.gap)}${t.chg==null?'':`・近 5 筆漲跌 <b class="${cc(t.chg)}">${sg2(t.chg)}</b>(${md(t.b)}→${md(t.to)})`}。收盤價未還原除權息,區間內有除息的股票或 ETF,漲跌會被低估。</div>`}
+function priceChart(s){
+ if(!SER||!SER.meta||!Array.isArray(SER.meta.dates)||!SER.closes)return '<div class="mu" style="margin-top:10px">收盤走勢圖:歷史序列尚未載入。</div>';
+ const arr=SER.closes[s.code];if(!Array.isArray(arr))return '<div class="mu" style="margin-top:10px">收盤走勢圖:目前沒有這檔的歷史收盤資料。</div>';
+ const pts=[];arr.forEach((v,i)=>{if(v!=null&&Number.isFinite(Number(v))&&Number(v)>0)pts.push({date:SER.meta.dates[i],v:Number(v)})});
+ const data=pts.slice(-30);if(data.length<2)return '<div class="mu" style="margin-top:10px">收盤走勢圖:歷史資料不足 2 筆。</div>';
+ const W=320,H=150,L=42,R=8,T=10,B=25,iw=W-L-R,ih=H-T-B;
+ const vals=data.map(p=>p.v),min=Math.min(...vals),max=Math.max(...vals),span=max-min||Math.max(max*.03,1),lo=min-span*.08,hi=max+span*.08;
+ const x=i=>L+i*iw/(data.length-1),y=v=>T+(hi-v)*ih/(hi-lo);
+ const pricePath=data.map((p,i)=>(i?'L':'M')+x(i).toFixed(2)+' '+y(p.v).toFixed(2)).join(' ');
+ const ma=[];for(let i=4;i<data.length;i++){let sum=0;for(let j=i-4;j<=i;j++)sum+=data[j].v;ma.push({v:sum/5,idx:i})}
+ const maPath=ma.map((p,i)=>(i?'L':'M')+x(p.idx).toFixed(2)+' '+y(p.v).toFixed(2)).join(' ');
+ const grid=[0,.5,1].map(q=>{const yy=T+ih*q,val=hi-(hi-lo)*q;return '<line x1="'+L+'" y1="'+yy.toFixed(2)+'" x2="'+(W-R)+'" y2="'+yy.toFixed(2)+'" stroke="var(--bd)" stroke-dasharray="3 4"/><text x="2" y="'+(yy+4).toFixed(2)+'" font-size="10" fill="var(--mu)">'+f(val,1)+'</text>'}).join('');
+ const start=data[0].date.slice(5),end=data[data.length-1].date.slice(5);
+ return '<div style="margin-top:12px;padding:8px 4px;border:1px solid var(--bd);border-radius:12px"><div class="row" style="padding:0 8px"><b style="font-size:13px">收盤走勢・最近 '+data.length+' 筆</b><span class="mu">'+start+'～'+end+'</span></div><svg viewBox="0 0 '+W+' '+H+' role="img" aria-label="'+s.code+' 最近 '+data.length+' 筆收盤價與五日均線" style="display:block;width:100%;height:auto;overflow:visible"><title>'+s.name+' 收盤價與 MA5</title>'+grid+'<path d="'+pricePath+'" fill="none" stroke="var(--ac2)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>'+(ma.length?'<path d="'+maPath+'" fill="none" stroke="var(--ac)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>':'')+'<text x="'+L+'" y="'+(H-6)+'" font-size="10" fill="var(--mu)">'+start+'</text><text x="'+(W-R)+'" y="'+(H-6)+'" text-anchor="end" font-size="10" fill="var(--mu)">'+end+'</text></svg><div class="mu" style="padding:0 8px">━ 收盤價　<span style="color:var(--ac)">━</span> MA5（五筆收盤簡單移動平均）</div><div class="mu" style="padding:0 8px">未還原除權息；歷史資料僅顯示已取得的日期，並非完整五年。</div></div>';
+}
 function show(s){const p=chgp(s),w=LS.get('wl').includes(s.code),pr=s.close!=null&&s.chg!=null?s.close-s.chg:null;
  return `<div class="card"><div class="row"><div><b>${s.name}</b> <span class="mu">${s.code}</span><div><span class="pill">${s.mk}</span>${s.al.map(a=>`<span class="pill bad">⚠${a}</span>`).join('')}</div></div><button class="star" onclick="tw('${s.code}')">${w?'★':'☆'}</button></div>
  <div class="row"><div class="px ${cc(s.chg)}">${f(s.close,2)}</div><div class="${cc(s.chg)}" style="text-align:right">${s.chg==null?'':(s.chg>0?'▲':s.chg<0?'▼':'')+f(Math.abs(s.chg),2)}<br>${p==null?'':f(Math.abs(p),2)+'%'}</div></div>
- <div class="mu">${s.pd||'無日期'} 收盤資料・非即時</div>${tpl(s,s.close)}${fvh(s)}${trh(s)}
+ <div class="mu">${s.pd||'無日期'} 收盤資料・非即時</div>${tpl(s,s.close)}${fvh(s)}${trh(s)}${priceChart(s)}
  <table>${row('開盤 / 最高 / 最低',[s.op,s.hi,s.lo].map(v=>f(v,2)).join(' / '))}${row('昨收',f(pr,2))}${row('成交量(股)',f(s.vol))}${s.etf?row('基金類型',s.ftype||'資料不足')+row('追蹤指數',s.idx||'資料不足'):row('本益比',f(s.pe,2))+row('股價淨值比',f(s.pb,2))+row('殖利率 %',f(s.dy,2))+row('營收年增 %('+(s.rm||'無')+')',f(s.ry,1))+row('EPS('+(s.ep||'無')+',疑為累計)',f(s.eps,2))}</table>
- <div class="mu">來源:證交所/櫃買中心開放資料。「資料不足」=來源沒有,未自行填補。走勢圖:歷史資料累積中,尚無。</div>
+ <div class="mu">來源:證交所/櫃買中心開放資料。「資料不足」=來源沒有,未自行填補。走勢圖使用已取得的歷史收盤資料,不補值；資料天數仍有限,未還原除權息。</div>
  <button class="btn sm" onclick="pick('${s.code}')">分析這檔</button></div>`}
 $('s').oninput=()=>{const k=$('s').value.trim();if(!k){$('res').innerHTML='';return}const m=find(k);$('res').innerHTML=m.length?m.map(show).join(''):'<div class="card mu">找不到(只收錄上市櫃一般股票與上市 ETF)</div>'};
 function tw(c){let a=LS.get('wl');a=a.includes(c)?a.filter(x=>x!=c):a.concat(c);LS.set('wl',a);$('s').oninput();rw()}
