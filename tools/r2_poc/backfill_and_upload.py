@@ -276,7 +276,7 @@ def normalize_date(value: Any) -> str:
             ).isoformat()
     except ValueError:
         pass
-    raise PocError("official response has an invalid data date")
+    raise PocError(f"official response has an invalid data date: {value!r}")
 
 
 def dates_in_tpex_text(value: str, year: int) -> set[date]:
