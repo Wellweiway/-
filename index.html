@@ -296,6 +296,8 @@ function researchSummary(s){
  return '<div style="margin-top:12px;padding:10px;border:1px solid var(--bd);border-radius:12px"><b style="font-size:14px">研究摘要（依現有資料自動整理）</b><ul style="margin:6px 0 0;padding-left:20px">'+notes.map(x=>'<li style="margin:4px 0">'+x+'</li>').join('')+'</ul><div class="mu" style="margin-top:8px">此摘要為規則式資料整理，不是 AI 預測或買賣建議；資料期間不一致、未還原除權息與歷史缺漏可能影響判讀。</div></div>';
 }
 function researchPrompt(s){
+ const inst=stockInstitutional(s);
+ const instLine=inst&&!inst.missing?'三大法人買賣超（資料日期 '+(inst.date||'未知')+'）：外陸資 '+f(inst.foreign)+' 股；投信 '+f(inst.trust)+' 股；自營商 '+f(inst.dealer)+' 股；合計 '+f(inst.total)+' 股。':'三大法人買賣超：目前資料未提供此股票的可用紀錄。';
  const series=SER&&SER.closes&&SER.closes[s.code],dates=SER&&SER.meta&&SER.meta.dates,pts=[];
  if(Array.isArray(series)&&Array.isArray(dates))series.forEach((v,i)=>{if(v!=null&&Number.isFinite(Number(v))&&Number(v)>0)pts.push({date:dates[i],v:Number(v)})});
  const last=pts.length?pts[pts.length-1]:null,tail5=pts.slice(-5),tail20=pts.slice(-20);
@@ -313,6 +315,7 @@ function researchPrompt(s){
  '營收年增：'+f(s.ry,1)+'%；資料年月：'+(s.rm||'未提供'),
  'EPS：'+f(s.eps,2)+'；資料期間：'+(s.ep||'未提供')+'（可能為累計值）',
  '殖利率：'+f(s.dy,2)+'%；官方注意/處置標示：'+((s.al&&s.al.length)?s.al.join('、'):'目前資料未標示'),
+ ''+instLine,
  '台股加權指數資料日期：'+(D.twse_index_taiex&&D.twse_index_taiex.meta.data_date||'未提供')+'；最近收盤指數：'+f(ix&&ix.ClosingIndex,2),
  '投資條件：總資金 '+f(c.cap)+' 元；本次投入 '+f(c.inv)+' 元；持有期間 '+c.h+'；風險偏好 '+pref+'；單筆最大損失 '+f(c.rk,2)+'%；單股上限 '+(c.pc?f(c.pc,2)+'%':'未設定')+'；交易單位 '+c.mode,
  '全球市場背景請自行查閱最新收盤並附日期與來源：SOX https://indexes.nasdaq.com/Index/History/SOX；NASDAQ Composite https://fred.stlouisfed.org/series/NASDAQCOM；S&P 500 https://fred.stlouisfed.org/series/SP500；VIX https://fred.stlouisfed.org/series/VIXCLS；美國 10 年期公債 https://fred.stlouisfed.org/series/DGS10；USD/TWD https://cpx.cbc.gov.tw/API/DataAPI/Get?FileName=BP01D01en；TSM ADR https://investor.tsmc.com/english/shareholder-services/stock-quotes；NVDA、AVGO、AMD、MU 可查 Nasdaq 官方股票頁。請將全球指標與台股/半導體族群關聯分開分析，不要只憑單日漲跌推論因果。',
@@ -328,10 +331,40 @@ function copyResearchPrompt(c){
  if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(prompt).then(()=>alert('研究資料已複製。'+(win?'已開啟 ChatGPT，請貼上內容。':'請開啟 ChatGPT 並貼上內容。'))).catch(()=>alert(fallback()?'已複製研究資料，請貼到 ChatGPT。':'複製未成功，請重新點擊或手動複製研究資料。'));
  else alert(fallback()?'已複製研究資料，請貼到 ChatGPT。':'複製未成功，請重新點擊或手動複製研究資料。');
 }
+function stockInstitutional(s){
+ const twse=(s.mk==='上市'||s.mk==='上市ETF');
+ const name=twse?'twse_institutional':(s.mk==='上櫃'?'tpex_institutional':null);
+ if(!name)return null;
+ const source=D[name],records=source&&Array.isArray(source.records)?source.records:[];
+ const codeKey=twse?'證券代號':'SecuritiesCompanyCode';
+ const rec=records.find(r=>String(r[codeKey]||'').trim()===String(s.code));
+ if(!rec)return{date:source&&source.meta&&source.meta.data_date||null,missing:true};
+ if(twse)return{
+  date:source.meta&&source.meta.data_date||null,
+  foreign:N(rec['外陸資買賣超股數(不含外資自營商)']),
+  trust:N(rec['投信買賣超股數']),
+  dealer:N(rec['自營商買賣超股數']),
+  total:N(rec['三大法人買賣超股數'])
+ };
+ return{
+  date:source.meta&&source.meta.data_date||null,
+  foreign:N(rec['Foreign Investors include Mainland Area Investors (Foreign Dealers excluded)-Difference']),
+  trust:N(rec['SecuritiesInvestmentTrustCompanies-Difference']),
+  dealer:N(rec['Dealers-Difference']),
+  total:N(rec['TotalDifference'])
+ };
+}
+function institutionalDetail(s){
+ const x=stockInstitutional(s);
+ if(!x)return '<div class="mu" style="margin-top:10px">個股法人買賣超：此證券類型目前沒有可用資料。</div>';
+ if(x.missing)return '<div class="mu" style="margin-top:10px">個股法人買賣超：官方資料未找到此代號紀錄（資料日期 '+(x.date||'未知')+'），不補值。</div>';
+ const cell=(label,v)=>'<tr><td>'+label+'</td><td class="'+(v>0?'up':v<0?'dn':'')+'">'+(v==null?'資料不足':(v>0?'+':'')+f(v)+' 股')+'</td></tr>';
+ return '<div style="margin-top:12px;padding:10px;border:1px solid var(--bd);border-radius:12px"><b style="font-size:14px">個股三大法人買賣超</b><div class="mu" style="margin:4px 0 8px">資料日期 '+(x.date||'未知')+'・單位：股</div><table>'+cell('外陸資（不含外資自營商）',x.foreign)+cell('投信',x.trust)+cell('自營商',x.dealer)+cell('三大法人合計',x.total)+'</table><div class="mu" style="margin-top:6px">正值代表買超，負值代表賣超。此處是股數，不是新台幣金額；不同資料日期不可直接與其他市場比較。</div></div>';
+}
 function show(s){const p=chgp(s),w=LS.get('wl').includes(s.code),pr=s.close!=null&&s.chg!=null?s.close-s.chg:null;
  return `<div class="card"><div class="row"><div><b>${s.name}</b> <span class="mu">${s.code}</span><div><span class="pill">${s.mk}</span>${s.al.map(a=>`<span class="pill bad">⚠${a}</span>`).join('')}</div></div><button class="star" onclick="tw('${s.code}')">${w?'★':'☆'}</button></div>
  <div class="row"><div class="px ${cc(s.chg)}">${f(s.close,2)}</div><div class="${cc(s.chg)}" style="text-align:right">${s.chg==null?'':(s.chg>0?'▲':s.chg<0?'▼':'')+f(Math.abs(s.chg),2)}<br>${p==null?'':f(Math.abs(p),2)+'%'}</div></div>
- <div class="mu">${s.pd||'無日期'} 收盤資料・非即時</div>${tpl(s,s.close)}${fvh(s)}${trh(s)}${priceChart(s)}
+ <div class="mu">${s.pd||'無日期'} 收盤資料・非即時</div>${tpl(s,s.close)}${fvh(s)}${trh(s)}${priceChart(s)}${institutionalDetail(s)}
  <table>${row('開盤 / 最高 / 最低',[s.op,s.hi,s.lo].map(v=>f(v,2)).join(' / '))}${row('昨收',f(pr,2))}${row('成交量(股)',f(s.vol))}${s.etf?row('基金類型',s.ftype||'資料不足')+row('追蹤指數',s.idx||'資料不足'):row('本益比',f(s.pe,2))+row('股價淨值比',f(s.pb,2))+row('殖利率 %',f(s.dy,2))+row('營收年增 %('+(s.rm||'無')+')',f(s.ry,1))+row('EPS('+(s.ep||'無')+',疑為累計)',f(s.eps,2))}</table>${peerTable(s)}${researchSummary(s)}
  <div class="mu">來源:證交所/櫃買中心開放資料。「資料不足」=來源沒有,未自行填補。走勢圖使用已取得的歷史收盤資料,不補值；資料天數仍有限,未還原除權息。</div>
  <button class="btn sm" onclick="copyResearchPrompt('${s.code}')">複製研究資料並開啟 ChatGPT</button><button class="btn sm" onclick="pick('${s.code}')">分析這檔</button></div>`}
