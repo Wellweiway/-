@@ -428,7 +428,7 @@ DATASETS = [
     D(
         "twse_institutional", "twse",
         "/fund/T86", "daily", None,
-        min_rows=300
+        filt=False, min_rows=300
     ),
 
     D(
@@ -685,6 +685,8 @@ def process(cfg, whitelists, fetch_date, now_iso, first_seen, fetch):
 
         if dd and dd > fetch_date:
             st["warning"] = "資料日期晚於抓取日"
+        elif dd and cfg["name"] == "twse_institutional" and dd < fetch_date:
+            st["warning"] = "本次例行抓取時間早於 T86 報表發布時間，已回退使用最近可取得的官方交易日資料"
 
         st["data_date"] = dd
 
