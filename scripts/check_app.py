@@ -1,0 +1,86 @@
+#!/usr/bin/env python3
+"""Read-only smoke checks for the Taiwan stock research PWA."""
+from __future__ import annotations
+
+import json
+import pathlib
+import re
+import subprocess
+import sys
+import tempfile
+
+ROOT = pathlib.Path(__file__).resolve().parents[1]
+
+
+def fail(message: str) -> None:
+    print("FAIL:", message, file=sys.stderr)
+    raise SystemExit(1)
+
+
+def check_inline_javascript() -> None:
+    html = (ROOT / "index.html").read_text(encoding="utf-8")
+    blocks = re.findall(r"<script\\b([^>]*)>(.*?)</script\\s*>", html, re.I | re.S)
+    inline = [body for attrs, body in blocks if not re.search(r"\\bsrc\\s*=", attrs, re.I) and body.strip()]
+    if not inline:
+        fail("index.html has no inline application script")
+    node = subprocess.run(["node", "--version"], capture_output=True, text=True)
+    if node.returncode:
+        fail("Node.js is required for JavaScript syntax checks")
+    with tempfile.TemporaryDirectory() as temp:
+        for i, body in enumerate(inline):
+            path = pathlib.Path(temp) / f"inline-{i}.js"
+            path.write_text(body, encoding="utf-8")
+            result = subprocess.run(["node", "--check", str(path)], capture_output=True, text=True)
+            if result.returncode:
+                fail(f"Inline JavaScript block {i} has a syntax error:\\n{result.stderr}")
+    result = subprocess.run(["node", "--check", str(ROOT / "costs.js")], capture_output=True, text=True)
+    if result.returncode:
+        fail("costs.js has a syntax error:\\n" + result.stderr)
+    for required in ("function priceChart(s)", "MA5", "MA20", "RSI14", "data/series/closes.json"):
+        if required not in html:
+            fail(f"Expected app feature marker is missing: {required}")
+    print("PASS: inline JavaScript and costs.js syntax; chart feature markers")
+
+
+def check_python_scripts() -> None:
+    files = sorted((ROOT / "scripts").rglob("*.py"))
+    if not files:
+        fail("No Python scripts found")
+    for path in files:
+        try:
+            compile(path.read_text(encoding="utf-8"), str(path), "exec")
+        except SyntaxError as exc:
+            fail(f"Python syntax error in {path.relative_to(ROOT)}: {exc}")
+    print(f"PASS: Python syntax ({len(files)} scripts)")
+
+
+def check_series() -> None:
+    path = ROOT / "data" / "series" / "closes.json"
+    if not path.exists():
+        print("SKIP: closes.json is not present in this checkout")
+        return
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except Exception as exc:
+        fail(f"closes.json is invalid JSON: {exc}")
+    dates = data.get("meta", {}).get("dates")
+    closes = data.get("closes")
+    if not isinstance(dates, list) or not dates:
+        fail("closes.json meta.dates must be a non-empty list")
+    if dates != sorted(dates) or len(set(dates)) != len(dates):
+        fail("closes.json dates must be unique and ascending")
+    if not isinstance(closes, dict) or not closes:
+        fail("closes.json closes must be a non-empty object")
+    for code, values in closes.items():
+        if not isinstance(values, list) or len(values) != len(dates):
+            fail(f"Series length mismatch for {code}")
+        for value in values:
+            if value is not None and (not isinstance(value, (int, float)) or value <= 0):
+                fail(f"Invalid close value for {code}: {value!r}")
+    print(f"PASS: historical series shape ({len(dates)} dates, {len(closes)} symbols)")
+
+
+if __name__ == "__main__":
+    check_inline_javascript()
+    check_python_scripts()
+    check_series()
