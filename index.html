@@ -268,7 +268,7 @@ function researchPrompt(s){
  const series=SER&&SER.closes&&SER.closes[s.code],dates=SER&&SER.meta&&SER.meta.dates,pts=[];
  if(Array.isArray(series)&&Array.isArray(dates))series.forEach((v,i)=>{if(v!=null&&Number.isFinite(Number(v))&&Number(v)>0)pts.push({date:dates[i],v:Number(v)})});
  const last=pts.length?pts[pts.length-1]:null,tail5=pts.slice(-5),tail20=pts.slice(-20);
- const ma5=tail5.length===5?tail5.reduce((a,p)=>a+p.v,0)/5:null,ma20=tail20.length===20?tail20.reduce((a,p)=>a+p.v,0)/20;
+ const ma5=tail5.length===5?tail5.reduce((a,p)=>a+p.v,0)/5:null,ma20=tail20.length===20?tail20.reduce((a,p)=>a+p.v,0)/20:null;
  let rsi=null;if(pts.length>=15){const gains=[],losses=[];for(let i=1;i<pts.length;i++){const d=pts[i].v-pts[i-1].v;gains.push(Math.max(d,0));losses.push(Math.max(-d,0))}let ag=gains.slice(0,14).reduce((a,v)=>a+v,0)/14,al=losses.slice(0,14).reduce((a,v)=>a+v,0)/14;for(let i=14;i<gains.length;i++){ag=(ag*13+gains[i])/14;al=(al*13+losses[i])/14}rsi=al===0?(ag===0?50:100):100-100/(1+ag/al)}
  const g=PEG[s.mk+'|'+s.ind],c=cfg(s.etf),pref={'0.5':'保守型','1':'穩健型','2':'積極型'}[$('pref').value]||'未設定';
  const idx=D.twse_index_taiex&&D.twse_index_taiex.records||[],idxSorted=idx.slice().sort((a,b)=>String(a.Date||'').localeCompare(String(b.Date||''))),ix=idxSorted[idxSorted.length-1];
