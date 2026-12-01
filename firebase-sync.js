@@ -5,7 +5,7 @@
   const box = document.createElement("div");
   box.id = "cloudSyncStatus";
   box.style.cssText =
-    "margin:10px 12px;padding:10px 14px;border:1px solid #d8c9ad;border-radius:12px;background:#fffaf0;color:#554b3d;font-size:13px";
+    "margin:10px 12px;padding:10px 14px;border:1px solid #2c3441;border-radius:12px;background:#1c222d;color:#ece8df;font-size:13px";
   box.textContent = "雲端同步：準備連線中…";
 
   const header = document.querySelector("header");
@@ -13,7 +13,7 @@
 
   const say = (message, error) => {
     box.textContent = "雲端同步：" + message;
-    box.style.color = error ? "#b3261e" : "#554b3d";
+    box.style.color = error ? "#ff8a80" : "#ece8df";
   };
 
   const keys = ["hd", "wl", "tg"];
