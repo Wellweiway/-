@@ -246,11 +246,27 @@ function priceChart(s){
  const indicator=(name,val)=>'<div style="min-width:0"><div class="mu">'+name+'</div><b style="font-size:14px">'+(val==null?'資料不足':f(val,2))+'</b></div>';
  return '<div style="margin-top:12px;padding:8px 4px;border:1px solid var(--bd);border-radius:12px"><div class="row" style="padding:0 8px"><b style="font-size:13px">收盤走勢・最近 '+data.length+' 筆</b><span class="mu">'+startDate+'～'+endDate+'</span></div><svg viewBox="0 0 '+W+' '+H+' role="img" aria-label="'+s.code+' 最近 '+data.length+' 筆收盤價與移動平均線" style="display:block;width:100%;height:auto;overflow:visible"><title>收盤價、MA5 與 MA20</title>'+grid+'<path d="'+pricePath+'" fill="none" stroke="var(--ac2)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>'+(ma5.length?'<path d="'+path(ma5)+'" fill="none" stroke="var(--ac)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>':'')+(ma20.length?'<path d="'+path(ma20)+'" fill="none" stroke="var(--ok)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>':'')+'<text x="'+L+'" y="'+(H-6)+'" font-size="10" fill="var(--mu)">'+startDate+'</text><text x="'+(W-R)+'" y="'+(H-6)+'" text-anchor="end" font-size="10" fill="var(--mu)">'+endDate+'</text></svg><div class="mu" style="padding:0 8px"><span style="color:var(--ac2)">━</span> 收盤價　<span style="color:var(--ac)">━</span> MA5　<span style="color:var(--ok)">━</span> MA20</div><div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;padding:10px 8px 4px">'+indicator('MA5',last5)+indicator('MA20',last20)+indicator('RSI14',rsi)+'</div><div class="mu" style="padding:4px 8px">RSI14 使用 Wilder 平滑計算；70/30 是常見觀察區間，並非單獨買賣訊號。均線與 RSI 使用未還原收盤價，資料天數仍有限。</div></div>';
 }
+function researchSummary(s){
+ const notes=[],series=SER&&SER.closes&&SER.closes[s.code],dates=SER&&SER.meta&&SER.meta.dates;
+ const pts=[];if(Array.isArray(series)&&Array.isArray(dates))series.forEach((v,i)=>{if(v!=null&&Number.isFinite(Number(v))&&Number(v)>0)pts.push({date:dates[i],v:Number(v)})});
+ if(pts.length>=5){const a5=pts.slice(-5),ma5=a5.reduce((a,p)=>a+p.v,0)/5;notes.push('最新收盤 '+f(s.close,2)+' 元，'+(s.close>=ma5?'高於':'低於')+' MA5 '+f(ma5,2)+' 元。')}
+ else notes.push('歷史收盤不足 5 筆，無法判讀 MA5。');
+ if(pts.length>=20){const a20=pts.slice(-20),ma20=a20.reduce((a,p)=>a+p.v,0)/20;notes.push((s.close>=ma20?'高於':'低於')+' MA20 '+f(ma20,2)+' 元。')}
+ else notes.push('歷史收盤不足 20 筆，MA20 尚不可用。');
+ if(pts.length>=15){const gains=[],losses=[];for(let i=1;i<pts.length;i++){const d=pts[i].v-pts[i-1].v;gains.push(Math.max(d,0));losses.push(Math.max(-d,0))}let ag=gains.slice(0,14).reduce((a,v)=>a+v,0)/14,al=losses.slice(0,14).reduce((a,v)=>a+v,0)/14;for(let i=14;i<gains.length;i++){ag=(ag*13+gains[i])/14;al=(al*13+losses[i])/14}const rsi=al===0?(ag===0?50:100):100-100/(1+ag/al);notes.push('RSI14 '+f(rsi,1)+'（Wilder 平滑；70/30 僅為常見觀察區間）。')}
+ const g=PEG[s.mk+'|'+s.ind];
+ if(s.pe>0&&g&&g.n>=5&&g.med>0){const d=(s.pe/g.med-1)*100;notes.push('本股 PE '+f(s.pe,1)+'，同業中位數 '+f(g.med,1)+'；相差 '+(d>0?'+':'')+f(d,1)+'%。')}
+ if(s.pb>0&&g&&g.pbmed>0){const d=(s.pb/g.pbmed-1)*100;notes.push('本股 PB '+f(s.pb,2)+'，同業中位數 '+f(g.pbmed,2)+'；相差 '+(d>0?'+':'')+f(d,1)+'%。')}
+ if(s.ry!=null)notes.push('營收年增 '+f(s.ry,1)+'%（資料年月 '+(s.rm||'未提供')+'）。');
+ if(s.eps!=null)notes.push('EPS '+f(s.eps,2)+'（'+(s.ep||'期間未提供')+'；原資料欄位可能為累計值）。');
+ if(s.al&&s.al.length)notes.push('官方資料標示：'+s.al.join('、')+'，需留意相關交易限制。');
+ return '<div style="margin-top:12px;padding:10px;border:1px solid var(--bd);border-radius:12px"><b style="font-size:14px">研究摘要（依現有資料自動整理）</b><ul style="margin:6px 0 0;padding-left:20px">'+notes.map(x=>'<li style="margin:4px 0">'+x+'</li>').join('')+'</ul><div class="mu" style="margin-top:8px">此摘要為規則式資料整理，不是 AI 預測或買賣建議；資料期間不一致、未還原除權息與歷史缺漏可能影響判讀。</div></div>';
+}
 function show(s){const p=chgp(s),w=LS.get('wl').includes(s.code),pr=s.close!=null&&s.chg!=null?s.close-s.chg:null;
  return `<div class="card"><div class="row"><div><b>${s.name}</b> <span class="mu">${s.code}</span><div><span class="pill">${s.mk}</span>${s.al.map(a=>`<span class="pill bad">⚠${a}</span>`).join('')}</div></div><button class="star" onclick="tw('${s.code}')">${w?'★':'☆'}</button></div>
  <div class="row"><div class="px ${cc(s.chg)}">${f(s.close,2)}</div><div class="${cc(s.chg)}" style="text-align:right">${s.chg==null?'':(s.chg>0?'▲':s.chg<0?'▼':'')+f(Math.abs(s.chg),2)}<br>${p==null?'':f(Math.abs(p),2)+'%'}</div></div>
  <div class="mu">${s.pd||'無日期'} 收盤資料・非即時</div>${tpl(s,s.close)}${fvh(s)}${trh(s)}${priceChart(s)}
- <table>${row('開盤 / 最高 / 最低',[s.op,s.hi,s.lo].map(v=>f(v,2)).join(' / '))}${row('昨收',f(pr,2))}${row('成交量(股)',f(s.vol))}${s.etf?row('基金類型',s.ftype||'資料不足')+row('追蹤指數',s.idx||'資料不足'):row('本益比',f(s.pe,2))+row('股價淨值比',f(s.pb,2))+row('殖利率 %',f(s.dy,2))+row('營收年增 %('+(s.rm||'無')+')',f(s.ry,1))+row('EPS('+(s.ep||'無')+',疑為累計)',f(s.eps,2))}</table>${peerTable(s)}
+ <table>${row('開盤 / 最高 / 最低',[s.op,s.hi,s.lo].map(v=>f(v,2)).join(' / '))}${row('昨收',f(pr,2))}${row('成交量(股)',f(s.vol))}${s.etf?row('基金類型',s.ftype||'資料不足')+row('追蹤指數',s.idx||'資料不足'):row('本益比',f(s.pe,2))+row('股價淨值比',f(s.pb,2))+row('殖利率 %',f(s.dy,2))+row('營收年增 %('+(s.rm||'無')+')',f(s.ry,1))+row('EPS('+(s.ep||'無')+',疑為累計)',f(s.eps,2))}</table>${peerTable(s)}${researchSummary(s)}
  <div class="mu">來源:證交所/櫃買中心開放資料。「資料不足」=來源沒有,未自行填補。走勢圖使用已取得的歷史收盤資料,不補值；資料天數仍有限,未還原除權息。</div>
  <button class="btn sm" onclick="pick('${s.code}')">分析這檔</button></div>`}
 $('s').oninput=()=>{const k=$('s').value.trim();if(!k){$('res').innerHTML='';return}const m=find(k);$('res').innerHTML=m.length?m.map(show).join(''):'<div class="card mu">找不到(只收錄上市櫃一般股票與上市 ETF)</div>'};
