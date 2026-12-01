@@ -1,0 +1,95 @@
+# Firebase Google 登入設定與安全檢查
+
+本文件適用於本專案的 GitHub Pages 網址：
+
+- App：`https://wellweiway.github.io/-/`
+- Firebase 專案：`taiwan-stock-research-7d037`
+- Firebase Auth 預設網域：`taiwan-stock-research-7d037.firebaseapp.com`
+
+## 重要：先保留現有資料
+
+目前程式會先恢復 Firebase Auth 的持續登入狀態。第一次沒有登入狀態時才使用匿名登入；匿名帳號可以透過 Google Provider 連結成正式帳號。連結成功時會沿用原 Firebase UID。
+
+如果 Google 帳號早已連結另一個 Firebase UID，程式會先在這台裝置建立本機快照，要求使用者確認後才切換；切換後若本機與該 Google UID 的雲端資料不同，會暫停同步並提供明確選擇。程式不會刪除舊匿名帳號或其 Firestore 文件。
+
+**不要刪除現有 Firebase 使用者、Firestore 文件或 Browser key，也不要先清除瀏覽器資料。**
+
+## 一、啟用 Google 登入提供者
+
+1. 開啟 Firebase Console，選取專案 `taiwan-stock-research-7d037`。
+2. 進入 **Authentication**。
+3. 開啟 **Sign-in method**（部分介面可能顯示為 Sign-in providers）。
+4. 選擇 **Google**。
+5. 啟用 Google Provider，設定支援電子郵件，按 Save。
+
+如果 Google Provider 尚未啟用，程式會回報 `auth/operation-not-allowed`，不會假裝登入成功。
+
+官方說明：<https://firebase.google.com/docs/auth/web/google-signin>
+
+## 二、檢查授權網域
+
+1. 在 Firebase Authentication 中打開 **Settings**。
+2. 找到 **Authorized domains**。
+3. 確認清單包含以下主機名稱：
+
+   - `wellweiway.github.io`
+   - `taiwan-stock-research-7d037.firebaseapp.com`
+
+新增網域時只填主機名稱，不要填 `https://`，也不要加上 App 的 `/-/` 路徑。
+
+如果日後改用其他正式網域，必須將新網域加入授權清單。
+
+官方說明：<https://firebase.google.com/docs/auth/web/google-signin>
+
+## 三、檢查既有 Web API Key（不要直接更換）
+
+目前專案曾出現：
+
+`auth/api-key-not-valid.-please-pass-a-valid-api-key.`
+
+請先確認設定，不要先刪除或重新產生金鑰。
+
+1. 在 Firebase Console 開啟 **Project settings**。
+2. 在 **Your apps** 找到本專案的 Web App，查看 SDK setup/configuration。
+3. 在本機編輯器開啟 `firebase-config.js`，只在自己電腦上比較 `apiKey` 與 Firebase Web App 設定中的值是否一致。
+4. 不要把完整 API Key 貼到聊天、截圖、公開 Issue 或 PR。
+5. 如果不一致，先確認目前網站是否仍使用舊設定；不要直接覆蓋檔案，應先確認正確的 Web App 與專案 ID。
+
+官方說明指出，Firebase API Key 是用來識別專案，不是資料庫授權；但限制錯誤、金鑰被刪除或金鑰屬於不同專案，都可能造成無效金鑰或服務受阻。請勿任意放寬限制。
+
+## 四、檢查 Google Cloud API 限制
+
+1. 開啟 Google Cloud Console，選取與 Firebase 相同的專案。
+2. 進入 **APIs & Services → Credentials**。
+3. 找到 Firebase Web App 使用的既有 Browser key。
+4. 查看 **API restrictions**，確認 Firebase Authentication 所需服務沒有被排除：
+   - **Identity Toolkit API**（`identitytoolkit.googleapis.com`）
+   - **Token Service API**（`securetoken.googleapis.com`）
+5. 查看 **Application restrictions**。若使用 HTTP referrers，需確認允許 GitHub Pages 網域，例如：
+   - `https://wellweiway.github.io/*`
+6. 先檢視，不要在未確認影響前更改正式金鑰限制。
+
+官方 API Key 文件：<https://firebase.google.com/docs/projects/api-keys>
+
+## 五、完成設定後的驗證流程
+
+完成前四節後，重新載入 App：
+
+1. 若畫面顯示匿名帳號，按 **使用 Google 帳號保護／同步資料**。
+2. 在 Google 視窗選擇正確帳號。
+3. 若帳號尚未在此 Firebase 專案使用，應連結目前匿名 UID。
+4. 若帳號已存在，程式會先保存本機快照並要求確認；確認後才切換。
+5. 若顯示本機與雲端資料不同，先不要急著選擇覆寫；依畫面檢查兩邊資料再決定。
+6. 確認畫面顯示 Google 帳號及同步狀態後，再於另一台裝置登入同一帳號驗證。
+
+## 常見錯誤
+
+| 錯誤 | 檢查方向 |
+|---|---|
+| `auth/operation-not-allowed` | Firebase Authentication 尚未啟用 Google Provider |
+| `auth/unauthorized-domain` | Firebase Authentication 的 Authorized domains 未包含目前網域，或 API Key 無效 |
+| `auth/api-key-not-valid.-please-pass-a-valid-api-key.` | 檢查 Web App 的 apiKey、專案 ID、金鑰是否被刪除，以及 API／HTTP referrer 限制 |
+| `auth/popup-blocked` | 瀏覽器封鎖登入彈出視窗 |
+| `auth/credential-already-in-use` | Google 帳號已連結另一個 Firebase UID；依程式備份與資料比較流程處理 |
+
+**完成 Google Provider 與 API Key 修復之前，跨裝置 Google 同步仍不可視為已驗證。** 本 PR 只完成程式流程與安全檢查，沒有更動 Firebase Console 設定。
