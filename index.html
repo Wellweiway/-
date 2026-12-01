@@ -249,10 +249,12 @@ function priceChart(s){
 function researchSummary(s){
  const notes=[],series=SER&&SER.closes&&SER.closes[s.code],dates=SER&&SER.meta&&SER.meta.dates;
  const pts=[];if(Array.isArray(series)&&Array.isArray(dates))series.forEach((v,i)=>{if(v!=null&&Number.isFinite(Number(v))&&Number(v)>0)pts.push({date:dates[i],v:Number(v)})});
- if(pts.length>=5){const a5=pts.slice(-5),ma5=a5.reduce((a,p)=>a+p.v,0)/5;notes.push('最新收盤 '+f(s.close,2)+' 元，'+(s.close>=ma5?'高於':'低於')+' MA5 '+f(ma5,2)+' 元。')}
- else notes.push('歷史收盤不足 5 筆，無法判讀 MA5。');
- if(pts.length>=20){const a20=pts.slice(-20),ma20=a20.reduce((a,p)=>a+p.v,0)/20;notes.push((s.close>=ma20?'高於':'低於')+' MA20 '+f(ma20,2)+' 元。')}
- else notes.push('歷史收盤不足 20 筆，MA20 尚不可用。');
+ const histDate=pts.length?pts[pts.length-1].date:null,histClose=pts.length?pts[pts.length-1].v:null,compareClose=histClose!=null?histClose:s.close;
+ if(s.pd&&histDate&&s.pd!==histDate)notes.push('最新行情日期 '+s.pd+' 與歷史序列末日 '+histDate+' 不一致；技術比較以下方歷史序列末筆收盤為準。');
+ if(pts.length>=5&&compareClose!=null){const a5=pts.slice(-5),ma5=a5.reduce((a,p)=>a+p.v,0)/5;notes.push('歷史序列末筆收盤 '+f(compareClose,2)+' 元，'+(compareClose>=ma5?'高於':'低於')+' MA5 '+f(ma5,2)+' 元。')}
+ else notes.push('歷史收盤不足 5 筆，或收盤價缺漏，無法判讀 MA5。');
+ if(pts.length>=20&&compareClose!=null){const a20=pts.slice(-20),ma20=a20.reduce((a,p)=>a+p.v,0)/20;notes.push((compareClose>=ma20?'高於':'低於')+' MA20 '+f(ma20,2)+' 元。')}
+ else notes.push('歷史收盤不足 20 筆，或收盤價缺漏，MA20 尚不可用。');
  if(pts.length>=15){const gains=[],losses=[];for(let i=1;i<pts.length;i++){const d=pts[i].v-pts[i-1].v;gains.push(Math.max(d,0));losses.push(Math.max(-d,0))}let ag=gains.slice(0,14).reduce((a,v)=>a+v,0)/14,al=losses.slice(0,14).reduce((a,v)=>a+v,0)/14;for(let i=14;i<gains.length;i++){ag=(ag*13+gains[i])/14;al=(al*13+losses[i])/14}const rsi=al===0?(ag===0?50:100):100-100/(1+ag/al);notes.push('RSI14 '+f(rsi,1)+'（Wilder 平滑；70/30 僅為常見觀察區間）。')}
  const g=PEG[s.mk+'|'+s.ind];
  if(s.pe>0&&g&&g.n>=5&&g.med>0){const d=(s.pe/g.med-1)*100;notes.push('本股 PE '+f(s.pe,1)+'，同業中位數 '+f(g.med,1)+'；相差 '+(d>0?'+':'')+f(d,1)+'%。')}
