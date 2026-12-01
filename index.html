@@ -202,10 +202,19 @@ function setTP(c){const g=tgOf(c),a=prompt('目標價(元)。留空=清除,改�
 const chgp=s=>s.chg!=null&&s.close!=null&&s.close-s.chg>0?s.chg/(s.close-s.chg)*100:null;
 const cc=v=>v==null?'':v>0?'up':v<0?'dn':'';
 const PEG={};
-function peerStats(){Object.keys(PEG).forEach(k=>delete PEG[k]);const T={};Object.values(S).forEach(s=>{if(s.etf||!s.ind||!(s.pe>0))return;const k=s.mk+'|'+s.ind;(T[k]=T[k]||[]).push(s.pe)});
- Object.keys(T).forEach(k=>{const a=T[k].sort((x,y)=>x-y),m=a.length>>1;PEG[k]={n:a.length,med:a.length%2?a[m]:(a[m-1]+a[m])/2}})}
+function peerStats(){Object.keys(PEG).forEach(k=>delete PEG[k]);const T={};Object.values(S).forEach(s=>{if(s.etf||!s.ind||!(s.pe>0))return;const k=s.mk+'|'+s.ind;(T[k]=T[k]||[]).push(s)});
+ const median=a=>{const v=a.filter(x=>Number.isFinite(x)&&x>0).sort((x,y)=>x-y);if(!v.length)return null;const m=v.length>>1;return v.length%2?v[m]:(v[m-1]+v[m])/2};
+ Object.keys(T).forEach(k=>{const a=T[k];PEG[k]={n:a.length,med:median(a.map(x=>x.pe)),pbmed:median(a.map(x=>x.pb)),peers:a}})}
 function fv(s){if(s.etf)return{r:'ETF 不適用'};if(!(s.pe>0))return{r:'本益比無資料或虧損,無法計算'};const g=PEG[s.mk+'|'+s.ind];if(!g||g.n<5)return{r:'同業資料不足(需至少 5 檔有正本益比)'};const v=s.close*g.med/s.pe;return{v:v,med:g.med,n:g.n,gap:s.close>0?(v/s.close-1)*100:null}}
 function fvh(s){const x=fv(s);return x.v==null?`<div class="mu" style="margin-top:6px">同業估值參考價:${x.r}</div>`:`<div class="mu" style="margin-top:6px">同業估值參考價 <b>${f(x.v,2)}</b>${x.gap==null?'':'('+(x.gap>=0?'+':'')+f(x.gap,1)+'%)'}・同市場「${s.ind}」本益比中位數 ${f(x.med,1)}(${x.n} 檔),本股 ${f(s.pe,1)}。假設本益比回到同業水準,不是預測</div>`}
+function peerTable(s){
+ if(s.etf)return '<div class="mu" style="margin-top:10px">同業比較:ETF 分類與一般個股不同，暫不納入。</div>';
+ const g=PEG[s.mk+'|'+s.ind];if(!g||g.n<5)return '<div class="mu" style="margin-top:10px">同業比較:同市場同產業有正本益比的股票不足 5 檔。</div>';
+ const peers=g.peers.filter(p=>p.code!==s.code).sort((a,b)=>String(a.code).localeCompare(String(b.code))).slice(0,8);
+ const rows=peers.map(p=>'<tr><td>'+p.code+' '+p.name+'</td><td>'+f(p.pe,1)+'</td><td>'+f(p.pb,2)+'</td><td>'+f(p.dy,2)+'</td><td>'+f(p.ry,1)+'</td></tr>').join('');
+ return '<div style="margin-top:12px;padding:10px;border:1px solid var(--bd);border-radius:12px"><b style="font-size:14px">同業估值比較</b><div class="mu" style="margin:5px 0 8px">本股 PE '+f(s.pe,1)+'；同業 PE 中位數 '+f(g.med,1)+'；本股 PB '+f(s.pb,2)+'；同業 PB 中位數 '+f(g.pbmed,2)+'。同市場「'+s.ind+'」分類，統計含本股。</div><div style="overflow-x:auto"><table><thead><tr><td>股票</td><td>PE</td><td>PB</td><td>殖利率%</td><td>營收年增%</td></tr></thead><tbody>'+rows+'</tbody></table></div><div class="mu" style="margin-top:6px">同業列表最多 8 檔，按代號排列；分類較粗，財務數值可能因資料期間不同而有差異，不構成推薦。</div></div>';
+}
+
 let SER=null;
 async function loadSeries(){try{const r=await fetch('data/series/closes.json',{cache:'no-store'});if(!r.ok)throw 0;SER=await r.json()}catch(e){SER=null}}
 const sg2=x=>(x>=0?'+':'')+f(x,1)+'%';
@@ -241,7 +250,7 @@ function show(s){const p=chgp(s),w=LS.get('wl').includes(s.code),pr=s.close!=nul
  return `<div class="card"><div class="row"><div><b>${s.name}</b> <span class="mu">${s.code}</span><div><span class="pill">${s.mk}</span>${s.al.map(a=>`<span class="pill bad">⚠${a}</span>`).join('')}</div></div><button class="star" onclick="tw('${s.code}')">${w?'★':'☆'}</button></div>
  <div class="row"><div class="px ${cc(s.chg)}">${f(s.close,2)}</div><div class="${cc(s.chg)}" style="text-align:right">${s.chg==null?'':(s.chg>0?'▲':s.chg<0?'▼':'')+f(Math.abs(s.chg),2)}<br>${p==null?'':f(Math.abs(p),2)+'%'}</div></div>
  <div class="mu">${s.pd||'無日期'} 收盤資料・非即時</div>${tpl(s,s.close)}${fvh(s)}${trh(s)}${priceChart(s)}
- <table>${row('開盤 / 最高 / 最低',[s.op,s.hi,s.lo].map(v=>f(v,2)).join(' / '))}${row('昨收',f(pr,2))}${row('成交量(股)',f(s.vol))}${s.etf?row('基金類型',s.ftype||'資料不足')+row('追蹤指數',s.idx||'資料不足'):row('本益比',f(s.pe,2))+row('股價淨值比',f(s.pb,2))+row('殖利率 %',f(s.dy,2))+row('營收年增 %('+(s.rm||'無')+')',f(s.ry,1))+row('EPS('+(s.ep||'無')+',疑為累計)',f(s.eps,2))}</table>
+ <table>${row('開盤 / 最高 / 最低',[s.op,s.hi,s.lo].map(v=>f(v,2)).join(' / '))}${row('昨收',f(pr,2))}${row('成交量(股)',f(s.vol))}${s.etf?row('基金類型',s.ftype||'資料不足')+row('追蹤指數',s.idx||'資料不足'):row('本益比',f(s.pe,2))+row('股價淨值比',f(s.pb,2))+row('殖利率 %',f(s.dy,2))+row('營收年增 %('+(s.rm||'無')+')',f(s.ry,1))+row('EPS('+(s.ep||'無')+',疑為累計)',f(s.eps,2))}</table>${peerTable(s)}
  <div class="mu">來源:證交所/櫃買中心開放資料。「資料不足」=來源沒有,未自行填補。走勢圖使用已取得的歷史收盤資料,不補值；資料天數仍有限,未還原除權息。</div>
  <button class="btn sm" onclick="pick('${s.code}')">分析這檔</button></div>`}
 $('s').oninput=()=>{const k=$('s').value.trim();if(!k){$('res').innerHTML='';return}const m=find(k);$('res').innerHTML=m.length?m.map(show).join(''):'<div class="card mu">找不到(只收錄上市櫃一般股票與上市 ETF)</div>'};
