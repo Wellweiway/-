@@ -58,7 +58,7 @@ def check_inline_javascript() -> None:
     if result.returncode:
         fail("Official-data ingestion tests failed:\\n" + result.stderr + result.stdout)
     print(result.stdout.strip())
-    for required in ("function priceChart(s)", "MA5", "MA20", "RSI14", "function marketPulse()", "function peerTable(s)", "function researchSummary(s)", "function researchPrompt(s)", "copyResearchPrompt(c)", "syncConflictBackup:", "review.push", "加碼/重新試算", "twse_index_taiex", "twse_institutional", "tpex_institutional", "三大法人買賣超股數", "TotalDifference", "外陸資買賣超股數(不含外資自營商)", "Index/History/SOX", "DGS10", "data/series/closes.json", "preGoogleLoginBackup", "stockAppState.preGoogleLoginBackup.v1"):
+    for required in ("function priceChart(s)", "MA5", "MA20", "RSI14", "function marketPulse()", "function peerTable(s)", "function researchSummary(s)", "function researchPrompt(s)", "copyResearchPrompt(c)", "syncConflictBackup:", "review.push", "加碼/重新試算", "twse_index_taiex", "twse_institutional", "tpex_institutional", "function stockInstitutional(s)", "function institutionalDetail(s)", "個股三大法人買賣超", "三大法人買賣超股數", "TotalDifference", "外陸資買賣超股數(不含外資自營商)", "Index/History/SOX", "DGS10", "data/series/closes.json", "preGoogleLoginBackup", "stockAppState.preGoogleLoginBackup.v1"):
         if required not in html:
             fail(f"Expected app feature marker is missing: {required}")
     sync = (ROOT / "firebase-sync.js").read_text(encoding="utf-8")
