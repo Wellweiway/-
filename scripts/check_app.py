@@ -36,6 +36,10 @@ def check_inline_javascript() -> None:
     result = subprocess.run(["node", "--check", str(ROOT / "costs.js")], capture_output=True, text=True)
     if result.returncode:
         fail("costs.js has a syntax error:\\n" + result.stderr)
+    result = subprocess.run(["node", str(ROOT / "tests" / "test_costs.js")], capture_output=True, text=True)
+    if result.returncode:
+        fail("Transaction-cost tests failed:\\n" + result.stderr)
+    print(result.stdout.strip())
     for required in ("function priceChart(s)", "MA5", "MA20", "RSI14", "data/series/closes.json"):
         if required not in html:
             fail(f"Expected app feature marker is missing: {required}")
