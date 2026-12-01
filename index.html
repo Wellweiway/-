@@ -264,13 +264,45 @@ function researchSummary(s){
  if(s.al&&s.al.length)notes.push('官方資料標示：'+s.al.join('、')+'，需留意相關交易限制。');
  return '<div style="margin-top:12px;padding:10px;border:1px solid var(--bd);border-radius:12px"><b style="font-size:14px">研究摘要（依現有資料自動整理）</b><ul style="margin:6px 0 0;padding-left:20px">'+notes.map(x=>'<li style="margin:4px 0">'+x+'</li>').join('')+'</ul><div class="mu" style="margin-top:8px">此摘要為規則式資料整理，不是 AI 預測或買賣建議；資料期間不一致、未還原除權息與歷史缺漏可能影響判讀。</div></div>';
 }
+function researchPrompt(s){
+ const series=SER&&SER.closes&&SER.closes[s.code],dates=SER&&SER.meta&&SER.meta.dates,pts=[];
+ if(Array.isArray(series)&&Array.isArray(dates))series.forEach((v,i)=>{if(v!=null&&Number.isFinite(Number(v))&&Number(v)>0)pts.push({date:dates[i],v:Number(v)})});
+ const last=pts.length?pts[pts.length-1]:null,tail5=pts.slice(-5),tail20=pts.slice(-20);
+ const ma5=tail5.length===5?tail5.reduce((a,p)=>a+p.v,0)/5:null,ma20=tail20.length===20?tail20.reduce((a,p)=>a+p.v,0)/20;
+ let rsi=null;if(pts.length>=15){const gains=[],losses=[];for(let i=1;i<pts.length;i++){const d=pts[i].v-pts[i-1].v;gains.push(Math.max(d,0));losses.push(Math.max(-d,0))}let ag=gains.slice(0,14).reduce((a,v)=>a+v,0)/14,al=losses.slice(0,14).reduce((a,v)=>a+v,0)/14;for(let i=14;i<gains.length;i++){ag=(ag*13+gains[i])/14;al=(al*13+losses[i])/14}rsi=al===0?(ag===0?50:100):100-100/(1+ag/al)}
+ const g=PEG[s.mk+'|'+s.ind],c=cfg(s.etf),pref={'0.5':'保守型','1':'穩健型','2':'積極型'}[$('pref').value]||'未設定';
+ const idx=D.twse_index_taiex&&D.twse_index_taiex.records||[],idxSorted=idx.slice().sort((a,b)=>String(a.Date||'').localeCompare(String(b.Date||''))),ix=idxSorted[idxSorted.length-1];
+ const lines=[
+ '股票：'+s.name+'（'+s.code+'，'+s.mk+'）',
+ '行情資料日期：'+(s.pd||'未提供')+'；收盤：'+f(s.close,2)+'；日漲跌：'+f(s.chg,2),
+ '歷史序列：'+(pts.length?pts[0].date+' 至 '+last.date+'，共 '+pts.length+' 筆':'沒有可用歷史資料')+'；末筆歷史收盤：'+f(last&&last.v,2),
+ 'MA5：'+f(ma5,2)+'；MA20：'+f(ma20,2)+'；RSI14（Wilder）：'+f(rsi,1),
+ '本益比 PE：'+f(s.pe,2)+'；同市場同產業 PE 中位數：'+f(g&&g.med,2),
+ '股價淨值比 PB：'+f(s.pb,2)+'；同業 PB 中位數：'+f(g&&g.pbmed,2),
+ '營收年增：'+f(s.ry,1)+'%；資料年月：'+(s.rm||'未提供'),
+ 'EPS：'+f(s.eps,2)+'；資料期間：'+(s.ep||'未提供')+'（可能為累計值）',
+ '殖利率：'+f(s.dy,2)+'%；官方注意/處置標示：'+((s.al&&s.al.length)?s.al.join('、'):'目前資料未標示'),
+ '台股加權指數資料日期：'+(D.twse_index_taiex&&D.twse_index_taiex.meta.data_date||'未提供')+'；最近收盤指數：'+f(ix&&ix.ClosingIndex,2),
+ '投資條件：總資金 '+f(c.cap)+' 元；本次投入 '+f(c.inv)+' 元；持有期間 '+c.h+'；風險偏好 '+pref+'；單筆最大損失 '+f(c.rk,2)+'%；單股上限 '+(c.pc?f(c.pc,2)+'%':'未設定')+'；交易單位 '+c.mode,
+ '請用繁體中文分析：1) 資料與日期是否一致、哪些欄位缺漏；2) 技術面與趨勢，區分短期和長期；3) 基本面與 PE/PB 同業比較；4) 可能風險與需再查證的資訊；5) 在上述投資條件下，列出持有、減碼、退出或加碼前需要滿足的條件與反例。',
+ '請勿補造數據、新聞、財報或價格目標；若資料不足請明確說明。將來源事實、推論、假設分開。不要把技術指標當成單獨買賣訊號，也不要保證獲利。'
+ ];
+ return '請協助我做一份台股研究報告。以下是 App 目前取得的資料（收盤後資料，非即時）：\n\n'+lines.join('\n')+'\n\n請以研究與風險管理為主，不要直接替我下單。';
+}
+function copyResearchPrompt(c){
+ const s=S[c];if(!s)return;
+ const prompt=researchPrompt(s),win=window.open('https://chatgpt.com/','_blank');
+ const fallback=()=>{const ta=document.createElement('textarea');ta.value=prompt;ta.setAttribute('readonly','');ta.style.position='fixed';ta.style.opacity='0';document.body.appendChild(ta);ta.select();let ok=false;try{ok=document.execCommand('copy')}catch(e){}ta.remove();return ok};
+ if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(prompt).then(()=>alert('研究資料已複製。'+(win?'已開啟 ChatGPT，請貼上內容。':'請開啟 ChatGPT 並貼上內容。'))).catch(()=>alert(fallback()?'已複製研究資料，請貼到 ChatGPT。':'複製未成功，請重新點擊或手動複製研究資料。'));
+ else alert(fallback()?'已複製研究資料，請貼到 ChatGPT。':'複製未成功，請重新點擊或手動複製研究資料。');
+}
 function show(s){const p=chgp(s),w=LS.get('wl').includes(s.code),pr=s.close!=null&&s.chg!=null?s.close-s.chg:null;
  return `<div class="card"><div class="row"><div><b>${s.name}</b> <span class="mu">${s.code}</span><div><span class="pill">${s.mk}</span>${s.al.map(a=>`<span class="pill bad">⚠${a}</span>`).join('')}</div></div><button class="star" onclick="tw('${s.code}')">${w?'★':'☆'}</button></div>
  <div class="row"><div class="px ${cc(s.chg)}">${f(s.close,2)}</div><div class="${cc(s.chg)}" style="text-align:right">${s.chg==null?'':(s.chg>0?'▲':s.chg<0?'▼':'')+f(Math.abs(s.chg),2)}<br>${p==null?'':f(Math.abs(p),2)+'%'}</div></div>
  <div class="mu">${s.pd||'無日期'} 收盤資料・非即時</div>${tpl(s,s.close)}${fvh(s)}${trh(s)}${priceChart(s)}
  <table>${row('開盤 / 最高 / 最低',[s.op,s.hi,s.lo].map(v=>f(v,2)).join(' / '))}${row('昨收',f(pr,2))}${row('成交量(股)',f(s.vol))}${s.etf?row('基金類型',s.ftype||'資料不足')+row('追蹤指數',s.idx||'資料不足'):row('本益比',f(s.pe,2))+row('股價淨值比',f(s.pb,2))+row('殖利率 %',f(s.dy,2))+row('營收年增 %('+(s.rm||'無')+')',f(s.ry,1))+row('EPS('+(s.ep||'無')+',疑為累計)',f(s.eps,2))}</table>${peerTable(s)}${researchSummary(s)}
  <div class="mu">來源:證交所/櫃買中心開放資料。「資料不足」=來源沒有,未自行填補。走勢圖使用已取得的歷史收盤資料,不補值；資料天數仍有限,未還原除權息。</div>
- <button class="btn sm" onclick="pick('${s.code}')">分析這檔</button></div>`}
+ <button class="btn sm" onclick="copyResearchPrompt('${s.code}')">複製研究資料並開啟 ChatGPT</button><button class="btn sm" onclick="pick('${s.code}')">分析這檔</button></div>`}
 $('s').oninput=()=>{const k=$('s').value.trim();if(!k){$('res').innerHTML='';return}const m=find(k);$('res').innerHTML=m.length?m.map(show).join(''):'<div class="card mu">找不到(只收錄上市櫃一般股票與上市 ETF)</div>'};
 function tw(c){let a=LS.get('wl');a=a.includes(c)?a.filter(x=>x!=c):a.concat(c);LS.set('wl',a);$('s').oninput();rw()}
 function rw(){const a=LS.get('wl').filter(c=>S[c]);$('wl').innerHTML=a.length?a.map(c=>{const s=S[c],p=chgp(s);return `<div class="it"><div class="row" onclick="$('s').value='${c}';$('s').oninput();scrollTo(0,0)"><div><b>${s.name}</b> <span class="mu">${c}</span></div><div class="${cc(s.chg)}" style="text-align:right"><b>${f(s.close,2)}</b> <span class="mu ${cc(s.chg)}">${p==null?'':(p>0?'+':'')+f(p,2)+'%'}</span></div></div>${tpl(s,s.close)}</div>`}).join(''):'還沒有自選股,搜尋後按「☆」加入。'}
