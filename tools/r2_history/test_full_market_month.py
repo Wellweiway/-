@@ -363,7 +363,7 @@ class FullMarketMonthTests(unittest.TestCase):
             self.assertIn(day, closed)
             self.assertNotIn(day, opened)
         self.assertIn("supplemental official closure notice", source_url)
-        self.assertIn("11503007121", source_url)
+        self.assertIn("MTE1MDMwMDcxMjE", source_url)
 
 if __name__ == "__main__":
     unittest.main()
