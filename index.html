@@ -68,7 +68,7 @@ details{margin-top:6px}summary{color:var(--ac);font-size:13px}
 <div class="mu">使用上方「投資條件」。這是依公開評分公式排序的研究名單,<b>不是預估獲利最多的名單</b>:目前沒有可驗證的報酬預測模型,評分也沒有經過回測。</div>
 <button class="btn" id="rk">產生排行榜</button></div><div id="rout"></div></section>
 
-<section id="w" class="on"><div class="card"><h2>搜尋股票 / ETF</h2><input id="s" placeholder="輸入代號或名稱(例:2330、台積電、0050)" autocomplete="off"></div><div id="res"></div>
+<section id="w" class="on"><div class="card"><h2>台股市場概況</h2><div id="marketPulse" class="mu">載入市場資料…</div></div><div class="card"><h2>搜尋股票 / ETF</h2><input id="s" placeholder="輸入代號或名稱(例:2330、台積電、0050)" autocomplete="off"></div><div id="res"></div>
 <div class="card"><h2>我的自選</h2><div id="wl" class="mu"></div></div></section>
 <section id="h"><div class="card"><div class="g"><div><div class="mu">最近一日損益</div><div id="d1" class="big2">—</div><div id="d1p" class="mu"></div></div><div><div class="mu">累積損益(估淨額)</div><div id="d2" class="big2">—</div><div id="d2p" class="mu"></div></div><div><div class="mu">股票市值</div><div id="tv" class="big2">—</div></div><div><div class="mu">成本</div><div id="tc" class="big2">—</div></div></div><div id="tp" class="mu" style="margin-top:8px"></div></div>
 <div id="hl"></div>
@@ -89,7 +89,7 @@ details{margin-top:6px}summary{color:var(--ac);font-size:13px}
 <script>
 const $=id=>document.getElementById(id),N=x=>{const v=parseFloat(String(x==null?'':x).replace(/,/g,''));return isNaN(v)?null:v};
 const f=(x,d=0)=>x==null?'資料不足':x.toLocaleString('zh-TW',{maximumFractionDigits:d,minimumFractionDigits:d});
-const FILES=['twse_price','tpex_price','twse_etf_price','twse_fund_list','twse_valuation','tpex_valuation','twse_revenue','tpex_revenue','twse_income','tpex_income','twse_punish','twse_notice','tpex_disposal','tpex_warning'];
+const FILES=['twse_price','tpex_price','twse_etf_price','twse_fund_list','twse_valuation','tpex_valuation','twse_revenue','tpex_revenue','twse_income','tpex_income','twse_index_taiex','twse_punish','twse_notice','tpex_disposal','tpex_warning'];
 const D={},S={};
 async function load(n){try{const r=await fetch('data/latest/'+n+'.json',{cache:'no-store'});if(!r.ok)throw 0;D[n]=await r.json()}catch(e){D[n]=null}}
 const get=(c,mk,nm)=>S[c]||(S[c]={code:c,name:nm,mk:mk,al:[]});
@@ -166,6 +166,23 @@ function chooseS(c){$('code').value=c+' '+S[c].name;$('sug').innerHTML='';$('buy
 function resolve(){const v=$('code').value.trim(),c=v.split(/\s+/)[0];if(S[c])return S[c];const m=find(v);return m.length==1?m[0]:(m.find(s=>s.name===v)||null)}
 function pick(c){$('code').value=c;$('buy').value='';tab('c');$('go').click();scrollTo(0,0)}
 function status(){$('st').innerHTML=FILES.map(n=>{const d=D[n];return d?`<div style="padding:7px 0;border-bottom:1px solid var(--bd)"><b>${n}</b><br>資料日期:${d.meta.data_date||'來源無日期'}・${d.meta.kept_count} 筆・抓取 ${d.meta.fetched_at.slice(0,16).replace('T',' ')}</div>`:`<div class="bad" style="padding:7px 0"><b>${n}</b> 載入失敗,不使用</div>`}).join('')}
+function marketPulse(){
+ const box=$('marketPulse');if(!box)return;
+ const ix=D.twse_index_taiex&&Array.isArray(D.twse_index_taiex.records)?D.twse_index_taiex.records:[];
+ const sorted=ix.slice().sort((a,b)=>String(a.Date||'').localeCompare(String(b.Date||'')));
+ const last=sorted[sorted.length-1],prev=sorted[sorted.length-2];
+ const close=last?N(last.ClosingIndex):null,prior=prev?N(prev.ClosingIndex):null;
+ const delta=close!=null&&prior!=null?close-prior:null,pct=delta!=null&&prior>0?delta/prior*100:null;
+ const all=[...(D.twse_price&&D.twse_price.records||[]),...(D.tpex_price&&D.tpex_price.records||[])];
+ let up=0,down=0,flat=0,volume=0,valid=0;
+ all.forEach(r=>{const ch=N(r.Change);if(ch==null)return;valid++;if(ch>0)up++;else if(ch<0)down++;else flat++;const v=N(r.TradeVolume!=null?r.TradeVolume:r.TradingShares);if(v>0)volume+=v});
+ const tone=pct==null?'':pct>0?'up':pct<0?'dn':'';
+ const sign=x=>x>0?'+':'';
+ const date=D.twse_index_taiex&&D.twse_index_taiex.meta.data_date||'日期未知';
+ box.innerHTML='<div class="row"><div><div class="mu">加權股價指數（收盤）</div><div class="px">'+f(close,2)+'</div></div><div class="'+tone+'" style="text-align:right;font-weight:700">'+(delta==null?'資料不足':sign(delta)+f(delta,2)+'<br>'+sign(pct)+f(pct,2)+'%')+'</div></div><div class="hb"><div><span>上漲</span><b class="up">'+f(up)+'</b></div><div><span>下跌</span><b class="dn">'+f(down)+'</b></div><div><span>平盤</span><b>'+f(flat)+'</b></div></div><div class="mu" style="margin-top:8px">上市＋上櫃有漲跌資料 '+f(valid)+' 檔；成交量合計約 '+f(volume/100000000,2)+' 億股。資料日期：'+date+'。僅呈現收盤統計，不代表市場預測。</div>';
+ if(!last)box.innerHTML='<div class="bad">加權指數資料無法取得；請查看下方資料狀態。</div>';
+}
+
 const LS={get(k){try{return JSON.parse(localStorage.getItem(k))||[]}catch(e){return[]}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v));return true}catch(e){alert('這個瀏覽器無法儲存資料(可能是無痕模式)');return false}}};
 LS.obj=k=>{try{const v=JSON.parse(localStorage.getItem(k));return v&&typeof v==='object'&&!Array.isArray(v)?v:{}}catch(e){return{}}};
 const ruleTP=(b,etf,c)=>{const st=dn(b*(1-STOP[c.h]*PF[c.pf]/100),etf);return{stop:st,tgt:up(b+2*(b-st),etf)}};
@@ -269,7 +286,7 @@ $('bi').onclick=()=>{let o;try{o=JSON.parse($('bt').value)}catch(e){return alert
 function tab(t){document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.t==t));document.querySelectorAll('section').forEach(s=>s.classList.toggle('on',s.id==t))}
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>tab(b.dataset.t));
 $('pref').onchange=()=>{$('risk').value=$('pref').value};
-(async()=>{await Promise.all(FILES.map(load).concat([loadSeries()]));build();peerStats();status();rw();rh();if(!D.twse_price&&!D.tpex_price)$('st').insertAdjacentHTML('afterbegin','<div class="bad">行情資料載入失敗,無法查詢與排名。</div>')})();
+(async()=>{await Promise.all(FILES.map(load).concat([loadSeries()]));build();peerStats();status();marketPulse();rw();rh();if(!D.twse_price&&!D.tpex_price)$('st').insertAdjacentHTML('afterbegin','<div class="bad">行情資料載入失敗,無法查詢與排名。</div>')})();
 
 
 </script>
