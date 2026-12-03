@@ -12,7 +12,8 @@ history-pilot/2024-11/ prefix in the existing POC bucket.
   can have different trading dates in some historical periods.
 - For the explicitly allowlisted historical exception months
   (2023-01, 2023-02, 2023-04, 2023-06, 2023-08, 2023-10, 2024-07,
-  2024-10, 2026-04, 2026-07, and 2026-10), uses individually verified
+  2024-10 (including the 2024-10-31 Typhoon Kong-rey closure), 2026-04,
+  2026-07, and 2026-10), uses individually verified
   published holiday/emergency-closure dates instead of assuming every weekday
   is a trading day. The source URLs are written into each monthly manifest
   under calendar_sources. This list is deliberately explicit and tested;
