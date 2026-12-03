@@ -7,6 +7,7 @@ import re
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -352,6 +353,65 @@ class FullMarketMonthTests(unittest.TestCase):
             r"invalid data date: 'not-a-date'",
         ):
             pilot.poc.normalize_date("not-a-date")
+
+
+    def test_transient_http_200_error_json_is_retried_until_official_data_validates(self):
+        requested_day = date(2023, 1, 18)
+
+        class FakeHttp:
+            def __init__(self):
+                self.calls = 0
+
+            def get_json(self, url):
+                self.calls += 1
+                if self.calls < 3:
+                    return {"stat": "ERROR", "msg": "temporary service issue"}, "fetch", 12
+                return {"date": "20230118", "stat": "OK", "tables": []}, "fetch-ok", 34
+
+        fake = FakeHttp()
+        valid_quotes = {"2330": quote("2330", "台積電")}
+        with patch.object(
+            pilot.poc,
+            "parse_market_payload",
+            side_effect=[
+                pilot.poc.PocError("official response has an invalid data date: None"),
+                pilot.poc.PocError("official response has an invalid data date: None"),
+                (valid_quotes, 1),
+            ],
+        ), patch("time.sleep") as sleep:
+            quotes, fetched_at, response_bytes = pilot.fetch_validated_market_day(
+                fake, "TWSE", requested_day
+            )
+
+        self.assertEqual(fake.calls, 3)
+        self.assertEqual(quotes, valid_quotes)
+        self.assertEqual(fetched_at, "fetch-ok")
+        self.assertEqual(response_bytes, 34)
+        self.assertEqual([call.args[0] for call in sleep.call_args_list], [2, 4])
+
+    def test_market_day_retry_does_not_mask_real_data_validation_errors(self):
+        requested_day = date(2023, 1, 18)
+
+        class FakeHttp:
+            calls = 0
+
+            def get_json(self, url):
+                self.calls += 1
+                return {"date": "20230117", "stat": "OK"}, "fetch", 10
+
+        fake = FakeHttp()
+        with patch.object(
+            pilot.poc,
+            "parse_market_payload",
+            side_effect=pilot.poc.PocError("TWSE returned data date 2023-01-17 for requested 2023-01-18"),
+        ) as parse, patch("time.sleep") as sleep:
+            with self.assertRaisesRegex(pilot.poc.PocError, "returned data date"):
+                pilot.fetch_validated_market_day(fake, "TWSE", requested_day)
+
+        self.assertEqual(fake.calls, 1)
+        parse.assert_called_once()
+        sleep.assert_not_called()
+
 
 if __name__ == "__main__":
     unittest.main()
