@@ -56,7 +56,7 @@ CONTENT_TYPE = "application/json"
 TWSE_CALENDAR_URL = (
     "https://www.twse.com.tw/rwd/zh/holidaySchedule/holidaySchedule"
 )
-TWSE_MI_INDEX_URL = "https://www.twse.com.tw/exchangeReport/MI_INDEX"
+TWSE_MI_INDEX_URL = "https://www.twse.com.tw/rwd/zh/afterTrading/MI_INDEX"
 TPEX_CALENDAR_URL = (
     "https://www.tpex.org.tw/storage/zh-tw/web/bulletin/"
     "trading_date/trading_date_{roc_year}.htm"
@@ -207,7 +207,7 @@ class OfficialHttp:
                 last_error = error
                 # Retry only statuses that can plausibly be transient. Permanent
                 # 4xx responses (for example 400/401/403/404) stop immediately.
-                if error.code not in (408, 425, 429, 500, 502, 503, 504):
+                if error.code not in (408, 425, 429, 500, 502, 503, 504, 520):
                     break
 
             except (URLError, TimeoutError, OSError, HTTPException) as error:
