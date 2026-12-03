@@ -387,11 +387,18 @@ def fetch_validated_market_day(
             quotes, rows = poc.parse_market_payload(payload, market, day)
             return quotes, fetched_at, response_bytes
         except poc.PocError as error:
+            error_text = str(error)
             is_missing_date = (
-                "invalid data date: None" in str(error)
+                "invalid data date: None" in error_text
                 and not payload.get("date")
             )
-            if not is_missing_date or attempt == attempts:
+            is_empty_quote_table = (
+                "quote table contains no security rows" in error_text
+                and bool(payload.get("date"))
+                and str(payload.get("stat", "")).strip().lower() == "ok"
+            )
+            is_retryable_empty_response = is_missing_date or is_empty_quote_table
+            if not is_retryable_empty_response or attempt == attempts:
                 if is_missing_date:
                     safe_status = str(payload.get("stat", ""))[:120]
                     safe_message = str(
@@ -406,13 +413,19 @@ def fetch_validated_market_day(
                         f"payload_keys={sorted(str(k) for k in payload.keys())[:30]}, "
                         f"stat={safe_status!r}, message={safe_message!r}"
                     ) from error
+                if is_empty_quote_table:
+                    raise PilotError(
+                        f"{market} {day} official endpoint repeatedly returned "
+                        f"an empty quote table after {attempts} attempts"
+                    ) from error
                 raise
 
             delay = min(2 ** attempt, 16)
             safe_status = str(payload.get("stat", ""))[:120]
+            reason = "without date" if is_missing_date else "with an empty quote table"
             print(
                 f"[{market}] {day}: official endpoint returned HTTP-200 JSON "
-                f"without date (attempt {attempt}/{attempts}, stat={safe_status!r}); "
+                f"{reason} (attempt {attempt}/{attempts}, stat={safe_status!r}); "
                 f"retrying in {delay}s",
                 file=sys.stderr,
                 flush=True,
