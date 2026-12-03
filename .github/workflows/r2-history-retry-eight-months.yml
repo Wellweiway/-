@@ -1,0 +1,81 @@
+name: R2 retry eight remaining official history months
+
+on:
+  push:
+    branches:
+      - run/r2-retry-eight-remaining-months
+    paths:
+      - .github/workflows/r2-history-retry-eight-months.yml
+      - tools/r2_history/full_market_month.py
+      - tools/r2_history/test_full_market_month.py
+      - tools/r2_poc/backfill_and_upload.py
+
+permissions:
+  contents: read
+
+concurrency:
+  group: r2-history-production-backfill
+  cancel-in-progress: false
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - name: Set up Python
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: "3.11"
+      - name: Install pinned dependencies
+        run: python -m pip install --disable-pip-version-check --no-input -r tools/r2_poc/requirements.txt
+      - name: Run archive and security tests
+        run: |
+          python -m unittest discover -s tools/r2_history -p 'test_*.py' -v
+          python -m unittest discover -s tools/r2_poc -p 'test_*.py' -v
+      - name: Confirm retry scope is exactly the eight remaining failed months
+        run: |
+          python - <<'PY'
+          months = (
+              "2023-04", "2023-08", "2023-10",
+              "2024-07", "2024-10",
+              "2026-04", "2026-07", "2026-10",
+          )
+          assert len(months) == len(set(months)) == 8
+          print("Retry scope:", ", ".join(months))
+          PY
+
+  backfill:
+    needs: validate
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        month: ["2023-04", "2023-08", "2023-10", "2024-07", "2024-10", "2026-04", "2026-07", "2026-10"]
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - name: Set up Python
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: "3.11"
+      - name: Install pinned dependencies
+        run: python -m pip install --disable-pip-version-check --no-input -r tools/r2_poc/requirements.txt
+      - name: Download official data and conditionally create only missing R2 objects
+        env:
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_BUCKET: ${{ secrets.R2_BUCKET }}
+          R2_PUBLIC_BASE_URL: https://pub-0cd9b590d8e7489db206ea912f9aa5e7.r2.dev
+          R2_HISTORY_MONTH: ${{ matrix.month }}
+        run: >-
+          python tools/r2_history/full_market_month.py
+          --month "$R2_HISTORY_MONTH"
+          --prefix history
+          --output "$RUNNER_TEMP/r2-history-$R2_HISTORY_MONTH"
+          --upload
+          --public-base-url "$R2_PUBLIC_BASE_URL"
