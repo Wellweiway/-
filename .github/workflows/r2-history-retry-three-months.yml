@@ -6,6 +6,8 @@ on:
       - run/r2-retry-three-failed-months
     paths:
       - .github/workflows/r2-history-retry-three-months.yml
+      - tools/r2_history/full_market_month.py
+      - tools/r2_history/test_full_market_month.py
 
 permissions:
   contents: read
