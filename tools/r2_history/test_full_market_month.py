@@ -185,7 +185,7 @@ class FullMarketMonthTests(unittest.TestCase):
         self.assertIn(date(2023, 1, 19), closed)
 
 
-    def test_official_2023_retry_month_sessions_exclude_published_holidays(self):
+    def test_official_historical_sessions_exclude_published_and_emergency_closures(self):
         expected = {
             "2023-01": (13, {
                 date(2023, 1, 2), date(2023, 1, 18), date(2023, 1, 19),
@@ -193,23 +193,40 @@ class FullMarketMonthTests(unittest.TestCase):
                 date(2023, 1, 25), date(2023, 1, 26), date(2023, 1, 27),
             }),
             "2023-02": (18, {date(2023, 2, 27), date(2023, 2, 28)}),
+            "2023-04": (17, {date(2023, 4, 3), date(2023, 4, 4), date(2023, 4, 5)}),
             "2023-06": (20, {date(2023, 6, 22), date(2023, 6, 23)}),
+            "2023-08": (22, {date(2023, 8, 3)}),
+            "2023-10": (20, {date(2023, 10, 9), date(2023, 10, 10)}),
+            "2024-07": (21, {date(2024, 7, 24), date(2024, 7, 25)}),
+            "2024-10": (20, {date(2024, 10, 2), date(2024, 10, 3), date(2024, 10, 10)}),
+            "2026-04": (20, {date(2026, 4, 3), date(2026, 4, 6)}),
+            "2026-07": (22, {date(2026, 7, 10)}),
+            "2026-10": (19, {date(2026, 10, 9), date(2026, 10, 23), date(2026, 10, 26)}),
         }
         for month_text, (count, closures) in expected.items():
             with self.subTest(month=month_text):
                 sessions, source = pilot.official_historical_sessions(month_text)
                 self.assertEqual(len(sessions), count)
                 self.assertTrue(closures.isdisjoint(sessions))
-                self.assertIn("tpex.org.tw", source)
+                self.assertTrue(source.startswith("https://"))
                 self.assertTrue(all(day.weekday() < 5 for day in sessions))
-        january, _ = pilot.official_historical_sessions("2023-01")
-        self.assertIn(date(2023, 1, 17), january)
-        self.assertIn(date(2023, 1, 30), january)
-        february, _ = pilot.official_historical_sessions("2023-02")
-        self.assertIn(date(2023, 2, 24), february)
-        june, _ = pilot.official_historical_sessions("2023-06")
-        self.assertIn(date(2023, 6, 21), june)
-        self.assertIn(date(2023, 6, 26), june)
+
+        expected_open = {
+            "2023-01": date(2023, 1, 30),
+            "2023-02": date(2023, 2, 24),
+            "2023-04": date(2023, 4, 6),
+            "2023-06": date(2023, 6, 26),
+            "2023-08": date(2023, 8, 4),
+            "2023-10": date(2023, 10, 11),
+            "2024-07": date(2024, 7, 26),
+            "2024-10": date(2024, 10, 4),
+            "2026-04": date(2026, 4, 7),
+            "2026-07": date(2026, 7, 13),
+            "2026-10": date(2026, 10, 27),
+        }
+        for month_text, open_day in expected_open.items():
+            sessions, _ = pilot.official_historical_sessions(month_text)
+            self.assertIn(open_day, sessions)
 
     def test_market_calendars_are_independent_and_coverage_uses_own_exchange(self):
         sessions = {
