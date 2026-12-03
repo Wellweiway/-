@@ -6,11 +6,17 @@ history-pilot/2024-11/ prefix in the existing POC bucket.
 
 ## What it does
 
-- Downloads the official TWSE annual calendar and TPEx annual calendar.
-- Derives TWSE and TPEx trading sessions independently from each exchange's
-  official annual calendar, then downloads each market's own official daily
-  MI_INDEX or afterTrading/otc?type=EW sessions. The two markets can have
-  different trading dates in some historical periods.
+- Uses the official TWSE and TPEx annual calendars to derive trading
+  sessions independently for each exchange, then downloads each market's own
+  official daily MI_INDEX or afterTrading/otc?type=EW sessions. The two markets
+  can have different trading dates in some historical periods.
+- For the explicitly allowlisted historical exception months
+  (2023-01, 2023-02, 2023-04, 2023-06, 2023-08, 2023-10, 2024-07,
+  2024-10, 2026-04, 2026-07, and 2026-10), uses individually verified
+  published holiday/emergency-closure dates instead of assuming every weekday
+  is a trading day. The source URLs are written into each monthly manifest
+  under calendar_sources. This list is deliberately explicit and tested;
+  missing or malformed daily data is never silently interpreted as a price.
 - Parses every supported security code in each full-market response.
 - Writes one deterministic JSON object per security and one manifest.
 - Records raw OHLCV, source, and explicit coverage statuses.
