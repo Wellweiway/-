@@ -364,6 +364,13 @@ def parse_twse_calendar(
             closed.update(detail_dates)
         elif "交易日" in label:
             opened.add(event_day)
+        else:
+            # The official TWSE calendar also labels ordinary holidays only
+            # by their name (for example, 春節、和平紀念日、端午節), without
+            # using the words 放假 or 補假. Every non-bond calendar event that
+            # is not explicitly a trading-day event is a market closure.
+            closed.add(event_day)
+            closed.update(detail_dates)
     if opened & closed:
         raise PocError(f"TWSE calendar has conflicting events for {year}")
     return opened, closed, twse_calendar_url(year)
