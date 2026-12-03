@@ -423,6 +423,42 @@ def fetch_validated_market_day(
     raise AssertionError("unreachable")
 
 
+# The TWSE holiday endpoint currently returns only the current calendar year.
+# For the three failed 2023 batches, use the official TPEx 2023 holiday schedule.
+# The listed-stock market sessions follow the same Taiwan exchange holidays.
+# Source: https://www.tpex.org.tw/storage/en-us/web/bulletin/trading_date/trading_date_112.htm
+HISTORICAL_OFFICIAL_CLOSURES = {
+    "2023-01": {
+        date(2023, 1, 2), date(2023, 1, 18), date(2023, 1, 19),
+        date(2023, 1, 20), date(2023, 1, 23), date(2023, 1, 24),
+        date(2023, 1, 25), date(2023, 1, 26), date(2023, 1, 27),
+    },
+    "2023-02": {date(2023, 2, 27), date(2023, 2, 28)},
+    "2023-06": {date(2023, 6, 22), date(2023, 6, 23)},
+}
+HISTORICAL_2023_CALENDAR_URL = (
+    "https://www.tpex.org.tw/storage/en-us/web/bulletin/"
+    "trading_date/trading_date_112.htm"
+)
+
+
+def official_historical_sessions(month_text: str):
+    closures = HISTORICAL_OFFICIAL_CLOSURES.get(month_text)
+    if closures is None:
+        return None
+    year, month = (int(part) for part in month_text.split("-"))
+    start = date(year, month, 1)
+    next_month = date(year + 1, 1, 1) if month == 12 else date(year, month + 1, 1)
+    end = next_month - timedelta(days=1)
+    sessions = [
+        start + timedelta(days=offset)
+        for offset in range((end - start).days + 1)
+        if (start + timedelta(days=offset)).weekday() < 5
+        and start + timedelta(days=offset) not in closures
+    ]
+    return sessions, HISTORICAL_2023_CALENDAR_URL
+
+
 def fetch_month(
     month_text: str,
     request_interval: float,
@@ -432,12 +468,25 @@ def fetch_month(
     http = poc.OfficialHttp(interval=request_interval)
     year, month = start.year, start.month
 
-    twse_open, twse_closed, twse_calendar = poc.parse_twse_calendar(http, year)
-    tpex_open, tpex_closed, tpex_calendar = poc.parse_tpex_calendar(http, year)
-    sessions_by_market = {
-        "TWSE": market_sessions_for_month(year, month, twse_open, twse_closed),
-        "TPEx": market_sessions_for_month(year, month, tpex_open, tpex_closed),
-    }
+    historical = official_historical_sessions(month_text)
+    if historical is not None:
+        historical_sessions, historical_calendar = historical
+        sessions_by_market = {
+            "TWSE": historical_sessions,
+            "TPEx": historical_sessions,
+        }
+        calendar_sources = {
+            "TWSE": historical_calendar,
+            "TPEx": historical_calendar,
+        }
+    else:
+        twse_open, twse_closed, twse_calendar = poc.parse_twse_calendar(http, year)
+        tpex_open, tpex_closed, tpex_calendar = poc.parse_tpex_calendar(http, year)
+        sessions_by_market = {
+            "TWSE": market_sessions_for_month(year, month, twse_open, twse_closed),
+            "TPEx": market_sessions_for_month(year, month, tpex_open, tpex_closed),
+        }
+        calendar_sources = {"TWSE": twse_calendar, "TPEx": tpex_calendar}
     for market, market_sessions in sessions_by_market.items():
         if not 10 <= len(market_sessions) <= 23:
             raise PilotError(
@@ -487,7 +536,7 @@ def fetch_month(
         month_text,
         sessions_by_market,
         parsed_by_market,
-        {"TWSE": twse_calendar, "TPEx": tpex_calendar},
+        calendar_sources,
         all_days(start, end),
         fetched_at_by_market_day,
         archive_prefix,
