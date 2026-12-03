@@ -359,6 +359,70 @@ def build_security_documents(
     return outputs, manifest
 
 
+def fetch_validated_market_day(
+    http: Any,
+    market: str,
+    day: date,
+    *,
+    attempts: int = 5,
+) -> tuple[dict[str, dict[str, Any]], str, int]:
+    """Fetch and validate one official market day, retrying transient error JSON.
+
+    Some TWSE requests intermittently return HTTP 200 with an error JSON body
+    that has no date field. Such a response is not market data. Retry only
+    this recognizable transient shape; never retry or accept a mismatched
+    real date, malformed quote rows, or other data-integrity failures.
+    """
+    if not isinstance(attempts, int) or not 1 <= attempts <= 8:
+        raise PilotError("market-day retry attempts must be between 1 and 8")
+
+    for attempt in range(1, attempts + 1):
+        url = (
+            poc.twse_daily_url(day)
+            if market == "TWSE"
+            else poc.tpex_daily_url(day)
+        )
+        payload, fetched_at, response_bytes = http.get_json(url)
+        try:
+            quotes, rows = poc.parse_market_payload(payload, market, day)
+            return quotes, fetched_at, response_bytes
+        except poc.PocError as error:
+            is_missing_date = (
+                "invalid data date: None" in str(error)
+                and not payload.get("date")
+            )
+            if not is_missing_date or attempt == attempts:
+                if is_missing_date:
+                    safe_status = str(payload.get("stat", ""))[:120]
+                    safe_message = str(
+                        payload.get("message")
+                        or payload.get("msg")
+                        or payload.get("error")
+                        or ""
+                    )[:240]
+                    raise PilotError(
+                        f"{market} {day} official endpoint repeatedly returned "
+                        f"HTTP-200 JSON without a date after {attempts} attempts; "
+                        f"payload_keys={sorted(str(k) for k in payload.keys())[:30]}, "
+                        f"stat={safe_status!r}, message={safe_message!r}"
+                    ) from error
+                raise
+
+            delay = min(2 ** attempt, 16)
+            safe_status = str(payload.get("stat", ""))[:120]
+            print(
+                f"[{market}] {day}: official endpoint returned HTTP-200 JSON "
+                f"without date (attempt {attempt}/{attempts}, stat={safe_status!r}); "
+                f"retrying in {delay}s",
+                file=sys.stderr,
+                flush=True,
+            )
+            import time
+            time.sleep(delay)
+
+    raise AssertionError("unreachable")
+
+
 def fetch_month(
     month_text: str,
     request_interval: float,
@@ -400,13 +464,10 @@ def fetch_month(
 
     for market in MARKETS:
         for day in sessions_by_market[market]:
-            url = (
-                poc.twse_daily_url(day)
-                if market == "TWSE"
-                else poc.tpex_daily_url(day)
+            quotes, fetched_at, response_bytes = fetch_validated_market_day(
+                http, market, day
             )
-            payload, fetched_at, response_bytes = http.get_json(url)
-            quotes, rows = poc.parse_market_payload(payload, market, day)
+            rows = len(quotes)
             minimum = 500 if market == "TWSE" else 300
             if rows < minimum:
                 raise PilotError(
