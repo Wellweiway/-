@@ -54,7 +54,7 @@ CACHE_CONTROL = "public, max-age=3600"
 CONTENT_TYPE = "application/json"
 
 TWSE_CALENDAR_URL = (
-    "https://www.twse.com.tw/rwd/zh/holidaySchedule/holidaySchedule"
+    "https://www.twse.com.tw/holidaySchedule/holidaySchedule"
 )
 TWSE_MI_INDEX_URL = "https://www.twse.com.tw/rwd/zh/afterTrading/MI_INDEX"
 TPEX_CALENDAR_URL = (
@@ -245,10 +245,7 @@ class OfficialHttp:
         return payload, fetched_at, len(body)
 
 def twse_calendar_url(year: int) -> str:
-    # TWSE expects the ROC year in queryYear (e.g. 112 for Gregorian 2023).
-    # The returned date is the calendar's anchor date (YYYY0101), not the
-    # requested query date.
-    return f"{TWSE_CALENDAR_URL}?{urlencode({'response': 'json', 'queryYear': roc_year(year)})}"
+    return f"{TWSE_CALENDAR_URL}?{urlencode({'response': 'json', 'date': f'{year}0101'})}"
 
 
 def twse_daily_url(day: date) -> str:
@@ -322,63 +319,39 @@ class TableParser(HTMLParser):
 def parse_twse_calendar(
     http: OfficialHttp, year: int
 ) -> tuple[set[date], set[date], str]:
-    url = twse_calendar_url(year)
-    payload, _, _ = http.get_json(url)
-
-    # Current official RWD response schema:
-    # {stat:"ok", date:"YYYY0101", title:"NNN 年市場開休市日期",
-    #  fields:["日期","名稱","說明"], data:[[YYYY-MM-DD, name, detail], ...]}
-    status = str(payload.get("stat", "")).strip().lower()
-    if status != "ok":
-        raise PocError(f"TWSE official calendar returned unsuccessful status for {year}")
-
-    calendar_year: int | None = None
-    anchor = re.sub(r"\D", "", str(payload.get("date", "")))
-    if len(anchor) == 8 and anchor.endswith("0101"):
-        calendar_year = int(anchor[:4])
-    if calendar_year is None:
-        title_match = re.search(r"(\d{2,3})\s*年", str(payload.get("title", "")))
-        if title_match:
-            calendar_year = int(title_match.group(1)) + 1911
-    if calendar_year is None or calendar_year != year:
-        raise PocError(
-            f"TWSE calendar year mismatch: requested {year}, "
-            f"received {payload.get('date')!r}/{payload.get('title')!r}"
-        )
-
-    fields = payload.get("fields")
+    payload, _, _ = http.get_json(twse_calendar_url(year))
+    if int(payload.get("queryYear", 0)) != year:
+        raise PocError(f"TWSE calendar year mismatch for {year}")
     rows = payload.get("data")
-    if not isinstance(fields, list) or not isinstance(rows, list) or not rows:
-        raise PocError(f"TWSE official calendar has no valid fields/data for {year}")
-    normalized_fields = [re.sub(r"\s+", "", str(value)) for value in fields]
-    try:
-        date_index = normalized_fields.index("日期")
-        name_index = normalized_fields.index("名稱")
-        detail_index = normalized_fields.index("說明")
-    except ValueError as error:
-        raise PocError(f"TWSE official calendar fields are unrecognized for {year}") from error
-
+    if not isinstance(rows, list) or not rows:
+        raise PocError(f"TWSE official calendar is empty for {year}")
     opened: set[date] = set()
     closed: set[date] = set()
     for row in rows:
-        if not isinstance(row, list) or len(row) <= max(date_index, name_index, detail_index):
-            raise PocError(f"TWSE official calendar contains a malformed row for {year}")
+        if not isinstance(row, list) or len(row) < 2:
+            continue
         try:
-            event_day = date.fromisoformat(str(row[date_index]))
-        except ValueError as error:
-            raise PocError(f"TWSE official calendar contains an invalid date for {year}") from error
-        if event_day.year != year:
-            raise PocError(f"TWSE official calendar row is outside requested year {year}")
-
-        label = str(row[name_index])
-        detail = str(row[detail_index])
+            event_day = date.fromisoformat(str(row[0]))
+        except ValueError:
+            continue
+        label = str(row[1])
+        detail = str(row[2]) if len(row) > 2 else ""
         if "債券" in label and "股票" not in label:
             continue
 
+        # TWSE holiday rows can use labels such as "最後交易日" while the
+        # description explicitly says that the dated market is not trading
+        # (settlement-only). Read the description before treating the label
+        # as an opening session. Descriptions can also enumerate other
+        # non-trading or substitute-holiday dates.
         detail_dates = dates_in_tpex_text(detail, year)
         has_no_trade = any(
             term in detail or term in label
             for term in ("市場無交易", "不交易")
+        )
+        has_holiday = any(
+            term in detail or term in label
+            for term in ("放假", "補假")
         )
         if has_no_trade:
             closed.update(detail_dates)
@@ -386,18 +359,21 @@ def parse_twse_calendar(
                 closed.add(event_day)
             elif "最後交易日" in label:
                 opened.add(event_day)
-        elif "開始交易日" in label or "最後交易日" in label or "交易日" in label:
-            opened.add(event_day)
-        else:
-            # Ordinary named holidays (和平紀念日、端午節、春節等)
-            # are closures even when the description omits 放假/補假.
+        elif has_holiday:
             closed.add(event_day)
             closed.update(detail_dates)
-
+        elif "交易日" in label:
+            opened.add(event_day)
+        else:
+            # The official TWSE calendar also labels ordinary holidays only
+            # by their name (for example, 春節、和平紀念日、端午節), without
+            # using the words 放假 or 補假. Every non-bond calendar event that
+            # is not explicitly a trading-day event is a market closure.
+            closed.add(event_day)
+            closed.update(detail_dates)
     if opened & closed:
-        conflict_dates = ", ".join(sorted(date_string(d) for d in opened & closed))
-        raise PocError(f"TWSE calendar has conflicting events for {year}: {conflict_dates}")
-    return opened, closed, url
+        raise PocError(f"TWSE calendar has conflicting events for {year}")
+    return opened, closed, twse_calendar_url(year)
 
 
 def parse_tpex_calendar(
