@@ -1,6 +1,7 @@
 """Offline tests for the isolated R2 full-market pilot; no network or credentials."""
 
 from datetime import date
+import calendar
 import hashlib
 import json
 import re
