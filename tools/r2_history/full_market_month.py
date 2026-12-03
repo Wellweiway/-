@@ -436,10 +436,10 @@ def fetch_validated_market_day(
     raise AssertionError("unreachable")
 
 
-# The TWSE holiday endpoint currently returns only the current calendar year.
-# For the three failed 2023 batches, use the official TPEx 2023 holiday schedule.
-# The listed-stock market sessions follow the same Taiwan exchange holidays.
-# Source: https://www.tpex.org.tw/storage/en-us/web/bulletin/trading_date/trading_date_112.htm
+# The TWSE annual holiday endpoint is not a complete historical source for every
+# emergency market closure. For months with verified exceptional closures, use
+# the explicit dates below and retain the corresponding exchange/market notices
+# in each monthly manifest. These are closures only; no price data is fabricated.
 HISTORICAL_OFFICIAL_CLOSURES = {
     "2023-01": {
         date(2023, 1, 2), date(2023, 1, 18), date(2023, 1, 19),
@@ -447,12 +447,62 @@ HISTORICAL_OFFICIAL_CLOSURES = {
         date(2023, 1, 25), date(2023, 1, 26), date(2023, 1, 27),
     },
     "2023-02": {date(2023, 2, 27), date(2023, 2, 28)},
+    "2023-04": {date(2023, 4, 3), date(2023, 4, 4), date(2023, 4, 5)},
     "2023-06": {date(2023, 6, 22), date(2023, 6, 23)},
+    "2023-08": {date(2023, 8, 3)},
+    "2023-10": {date(2023, 10, 9), date(2023, 10, 10)},
+    "2024-07": {date(2024, 7, 24), date(2024, 7, 25)},
+    "2024-10": {date(2024, 10, 2), date(2024, 10, 3), date(2024, 10, 10)},
+    "2026-04": {date(2026, 4, 3), date(2026, 4, 6)},
+    "2026-07": {date(2026, 7, 10)},
+    "2026-10": {date(2026, 10, 9), date(2026, 10, 23), date(2026, 10, 26)},
 }
 HISTORICAL_2023_CALENDAR_URL = (
     "https://www.tpex.org.tw/storage/en-us/web/bulletin/"
     "trading_date/trading_date_112.htm"
 )
+HISTORICAL_CALENDAR_SOURCES = {
+    "2023-01": HISTORICAL_2023_CALENDAR_URL,
+    "2023-02": HISTORICAL_2023_CALENDAR_URL,
+    "2023-04": HISTORICAL_2023_CALENDAR_URL,
+    "2023-06": HISTORICAL_2023_CALENDAR_URL,
+    "2023-08": (
+        HISTORICAL_2023_CALENDAR_URL
+        + " | https://www.taifex.com.tw/cht/11/newsDetail?idx=14491&newsType=1"
+        + " | https://www.twse.com.tw/zh/clearing/suspended.html"
+    ),
+    "2023-10": HISTORICAL_2023_CALENDAR_URL,
+    "2024-07": (
+        "https://www.twse.com.tw/staticFiles/news/news/tsecnews/"
+        "8a8216d6906d4d340190df8417010172.pdf"
+        " | https://www.twse.com.tw/staticFiles/news/news/tsecnews/"
+        "8a8216d6906d4d340190e4a4ef640174.pdf"
+    ),
+    "2024-10": (
+        "https://www.twse.com.tw/staticFiles/news/news/tsecnews/"
+        "8a8216d69236c2e3019248073ed90050.pdf"
+        " | https://www.twse.com.tw/staticFiles/news/news/tsecnews/"
+        "8a8216d69236c2e301924d2419e70054.pdf"
+    ),
+    "2026-04": (
+        "https://www.twse.com.tw/holidaySchedule/"
+        "holidaySchedule?queryYear=115&response=html"
+    ),
+    "2026-07": (
+        "https://www.twse.com.tw/zh/clearing/suspended.html"
+        " | https://www.cna.com.tw/news/afe/202607090360.aspx"
+        " | https://www.twse.com.tw/rwd/zh/afterTrading/MI_INDEX?"
+        "date=20260710&type=ALLBUT0999&response=json"
+    ),
+    "2026-10": (
+        "https://www.twse.com.tw/zh/clearing/suspended.html"
+        " | https://www.cna.com.tw/news/afe/202610220388.aspx"
+        " | https://www.twse.com.tw/holidaySchedule/"
+        "holidaySchedule?queryYear=115&response=html"
+        " | https://www.twse.com.tw/rwd/zh/afterTrading/MI_INDEX?"
+        "date=20261023&type=ALLBUT0999&response=json"
+    ),
+}
 
 
 def official_historical_sessions(month_text: str):
@@ -469,7 +519,7 @@ def official_historical_sessions(month_text: str):
         if (start + timedelta(days=offset)).weekday() < 5
         and start + timedelta(days=offset) not in closures
     ]
-    return sessions, HISTORICAL_2023_CALENDAR_URL
+    return sessions, HISTORICAL_CALENDAR_SOURCES[month_text]
 
 
 def fetch_month(
