@@ -131,8 +131,7 @@ class FullMarketMonthTests(unittest.TestCase):
 
     def test_twse_calendar_description_overrides_ambiguous_last_trading_day_label(self):
         payload = {
-            "stat": "ok", "date": "20210101", "title": "110 年市場開休市日期",
-            "fields": ["日期", "名稱", "說明"],
+            "queryYear": 2021,
             "data": [
                 ["2021-02-05", "農曆春節前最後交易日", "2月8日及2月9日市場無交易，僅辦理結算交割作業。"],
                 ["2021-02-08", "農曆春節前最後交易日", "2月8日市場無交易，僅辦理結算交割作業。"],
@@ -160,8 +159,7 @@ class FullMarketMonthTests(unittest.TestCase):
 
     def test_twse_calendar_marks_named_public_holidays_as_closed(self):
         payload = {
-            "stat": "ok", "date": "20230101", "title": "112 年市場開休市日期",
-            "fields": ["日期", "名稱", "說明"],
+            "queryYear": 2023,
             "data": [
                 ["2023-01-17", "農曆春節前最後交易日", "1月18日及1月19日市場無交易，僅辦理結算交割作業。"],
                 ["2023-01-23", "農曆春節", "依規定放假。"],
