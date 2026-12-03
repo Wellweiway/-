@@ -157,6 +157,34 @@ class FullMarketMonthTests(unittest.TestCase):
             self.assertIn(day, closed)
             self.assertNotIn(day, opened)
 
+    def test_twse_calendar_marks_named_public_holidays_as_closed(self):
+        payload = {
+            "queryYear": 2023,
+            "data": [
+                ["2023-01-17", "農曆春節前最後交易日", "1月18日及1月19日市場無交易，僅辦理結算交割作業。"],
+                ["2023-01-23", "農曆春節", "依規定放假。"],
+                ["2023-01-24", "農曆春節", "依規定放假。"],
+                ["2023-02-28", "和平紀念日", "依規定放假。"],
+                ["2023-06-22", "端午節", "依規定放假。"],
+                ["2023-06-23", "端午節補假", "補假。"],
+                ["2023-01-30", "農曆春節後開始交易日", "農曆春節後開始交易。"],
+            ],
+        }
+
+        class FakeCalendarHttp:
+            def get_json(self, url):
+                return payload, "fetch", 100
+
+        opened, closed, _ = pilot.poc.parse_twse_calendar(FakeCalendarHttp(), 2023)
+        for day in (date(2023, 1, 23), date(2023, 1, 24), date(2023, 2, 28), date(2023, 6, 22), date(2023, 6, 23)):
+            self.assertIn(day, closed)
+            self.assertNotIn(day, opened)
+        self.assertIn(date(2023, 1, 30), opened)
+        self.assertNotIn(date(2023, 1, 30), closed)
+        self.assertIn(date(2023, 1, 18), closed)
+        self.assertIn(date(2023, 1, 19), closed)
+
+
     def test_market_calendars_are_independent_and_coverage_uses_own_exchange(self):
         sessions = {
             "TWSE": self.days,
