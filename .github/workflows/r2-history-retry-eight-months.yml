@@ -79,3 +79,13 @@ jobs:
           --output "$RUNNER_TEMP/r2-history-$R2_HISTORY_MONTH"
           --upload
           --public-base-url "$R2_PUBLIC_BASE_URL"
+
+  live-smoke:
+    needs: backfill
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - name: Verify five years of TWSE and TPEx history through the application client
+        run: node scripts/smoke_r2_history.cjs
