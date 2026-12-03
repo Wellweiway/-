@@ -187,6 +187,32 @@ class FullMarketMonthTests(unittest.TestCase):
         self.assertIn(date(2023, 1, 19), closed)
 
 
+    def test_official_2023_retry_month_sessions_exclude_published_holidays(self):
+        expected = {
+            "2023-01": (13, {
+                date(2023, 1, 2), date(2023, 1, 18), date(2023, 1, 19),
+                date(2023, 1, 20), date(2023, 1, 23), date(2023, 1, 24),
+                date(2023, 1, 25), date(2023, 1, 26), date(2023, 1, 27),
+            }),
+            "2023-02": (18, {date(2023, 2, 27), date(2023, 2, 28)}),
+            "2023-06": (20, {date(2023, 6, 22), date(2023, 6, 23)}),
+        }
+        for month_text, (count, closures) in expected.items():
+            with self.subTest(month=month_text):
+                sessions, source = pilot.official_historical_sessions(month_text)
+                self.assertEqual(len(sessions), count)
+                self.assertTrue(closures.isdisjoint(sessions))
+                self.assertIn("tpex.org.tw", source)
+                self.assertTrue(all(day.weekday() < 5 for day in sessions))
+        january, _ = pilot.official_historical_sessions("2023-01")
+        self.assertIn(date(2023, 1, 17), january)
+        self.assertIn(date(2023, 1, 30), january)
+        february, _ = pilot.official_historical_sessions("2023-02")
+        self.assertIn(date(2023, 2, 24), february)
+        june, _ = pilot.official_historical_sessions("2023-06")
+        self.assertIn(date(2023, 6, 21), june)
+        self.assertIn(date(2023, 6, 26), june)
+
     def test_market_calendars_are_independent_and_coverage_uses_own_exchange(self):
         sessions = {
             "TWSE": self.days,
