@@ -452,7 +452,7 @@ HISTORICAL_OFFICIAL_CLOSURES = {
     "2023-08": {date(2023, 8, 3)},
     "2023-10": {date(2023, 10, 9), date(2023, 10, 10)},
     "2024-07": {date(2024, 7, 24), date(2024, 7, 25)},
-    "2024-10": {date(2024, 10, 2), date(2024, 10, 3), date(2024, 10, 10)},
+    "2024-10": {date(2024, 10, 2), date(2024, 10, 3), date(2024, 10, 10), date(2024, 10, 31)},
     "2026-04": {date(2026, 4, 3), date(2026, 4, 6)},
     "2026-07": {date(2026, 7, 10)},
     "2026-10": {date(2026, 10, 9), date(2026, 10, 23), date(2026, 10, 26)},
@@ -483,6 +483,9 @@ HISTORICAL_CALENDAR_SOURCES = {
         "8a8216d69236c2e3019248073ed90050.pdf"
         " | https://www.twse.com.tw/staticFiles/news/news/tsecnews/"
         "8a8216d69236c2e301924d2419e70054.pdf"
+        " | https://www.twse.com.tw/staticFiles/news/news/tsecnews/"
+        "8a8216d69236c2e30192dd523eb10329.pdf"
+        " | https://www.cna.com.tw/news/afe/202410300490.aspx"
     ),
     "2026-04": (
         "https://www.twse.com.tw/holidaySchedule/"
