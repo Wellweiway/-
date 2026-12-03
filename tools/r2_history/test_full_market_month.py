@@ -443,6 +443,62 @@ class FullMarketMonthTests(unittest.TestCase):
         self.assertEqual(response_bytes, 34)
         self.assertEqual([call.args[0] for call in sleep.call_args_list], [2, 4])
 
+    def test_transient_empty_quote_table_is_retried_until_rows_validate(self):
+        requested_day = date(2026, 4, 3)
+
+        class FakeHttp:
+            calls = 0
+
+            def get_json(self, url):
+                self.calls += 1
+                return {
+                    "date": "20260403",
+                    "stat": "OK",
+                    "tables": [{"fields": ["代號", "名稱"], "data": []}],
+                }, "fetch", 12
+
+        fake = FakeHttp()
+        valid_quotes = {"6488": quote("6488", "環球晶")}
+        with patch.object(
+            pilot.poc,
+            "parse_market_payload",
+            side_effect=[
+                pilot.poc.PocError("TPEx quote table contains no security rows"),
+                pilot.poc.PocError("TPEx quote table contains no security rows"),
+                (valid_quotes, 1),
+            ],
+        ), patch("time.sleep") as sleep:
+            quotes, fetched_at, response_bytes = pilot.fetch_validated_market_day(
+                fake, "TPEx", requested_day
+            )
+
+        self.assertEqual(fake.calls, 3)
+        self.assertEqual(quotes, valid_quotes)
+        self.assertEqual(fetched_at, "fetch")
+        self.assertEqual(response_bytes, 12)
+        self.assertEqual([call.args[0] for call in sleep.call_args_list], [2, 4])
+
+    def test_persistent_empty_quote_table_fails_closed_after_bounded_retries(self):
+        requested_day = date(2026, 4, 3)
+
+        class FakeHttp:
+            calls = 0
+
+            def get_json(self, url):
+                self.calls += 1
+                return {"date": "20260403", "stat": "OK"}, "fetch", 12
+
+        fake = FakeHttp()
+        with patch.object(
+            pilot.poc,
+            "parse_market_payload",
+            side_effect=pilot.poc.PocError("TPEx quote table contains no security rows"),
+        ), patch("time.sleep"):
+            with self.assertRaisesRegex(pilot.PilotError, "empty quote table after 5 attempts"):
+                pilot.fetch_validated_market_day(fake, "TPEx", requested_day)
+
+        self.assertEqual(fake.calls, 5)
+
     def test_market_day_retry_does_not_mask_real_data_validation_errors(self):
         requested_day = date(2023, 1, 18)
 
