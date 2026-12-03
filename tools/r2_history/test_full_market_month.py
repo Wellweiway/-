@@ -210,6 +210,16 @@ class FullMarketMonthTests(unittest.TestCase):
                 self.assertTrue(closures.isdisjoint(sessions))
                 self.assertTrue(source.startswith("https://"))
                 self.assertTrue(all(day.weekday() < 5 for day in sessions))
+                year, month = (int(part) for part in month_text.split("-"))
+                month_days = [
+                    date(year, month, day)
+                    for day in range(1, calendar.monthrange(year, month)[1] + 1)
+                ]
+                actual_weekday_closures = {
+                    day for day in month_days
+                    if day.weekday() < 5 and day not in set(sessions)
+                }
+                self.assertEqual(actual_weekday_closures, closures)
 
         expected_open = {
             "2023-01": date(2023, 1, 30),
