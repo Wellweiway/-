@@ -1,31 +1,320 @@
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
-const sync = fs.readFileSync("firebase-sync.js", "utf8");
+const vm = require("node:vm");
+
+const source = fs.readFileSync("firebase-sync.js", "utf8");
 const html = fs.readFileSync("index.html", "utf8");
 
-assert.match(sync, /current\.linkWithPopup\(provider\)/);
-assert.match(sync, /if \(ready\) \{[\s\S]*?Google 已連結成功/);
-assert.match(sync, /credential-already-in-use/);
-assert.match(sync, /auth\.signInWithCredential\(credential\)/);
-assert.match(sync, /auth\.setPersistence\(firebase\.auth\.Auth\.Persistence\.LOCAL\)/);
+class FakeElement {
+  constructor(tag = "div") {
+    this.tagName = tag;
+    this.children = [];
+    this.listeners = {};
+    this.style = {};
+    this.disabled = false;
+    this._text = "";
+    this.id = "";
+  }
+  set textContent(value) {
+    this._text = String(value);
+    this.children = [];
+  }
+  get textContent() {
+    return this._text + this.children.map(child => child.textContent || "").join("");
+  }
+  append(...items) { this.children.push(...items); }
+  replaceChildren(...items) { this.children = [...items]; }
+  insertAdjacentElement(_where, element) { this.children.push(element); }
+  addEventListener(name, callback) { this.listeners[name] = callback; }
+  async click() {
+    if (this.disabled) throw new Error("Attempted to click a disabled control");
+    if (this.listeners.click) return await this.listeners.click();
+  }
+}
 
-const backupAt = sync.indexOf("if (!saveAccountSwitchBackup(current))");
-const switchAt = sync.indexOf("auth.signInWithCredential(credential)");
-assert.ok(backupAt >= 0 && switchAt > backupAt,
-  "local account-switch backup must happen before Google account switch");
-assert.match(sync, /function saveAccountSwitchBackup\(user\)/);
-assert.match(sync, /function showConflict\(local, cloud\)/);
-assert.match(sync, /保留本機並更新雲端/);
-assert.match(sync, /載入雲端（先備份本機）/);
-assert.match(sync, /先不要同步/);
+class FakeStorage {
+  constructor(initial = {}) {
+    this.values = new Map(Object.entries(initial));
+  }
+  getItem(key) { return this.values.has(key) ? this.values.get(key) : null; }
+  setItem(key, value) { this.values.set(String(key), String(value)); }
+}
 
-const startBody = sync.slice(sync.indexOf("async function start()"), sync.indexOf("async function saveCloud()"));
-assert.doesNotMatch(startBody, /signInAnonymously/);
-assert.match(sync, /function waitForRestoredUser\(\)/);
-assert.match(sync, /if \(!requestedAnonymousLogin\)/);
+const clone = value => JSON.parse(JSON.stringify(value));
+const delay = () => new Promise(resolve => setTimeout(resolve, 0));
 
-assert.doesNotMatch(sync, /\.delete\s*\(/);
-assert.match(html, /preGoogleLoginBackup/);
-assert.match(html, /stockAppState\.preGoogleLoginBackup\.v1/);
+function makeHarness({ local, cloudByUid, initialUser, googleUser, linkError } = {}) {
+  const elements = [];
+  const header = new FakeElement("header");
+  const storage = new FakeStorage({
+    hd: JSON.stringify(local?.hd || []),
+    wl: JSON.stringify(local?.wl || []),
+    tg: JSON.stringify(local?.tg || {})
+  });
+  const cloud = new Map(Object.entries(cloudByUid || {}).map(([uid, payload]) => [uid, clone(payload)]));
+  const writes = [];
+  const prompts = [];
+  let currentUser = initialUser;
 
-console.log("PASS: Google linking, account-switch backup, conflict choices, auth restore, and no-delete guards");
+  const auth = {
+    get currentUser() { return currentUser; },
+    async setPersistence(value) { assert.equal(value, "local"); },
+    onAuthStateChanged(callback) {
+      queueMicrotask(() => callback(initialUser || null));
+      return () => {};
+    },
+    async signInWithCredential(credential) {
+      assert.equal(credential, "test-google-credential");
+      currentUser = googleUser;
+      return { user: googleUser };
+    },
+    async signInAnonymously() {
+      currentUser = initialUser;
+      return { user: initialUser };
+    }
+  };
+
+  const db = {
+    collection(collectionName) {
+      assert.equal(collectionName, "users");
+      return {
+        doc(uid) {
+          return {
+            collection(subcollection) {
+              assert.equal(subcollection, "private");
+              return {
+                doc(documentName) {
+                  assert.equal(documentName, "appData");
+                  return {
+                    async get() {
+                      const payload = cloud.get(uid);
+                      return {
+                        exists: payload !== undefined,
+                        data: () => ({ payload: clone(payload) })
+                      };
+                    },
+                    async set(value) {
+                      writes.push({ uid, payload: clone(value.payload) });
+                      cloud.set(uid, clone(value.payload));
+                    }
+                  };
+                }
+              };
+            }
+          };
+        }
+      };
+    }
+  };
+
+  function GoogleAuthProvider() {
+    this.setCustomParameters = () => {};
+  }
+  GoogleAuthProvider.credentialFromError = error =>
+    error.code === "auth/credential-already-in-use" ? "test-google-credential" : null;
+
+  const firebaseAuth = function () { return auth; };
+  firebaseAuth.GoogleAuthProvider = GoogleAuthProvider;
+  firebaseAuth.Auth = { Persistence: { LOCAL: "local" } };
+
+  const firebase = {
+    apps: [],
+    auth: firebaseAuth,
+    initializeApp() {
+      const app = { auth: () => auth, firestore: () => db };
+      this.apps.push(app);
+      return app;
+    },
+    app() { return this.apps[0]; }
+  };
+
+  if (initialUser && linkError) {
+    initialUser.linkWithPopup = async () => { throw linkError; };
+  }
+
+  const document = {
+    querySelector(selector) {
+      assert.equal(selector, "header");
+      return header;
+    },
+    createElement(tag) {
+      const element = new FakeElement(tag);
+      elements.push(element);
+      return element;
+    }
+  };
+
+  const context = vm.createContext({
+    window: { firebaseConfig: { projectId: "test-project" }, firebase },
+    firebase,
+    document,
+    Storage: FakeStorage,
+    localStorage: storage,
+    confirm(message) { prompts.push(message); return true; },
+    setTimeout,
+    clearTimeout,
+    console: { error() {}, log() {} },
+    queueMicrotask,
+    Promise,
+    JSON,
+    Date
+  });
+
+  vm.runInContext(source, context, { filename: "firebase-sync.js" });
+
+  const statusBox = header.children[0];
+  const message = statusBox.children[0];
+  const authArea = statusBox.children[1];
+
+  function findButton(root, label) {
+    const stack = [...root.children];
+    while (stack.length) {
+      const item = stack.shift();
+      if (item.tagName === "button" && item.textContent === label) return item;
+      stack.push(...(item.children || []));
+    }
+    return null;
+  }
+
+  return {
+    storage, cloud, writes, prompts, message, authArea, findButton,
+    async ready() { await delay(); await delay(); }
+  };
+}
+
+async function testConflictDoesNotSilentlyOverwrite() {
+  const local = {
+    hd: [{ code: "2330", shares: 10, avg: 900 }],
+    wl: ["2317"],
+    tg: { "2330": 1000 }
+  };
+  const cloudPayload = {
+    hd: [{ code: "2330", shares: 20, avg: 800 }],
+    wl: ["2454"],
+    tg: { "2330": 1100 }
+  };
+  const user = { uid: "google-user", isAnonymous: false, email: "test@example.com" };
+  const h = makeHarness({ local, cloudByUid: { "google-user": cloudPayload }, initialUser: user });
+  await h.ready();
+
+  assert.match(h.message.textContent, /本機與雲端資料不同/);
+  assert.equal(h.writes.length, 0, "a detected conflict must not write to Firestore");
+  assert.deepEqual(JSON.parse(h.storage.getItem("hd")), local.hd);
+  assert.deepEqual(JSON.parse(h.storage.getItem("wl")), local.wl);
+  assert.deepEqual(JSON.parse(h.storage.getItem("tg")), local.tg);
+
+  const later = h.findButton(h.message, "先不要同步");
+  assert.ok(later, "conflict UI must offer a do-nothing choice");
+  await later.click();
+  assert.equal(h.writes.length, 0);
+  assert.deepEqual(h.cloud.get("google-user"), cloudPayload);
+}
+
+async function testExplicitKeepLocalBacksUpBothSidesBeforeWrite() {
+  const local = {
+    hd: [{ code: "2330", shares: 10, avg: 900 }],
+    wl: ["2317"],
+    tg: { "2330": 1000 }
+  };
+  const cloudPayload = {
+    hd: [{ code: "2330", shares: 20, avg: 800 }],
+    wl: ["2454"],
+    tg: { "2330": 1100 }
+  };
+  const user = { uid: "google-user", isAnonymous: false };
+  const h = makeHarness({ local, cloudByUid: { "google-user": cloudPayload }, initialUser: user });
+  await h.ready();
+
+  const keepLocal = h.findButton(h.message, "保留本機並更新雲端");
+  assert.ok(keepLocal);
+  await keepLocal.click();
+
+  const backup = JSON.parse(h.storage.getItem("stockAppState.syncConflictBackup.v1"));
+  assert.deepEqual(backup.local, local);
+  assert.deepEqual(backup.cloud, cloudPayload);
+  assert.deepEqual(h.cloud.get("google-user"), local);
+  assert.equal(h.writes.length, 1);
+  assert.match(h.message.textContent, /已保留本機資料並更新雲端/);
+}
+
+async function testExplicitLoadCloudBacksUpBeforeReplacingLocal() {
+  const local = {
+    hd: [{ code: "2330", shares: 10, avg: 900 }],
+    wl: ["2317"],
+    tg: { "2330": 1000 }
+  };
+  const cloudPayload = {
+    hd: [{ code: "2330", shares: 20, avg: 800 }],
+    wl: ["2454"],
+    tg: { "2330": 1100 }
+  };
+  const user = { uid: "google-user", isAnonymous: false };
+  const h = makeHarness({ local, cloudByUid: { "google-user": cloudPayload }, initialUser: user });
+  await h.ready();
+
+  const loadCloud = h.findButton(h.message, "載入雲端（先備份本機）");
+  assert.ok(loadCloud);
+  await loadCloud.click();
+
+  const backup = JSON.parse(h.storage.getItem("stockAppState.syncConflictBackup.v1"));
+  assert.deepEqual(backup.local, local);
+  assert.deepEqual(backup.cloud, cloudPayload);
+  assert.deepEqual(JSON.parse(h.storage.getItem("hd")), cloudPayload.hd);
+  assert.deepEqual(JSON.parse(h.storage.getItem("wl")), cloudPayload.wl);
+  assert.deepEqual(JSON.parse(h.storage.getItem("tg")), cloudPayload.tg);
+  assert.equal(h.writes.length, 0, "loading cloud must not write over the cloud copy");
+}
+
+async function testExistingGoogleAccountSwitchCreatesPreLoginBackup() {
+  const local = {
+    hd: [{ code: "2330", shares: 10, avg: 900 }],
+    wl: ["2317"],
+    tg: { "2330": 1000 }
+  };
+  const anonymous = { uid: "anonymous-user", isAnonymous: true };
+  const google = { uid: "google-user", isAnonymous: false, email: "test@example.com" };
+  const error = Object.assign(new Error("credential already in use"), {
+    code: "auth/credential-already-in-use"
+  });
+  const h = makeHarness({
+    local,
+    cloudByUid: {
+      "anonymous-user": local,
+      "google-user": { hd: [], wl: ["2454"], tg: {} }
+    },
+    initialUser: anonymous,
+    googleUser: google,
+    linkError: error
+  });
+  await h.ready();
+
+  const link = h.findButton(h.authArea, "使用 Google 帳號保護／同步資料");
+  assert.ok(link);
+  await link.click();
+
+  const accountBackup = JSON.parse(h.storage.getItem("stockAppState.preGoogleLoginBackup.v1"));
+  assert.equal(accountBackup.previousUid, "anonymous-user");
+  assert.equal(accountBackup.previousAccountWasAnonymous, true);
+  assert.deepEqual(accountBackup.local, local);
+  assert.equal(h.prompts.length, 1, "switching to an existing Google account requires confirmation");
+  assert.match(h.message.textContent, /本機與雲端資料不同/);
+  assert.equal(h.writes.length, 0, "account switching must pause on a local/cloud conflict");
+  assert.deepEqual(JSON.parse(h.storage.getItem("hd")), local.hd);
+}
+
+(async () => {
+  await testConflictDoesNotSilentlyOverwrite();
+  await testExplicitKeepLocalBacksUpBothSidesBeforeWrite();
+  await testExplicitLoadCloudBacksUpBeforeReplacingLocal();
+  await testExistingGoogleAccountSwitchCreatesPreLoginBackup();
+
+  // Retain lightweight source guards for destructive operations and required flow.
+  assert.doesNotMatch(source, /\.delete\s*\(/);
+  assert.match(source, /auth\.setPersistence\(firebase\.auth\.Auth\.Persistence\.LOCAL\)/);
+  assert.match(html, /stockAppState\.preGoogleLoginBackup\.v1/);
+
+  console.log("PASS: Firebase sync behavior (conflict pause, explicit keep-local, explicit load-cloud, Google account switch backup)");
+})().catch(error => {
+  console.error(error);
+  process.exitCode = 1;
+});
