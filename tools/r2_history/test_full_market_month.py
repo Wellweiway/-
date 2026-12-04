@@ -346,5 +346,12 @@ class FullMarketMonthTests(unittest.TestCase):
                 pilot.write_outputs(target, outputs)
 
 
+    def test_invalid_official_response_date_is_reported_for_diagnosis(self):
+        with self.assertRaisesRegex(
+            pilot.poc.PocError,
+            r"invalid data date: 'not-a-date'",
+        ):
+            pilot.poc.normalize_date("not-a-date")
+
 if __name__ == "__main__":
     unittest.main()
