@@ -25,7 +25,6 @@
   let activeUid = null;
   let ready = false;
   let applying = false;
-  let timer = null;
   let starting = false;
 
   const say = (text, error) => {
@@ -377,28 +376,6 @@
     }
   }
 
-  async function saveCloud() {
-    if (!ready || applying) return;
-    try {
-      await writeCloud(readLocal());
-      say("同步成功");
-    } catch (e) {
-      console.error(e);
-      say("同步失敗，本機資料仍保留：" + (e.code || e.message || String(e)), true);
-    }
-  }
-
-  function scheduleSave() {
-    if (!ready || applying) return;
-    clearTimeout(timer);
-    timer = setTimeout(saveCloud, 800);
-  }
-
-  const originalSetItem = Storage.prototype.setItem;
-  Storage.prototype.setItem = function (key, value) {
-    originalSetItem.call(this, key, value);
-    if (this === localStorage && keys.includes(key)) scheduleSave();
-  };
 
   start();
 })();
