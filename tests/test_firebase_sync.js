@@ -266,6 +266,32 @@ async function testExplicitLoadCloudBacksUpBeforeReplacingLocal() {
   assert.equal(h.writes.length, 0, "loading cloud must not write over the cloud copy");
 }
 
+async function testLocalEditsRequireExplicitCloudComparison() {
+  const local = {
+    hd: [{ code: "2330", shares: 10, avg: 900 }],
+    wl: ["2317"],
+    tg: { "2330": 1000 }
+  };
+  const user = { uid: "google-user", isAnonymous: false };
+  const h = makeHarness({ local, cloudByUid: { "google-user": local }, initialUser: user });
+  await h.ready();
+
+  const changedHoldings = [{ code: "2330", shares: 99, avg: 700 }];
+  h.storage.setItem("hd", JSON.stringify(changedHoldings));
+  await delay();
+
+  assert.equal(h.writes.length, 0, "local edits must not silently auto-write to Firestore");
+  assert.deepEqual(h.cloud.get("google-user"), local);
+
+  const compare = h.findButton(h.authArea, "重新比較雲端資料");
+  assert.ok(compare, "Google users must have an explicit compare action");
+  await compare.click();
+
+  assert.match(h.message.textContent, /本機與雲端資料不同/);
+  assert.equal(h.writes.length, 0, "comparison must pause and ask before changing either copy");
+  assert.deepEqual(h.cloud.get("google-user"), local);
+}
+
 async function testExistingGoogleAccountSwitchCreatesPreLoginBackup() {
   const local = {
     hd: [{ code: "2330", shares: 10, avg: 900 }],
@@ -307,6 +333,7 @@ async function testExistingGoogleAccountSwitchCreatesPreLoginBackup() {
   await testConflictDoesNotSilentlyOverwrite();
   await testExplicitKeepLocalBacksUpBothSidesBeforeWrite();
   await testExplicitLoadCloudBacksUpBeforeReplacingLocal();
+  await testLocalEditsRequireExplicitCloudComparison();
   await testExistingGoogleAccountSwitchCreatesPreLoginBackup();
 
   // Retain lightweight source guards for destructive operations and required flow.
