@@ -29,6 +29,7 @@ BASES = {
 CODE_KEYS = [
     "Code",
     "SecuritiesCompanyCode",
+    "證券代號",
     "公司代號",
     "股票代號",
     "基金代號"
@@ -133,6 +134,66 @@ def code_of(rec):
             return str(value).strip()
 
     return None
+
+def fetch_twse_t86(fetch, fetch_date):
+    """
+    從證交所官方 T86 日報取得上市三大法人買賣超。
+    15:30 的例行更新可能早於當日資料發布，因此回退查詢最近 7 個日曆日，
+    只接受官方回傳的非空 data/fields，並保留 API 實際回傳日期。
+    """
+    today = datetime.strptime(fetch_date, "%Y-%m-%d").date()
+    last_error = None
+
+    for offset in range(8):
+        query_date = today - timedelta(days=offset)
+        url = (
+            "https://www.twse.com.tw/rwd/zh/fund/T86"
+            "?date=%s&response=json&selectType=ALLBUT0999"
+            % query_date.strftime("%Y%m%d")
+        )
+
+        try:
+            payload = fetch(url)
+            if not isinstance(payload, dict):
+                raise ValueError("T86 回傳格式不是 JSON 物件")
+
+            fields = payload.get("fields")
+            rows = payload.get("data")
+            if (
+                not isinstance(fields, list)
+                or not fields
+                or not isinstance(rows, list)
+                or not rows
+            ):
+                raise ValueError(
+                    "T86 尚無可用資料，stat=%r"
+                    % payload.get("stat")
+                )
+
+            records = []
+            for row in rows:
+                if not isinstance(row, (list, tuple)) or len(row) != len(fields):
+                    continue
+                records.append(dict(zip(fields, row)))
+
+            if not records:
+                raise ValueError("T86 欄位與資料列數不一致，無有效紀錄")
+
+            actual_date = (
+                parse_date(payload.get("date"))
+                or query_date.isoformat()
+            )
+            return records, actual_date, url
+
+        except Exception as exc:
+            last_error = exc
+
+    raise RuntimeError(
+        "TWSE T86 最近 8 個日曆日均無可用資料：%r"
+        % last_error
+    )
+
+
 
 
 # =========================================================
@@ -365,6 +426,12 @@ DATASETS = [
     ),
 
     D(
+        "twse_institutional", "twse",
+        "/fund/T86", "daily", None,
+        filt=False, min_rows=300
+    ),
+
+    D(
         "twse_daytrade_list", "twse",
         "/exchangeReport/TWTB4U", "daily", "Date"
     ),
@@ -519,7 +586,13 @@ def process(cfg, whitelists, fetch_date, now_iso, first_seen, fetch):
 
     try:
 
-        raw = fetch(url)
+        # TWSE T86 使用官方 RWD JSON，需把欄位陣列轉成一般紀錄。
+        if cfg["name"] == "twse_institutional":
+            raw, dd, url = fetch_twse_t86(fetch, fetch_date)
+            st["url"] = url
+        else:
+            raw = fetch(url)
+            dd = None
 
         if not isinstance(raw, list):
             raise ValueError("回傳不是清單")
@@ -531,9 +604,7 @@ def process(cfg, whitelists, fetch_date, now_iso, first_seen, fetch):
 
         st["raw_count"] = len(raw)
 
-        # 取得資料日期
-        dd = None
-
+        # 取得資料日期；T86 日期由外層 JSON 的 date 欄位提供。
         if cfg["date_key"]:
 
             ds = [
@@ -614,6 +685,8 @@ def process(cfg, whitelists, fetch_date, now_iso, first_seen, fetch):
 
         if dd and dd > fetch_date:
             st["warning"] = "資料日期晚於抓取日"
+        elif dd and cfg["name"] == "twse_institutional" and dd < fetch_date:
+            st["warning"] = "本次例行抓取時間早於 T86 報表發布時間，已回退使用最近可取得的官方交易日資料"
 
         st["data_date"] = dd
 
@@ -648,7 +721,7 @@ def process(cfg, whitelists, fetch_date, now_iso, first_seen, fetch):
                 "fetched_at": now_iso,
                 "data_date": dd,
                 "date_note": (
-                    None if cfg["date_key"]
+                    None if cfg["date_key"] or cfg["name"] == "twse_institutional"
                     else "來源沒有日期欄位，以抓取日為準"
                 ),
                 "raw_count": len(raw),
@@ -718,7 +791,8 @@ def process(cfg, whitelists, fetch_date, now_iso, first_seen, fetch):
         if cfg["name"] in (
             "twse_revenue",
             "tpex_revenue",
-            "twse_delisted"
+            "twse_delisted",
+            "twse_institutional"
         ):
 
             old = read_json(latest_path)
@@ -745,6 +819,15 @@ def process(cfg, whitelists, fetch_date, now_iso, first_seen, fetch):
                 )
 
                 return st, old["records"]
+
+            # T86 是額外市場研究資料；沒有舊檔時也不應中斷每日主資料更新。
+            if cfg["name"] == "twse_institutional":
+                st["result"] = "unavailable_optional"
+                st["note"] = (
+                    "TWSE T86 本次與最近 7 日均無可用資料；"
+                    "此欄位暫不顯示，不影響其他行情更新。"
+                )
+                return st, None
 
             # 終止上市資料不是行情計算必要資料
             if cfg["name"] == "twse_delisted":
