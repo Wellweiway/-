@@ -367,9 +367,27 @@ def parse_tpex_calendar(
         ):
             closed.update(dates_in_tpex_text(detail, year))
 
+    # Official supplemental closure notice: Children's Day and Tomb Sweeping
+    # Day fall on weekends in 2026, so TPEx also closes on 2026-04-03 and
+    # 2026-04-06. The annual calendar page may not reflect the later notice.
+    # Source: https://dsp.tpex.org.tw/web/announcement/announcement_detail.php?content_file=MTE1MDMwMDcxMjEuaHRtbA%3D%3D&content_number=MTE1MDMwMDcxMjE%3D
+    supplemental_closures = {
+        2026: {date(2026, 4, 3), date(2026, 4, 6)},
+    }
+    official_supplement = (
+        "https://dsp.tpex.org.tw/web/announcement/announcement_detail.php"
+        "?content_file=MTE1MDMwMDcxMjEuaHRtbA%3D%3D"
+        "&content_number=MTE1MDMwMDcxMjE%3D"
+    )
+    for closed_day in supplemental_closures.get(year, set()):
+        opened.discard(closed_day)
+        closed.add(closed_day)
+
     if opened & closed:
         conflict_dates = ", ".join(sorted(date_string(d) for d in opened & closed))
         raise PocError(f"TPEx calendar has conflicting events for {year}: {conflict_dates}")
+    if supplemental_closures.get(year):
+        url = f"{url}; supplemental official closure notice: {official_supplement}"
     return opened, closed, url
 
 
