@@ -1,4 +1,4 @@
-name: R2 retry eight remaining official history months
+name: R2 retry remaining 2023-04 official history month
 
 on:
   push:
@@ -37,12 +37,8 @@ jobs:
       - name: Confirm retry scope is exactly the eight remaining failed months
         run: |
           python - <<'PY'
-          months = (
-              "2023-04", "2023-08", "2023-10",
-              "2024-07", "2024-10",
-              "2026-04", "2026-07", "2026-10",
-          )
-          assert len(months) == len(set(months)) == 8
+          months = ("2023-04",)
+          assert months == ("2023-04",)
           print("Retry scope:", ", ".join(months))
           PY
 
@@ -54,7 +50,7 @@ jobs:
       fail-fast: false
       max-parallel: 1
       matrix:
-        month: ["2023-04", "2023-08", "2023-10", "2024-07", "2024-10", "2026-04", "2026-07", "2026-10"]
+        month: ["2023-04"]
     steps:
       - name: Check out repository
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
