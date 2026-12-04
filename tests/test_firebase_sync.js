@@ -120,6 +120,7 @@ function makeHarness({ local, cloudByUid, initialUser, googleUser, linkError } =
   const firebase = {
     apps: [],
     auth: firebaseAuth,
+    firestore: { FieldValue: { serverTimestamp: () => "test-server-timestamp" } },
     initializeApp() {
       const app = { auth: () => auth, firestore: () => db };
       this.apps.push(app);
