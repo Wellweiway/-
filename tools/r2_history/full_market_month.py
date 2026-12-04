@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import argparse
 from concurrent.futures import ThreadPoolExecutor, as_completed
-from datetime import date
+from datetime import date, timedelta
 import hashlib
 import json
 import os
@@ -359,6 +359,172 @@ def build_security_documents(
     return outputs, manifest
 
 
+def fetch_validated_market_day(
+    http: Any,
+    market: str,
+    day: date,
+    *,
+    attempts: int = 5,
+) -> tuple[dict[str, dict[str, Any]], str, int]:
+    """Fetch and validate one official market day, retrying transient error JSON.
+
+    Some TWSE requests intermittently return HTTP 200 with an error JSON body
+    that has no date field. Such a response is not market data. Retry only
+    this recognizable transient shape; never retry or accept a mismatched
+    real date, malformed quote rows, or other data-integrity failures.
+    """
+    if not isinstance(attempts, int) or not 1 <= attempts <= 8:
+        raise PilotError("market-day retry attempts must be between 1 and 8")
+
+    for attempt in range(1, attempts + 1):
+        url = (
+            poc.twse_daily_url(day)
+            if market == "TWSE"
+            else poc.tpex_daily_url(day)
+        )
+        payload, fetched_at, response_bytes = http.get_json(url)
+        try:
+            quotes, rows = poc.parse_market_payload(payload, market, day)
+            return quotes, fetched_at, response_bytes
+        except poc.PocError as error:
+            error_text = str(error)
+            is_missing_date = (
+                "invalid data date: None" in error_text
+                and not payload.get("date")
+            )
+            is_empty_quote_table = (
+                "quote table contains no security rows" in error_text
+                and bool(payload.get("date"))
+                and str(payload.get("stat", "")).strip().lower() == "ok"
+            )
+            is_retryable_empty_response = is_missing_date or is_empty_quote_table
+            if not is_retryable_empty_response or attempt == attempts:
+                if is_missing_date:
+                    safe_status = str(payload.get("stat", ""))[:120]
+                    safe_message = str(
+                        payload.get("message")
+                        or payload.get("msg")
+                        or payload.get("error")
+                        or ""
+                    )[:240]
+                    raise PilotError(
+                        f"{market} {day} official endpoint repeatedly returned "
+                        f"HTTP-200 JSON without a date after {attempts} attempts; "
+                        f"payload_keys={sorted(str(k) for k in payload.keys())[:30]}, "
+                        f"stat={safe_status!r}, message={safe_message!r}"
+                    ) from error
+                if is_empty_quote_table:
+                    raise PilotError(
+                        f"{market} {day} official endpoint repeatedly returned "
+                        f"an empty quote table after {attempts} attempts"
+                    ) from error
+                raise
+
+            delay = min(2 ** attempt, 16)
+            safe_status = str(payload.get("stat", ""))[:120]
+            reason = "without date" if is_missing_date else "with an empty quote table"
+            print(
+                f"[{market}] {day}: official endpoint returned HTTP-200 JSON "
+                f"{reason} (attempt {attempt}/{attempts}, stat={safe_status!r}); "
+                f"retrying in {delay}s",
+                file=sys.stderr,
+                flush=True,
+            )
+            import time
+            time.sleep(delay)
+
+    raise AssertionError("unreachable")
+
+
+# The TWSE annual holiday endpoint is not a complete historical source for every
+# emergency market closure. For months with verified exceptional closures, use
+# the explicit dates below and retain the corresponding exchange/market notices
+# in each monthly manifest. These are closures only; no price data is fabricated.
+HISTORICAL_OFFICIAL_CLOSURES = {
+    "2023-01": {
+        date(2023, 1, 2), date(2023, 1, 18), date(2023, 1, 19),
+        date(2023, 1, 20), date(2023, 1, 23), date(2023, 1, 24),
+        date(2023, 1, 25), date(2023, 1, 26), date(2023, 1, 27),
+    },
+    "2023-02": {date(2023, 2, 27), date(2023, 2, 28)},
+    "2023-04": {date(2023, 4, 3), date(2023, 4, 4), date(2023, 4, 5)},
+    "2023-06": {date(2023, 6, 22), date(2023, 6, 23)},
+    "2023-08": {date(2023, 8, 3)},
+    "2023-10": {date(2023, 10, 9), date(2023, 10, 10)},
+    "2024-07": {date(2024, 7, 24), date(2024, 7, 25)},
+    "2024-10": {date(2024, 10, 2), date(2024, 10, 3), date(2024, 10, 10), date(2024, 10, 31)},
+    "2026-04": {date(2026, 4, 3), date(2026, 4, 6)},
+    "2026-07": {date(2026, 7, 10)},
+    "2026-10": {date(2026, 10, 9), date(2026, 10, 23), date(2026, 10, 26)},
+}
+HISTORICAL_2023_CALENDAR_URL = (
+    "https://www.tpex.org.tw/storage/en-us/web/bulletin/"
+    "trading_date/trading_date_112.htm"
+)
+HISTORICAL_CALENDAR_SOURCES = {
+    "2023-01": HISTORICAL_2023_CALENDAR_URL,
+    "2023-02": HISTORICAL_2023_CALENDAR_URL,
+    "2023-04": HISTORICAL_2023_CALENDAR_URL,
+    "2023-06": HISTORICAL_2023_CALENDAR_URL,
+    "2023-08": (
+        HISTORICAL_2023_CALENDAR_URL
+        + " | https://www.taifex.com.tw/cht/11/newsDetail?idx=14491&newsType=1"
+        + " | https://www.twse.com.tw/zh/clearing/suspended.html"
+    ),
+    "2023-10": HISTORICAL_2023_CALENDAR_URL,
+    "2024-07": (
+        "https://www.twse.com.tw/staticFiles/news/news/tsecnews/"
+        "8a8216d6906d4d340190df8417010172.pdf"
+        " | https://www.twse.com.tw/staticFiles/news/news/tsecnews/"
+        "8a8216d6906d4d340190e4a4ef640174.pdf"
+    ),
+    "2024-10": (
+        "https://www.twse.com.tw/staticFiles/news/news/tsecnews/"
+        "8a8216d69236c2e3019248073ed90050.pdf"
+        " | https://www.twse.com.tw/staticFiles/news/news/tsecnews/"
+        "8a8216d69236c2e301924d2419e70054.pdf"
+        " | https://www.twse.com.tw/staticFiles/news/news/tsecnews/"
+        "8a8216d69236c2e30192dd523eb10329.pdf"
+        " | https://www.cna.com.tw/news/afe/202410300490.aspx"
+    ),
+    "2026-04": (
+        "https://www.twse.com.tw/holidaySchedule/"
+        "holidaySchedule?queryYear=115&response=html"
+    ),
+    "2026-07": (
+        "https://www.twse.com.tw/zh/clearing/suspended.html"
+        " | https://www.cna.com.tw/news/afe/202607090360.aspx"
+        " | https://www.twse.com.tw/rwd/zh/afterTrading/MI_INDEX?"
+        "date=20260710&type=ALLBUT0999&response=json"
+    ),
+    "2026-10": (
+        "https://www.twse.com.tw/zh/clearing/suspended.html"
+        " | https://www.cna.com.tw/news/afe/202610220388.aspx"
+        " | https://www.twse.com.tw/holidaySchedule/"
+        "holidaySchedule?queryYear=115&response=html"
+        " | https://www.twse.com.tw/rwd/zh/afterTrading/MI_INDEX?"
+        "date=20261023&type=ALLBUT0999&response=json"
+    ),
+}
+
+
+def official_historical_sessions(month_text: str):
+    closures = HISTORICAL_OFFICIAL_CLOSURES.get(month_text)
+    if closures is None:
+        return None
+    year, month = (int(part) for part in month_text.split("-"))
+    start = date(year, month, 1)
+    next_month = date(year + 1, 1, 1) if month == 12 else date(year, month + 1, 1)
+    end = next_month - timedelta(days=1)
+    sessions = [
+        start + timedelta(days=offset)
+        for offset in range((end - start).days + 1)
+        if (start + timedelta(days=offset)).weekday() < 5
+        and start + timedelta(days=offset) not in closures
+    ]
+    return sessions, HISTORICAL_CALENDAR_SOURCES[month_text]
+
+
 def fetch_month(
     month_text: str,
     request_interval: float,
@@ -368,12 +534,25 @@ def fetch_month(
     http = poc.OfficialHttp(interval=request_interval)
     year, month = start.year, start.month
 
-    twse_open, twse_closed, twse_calendar = poc.parse_twse_calendar(http, year)
-    tpex_open, tpex_closed, tpex_calendar = poc.parse_tpex_calendar(http, year)
-    sessions_by_market = {
-        "TWSE": market_sessions_for_month(year, month, twse_open, twse_closed),
-        "TPEx": market_sessions_for_month(year, month, tpex_open, tpex_closed),
-    }
+    historical = official_historical_sessions(month_text)
+    if historical is not None:
+        historical_sessions, historical_calendar = historical
+        sessions_by_market = {
+            "TWSE": historical_sessions,
+            "TPEx": historical_sessions,
+        }
+        calendar_sources = {
+            "TWSE": historical_calendar,
+            "TPEx": historical_calendar,
+        }
+    else:
+        twse_open, twse_closed, twse_calendar = poc.parse_twse_calendar(http, year)
+        tpex_open, tpex_closed, tpex_calendar = poc.parse_tpex_calendar(http, year)
+        sessions_by_market = {
+            "TWSE": market_sessions_for_month(year, month, twse_open, twse_closed),
+            "TPEx": market_sessions_for_month(year, month, tpex_open, tpex_closed),
+        }
+        calendar_sources = {"TWSE": twse_calendar, "TPEx": tpex_calendar}
     for market, market_sessions in sessions_by_market.items():
         if not 10 <= len(market_sessions) <= 23:
             raise PilotError(
@@ -400,13 +579,10 @@ def fetch_month(
 
     for market in MARKETS:
         for day in sessions_by_market[market]:
-            url = (
-                poc.twse_daily_url(day)
-                if market == "TWSE"
-                else poc.tpex_daily_url(day)
+            quotes, fetched_at, response_bytes = fetch_validated_market_day(
+                http, market, day
             )
-            payload, fetched_at, response_bytes = http.get_json(url)
-            quotes, rows = poc.parse_market_payload(payload, market, day)
+            rows = len(quotes)
             minimum = 500 if market == "TWSE" else 300
             if rows < minimum:
                 raise PilotError(
@@ -426,7 +602,7 @@ def fetch_month(
         month_text,
         sessions_by_market,
         parsed_by_market,
-        {"TWSE": twse_calendar, "TPEx": tpex_calendar},
+        calendar_sources,
         all_days(start, end),
         fetched_at_by_market_day,
         archive_prefix,

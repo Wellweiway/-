@@ -6,6 +6,7 @@ from pathlib import Path
 import re
 import sys
 import unittest
+from urllib.error import HTTPError
 from urllib.request import Request
 from unittest.mock import patch
 
@@ -123,7 +124,7 @@ class OfficialRedirectSecurityTests(unittest.TestCase):
                 self.assertEqual(body, b'{"status":"ok"}')
                 self.assertTrue(fetched_at.endswith("Z"))
                 self.assertEqual(len(opener.calls), 1)
-                self.assertEqual(opener.calls[0][1], 30)
+                self.assertEqual(opener.calls[0][1], 45)
                 self.assertIsInstance(
                     builder.call_args.args[0], poc.OfficialRedirectHandler
                 )
@@ -150,6 +151,72 @@ class OfficialRedirectSecurityTests(unittest.TestCase):
         self.assertTrue(fetched_at.endswith("Z"))
         self.assertEqual(open_mock.call_count, 2)
         sleep_mock.assert_called_once_with(1)
+
+    def test_transient_network_and_http_errors_retry_with_backoff(self):
+        url = "https://www.twse.com.tw/exchangeReport/MI_INDEX?response=json"
+        opener = FakeOfficialOpener()
+        with (
+            patch.object(
+                opener,
+                "open",
+                side_effect=[
+                    TimeoutError("read timed out"),
+                    HTTPError(url, 503, "Service Unavailable", {}, None),
+                    FakeHttpResponse(b'{"status":"ok"}'),
+                ],
+            ) as open_mock,
+            patch.object(poc, "build_opener", return_value=opener),
+            patch.object(poc.time, "sleep") as sleep_mock,
+        ):
+            client = poc.OfficialHttp(interval=0)
+            body, fetched_at = client.get(url)
+
+        self.assertEqual(body, b'{"status":"ok"}')
+        self.assertTrue(fetched_at.endswith("Z"))
+        self.assertEqual(open_mock.call_count, 3)
+        self.assertTrue(all(call.kwargs["timeout"] == 45 for call in open_mock.call_args_list))
+        self.assertEqual([call.args[0] for call in sleep_mock.call_args_list], [1, 2])
+
+    def test_permanent_http_error_stops_and_reports_status_code(self):
+        url = "https://www.twse.com.tw/exchangeReport/MI_INDEX?response=json"
+        opener = FakeOfficialOpener()
+        with (
+            patch.object(
+                opener,
+                "open",
+                side_effect=HTTPError(url, 403, "Forbidden", {}, None),
+            ) as open_mock,
+            patch.object(poc, "build_opener", return_value=opener),
+            patch.object(poc.time, "sleep") as sleep_mock,
+        ):
+            client = poc.OfficialHttp(interval=0)
+            with self.assertRaisesRegex(poc.PocError, r"HTTP 403 Forbidden"):
+                client.get(url)
+
+        self.assertEqual(open_mock.call_count, 1)
+        sleep_mock.assert_not_called()
+
+    def test_exhausted_network_retries_report_attempt_count(self):
+        url = "https://www.twse.com.tw/exchangeReport/MI_INDEX?response=json"
+        opener = FakeOfficialOpener()
+        with (
+            patch.object(
+                opener,
+                "open",
+                side_effect=TimeoutError("read timed out"),
+            ) as open_mock,
+            patch.object(poc, "build_opener", return_value=opener),
+            patch.object(poc.time, "sleep") as sleep_mock,
+        ):
+            client = poc.OfficialHttp(interval=0)
+            with self.assertRaisesRegex(
+                poc.PocError,
+                r"failed after 6 attempts: TimeoutError",
+            ):
+                client.get(url)
+
+        self.assertEqual(open_mock.call_count, 6)
+        self.assertEqual(sleep_mock.call_count, 5)
 
     def test_tpex_notice_provenance_host_is_not_a_download_host(self):
         opener = FakeOfficialOpener()
