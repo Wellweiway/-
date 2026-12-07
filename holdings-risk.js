@@ -71,7 +71,7 @@ function positionSizing(input, costs) {
   if (!costs || typeof costs.size !== "function" ||
       ![base.invest, base.capital, base.maxLoss, base.maxPct, buy, stop].every(Number.isFinite) ||
       base.invest <= 0 || base.capital <= 0 || base.maxLoss <= 0 ||
-      base.maxPct < 0 || base.maxPct >= 100 || buy <= stop || stop <= 0 ||
+      base.maxPct < 0 || base.maxPct > 100 || buy <= stop || stop <= 0 ||
       !params || !["auto", "1000", "1"].includes(mode)) {
     return { shares: 0, unit: mode === "1000" ? 1000 : 1, riskLimited: false, valid: false };
   }
