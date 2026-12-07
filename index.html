@@ -374,14 +374,14 @@ $('hsv').onclick=()=>{const v=$('hs').value.trim(),c=v.split(/\s+/)[0],m=find(v)
 function del(i){const h=LS.get('hd');h.splice(i,1);LS.set('hd',h);rh()}
 let cur={mv:0,wy:null};
 function rh(){const h=LS.get('hd'),p=cfg(0).p,L=[];let mv=0,tc=0,tn=0,d1=0,html='',ws=0,wv=0,bad=[],review=[];
- h.forEach((x,i)=>{const s=S[x.code];if(!s||s.close==null){html+=`<div class="card warn">${x.code} 目前沒有行情,無法估值 <button class="btn sm" onclick="del(${i})">刪除</button></div>`;return}
+ h.forEach((x,i)=>{const s=S[x.code];if(!s||!(s.close>0)){html+=`<div class="card warn">${x.code} 目前沒有行情,無法估值 <button class="btn sm" onclick="del(${i})">刪除</button></div>`;return}
   const pp={...p,tax:(s.etf?0.1:0.3)/100},t=Costs.trade(x.avg,s.close,x.sh,pp),marketValue=HoldingsRisk.marketValue(s.close,x.sh);
   if(marketValue==null)return;
   if(s.chg!=null)d1+=s.chg*x.sh;mv+=marketValue;tc+=t.bc;tn+=t.pnl;if(!s.etf&&s.dy>0){ws+=marketValue*s.dy;wv+=marketValue}if(s.al.length)bad.push(s.name+'('+s.al.join('、')+')');L.push({i,x,s,t,pp})});
  const th=N($('th').value)||0,hi=[];
  // An unpriced holding makes the portfolio denominator incomplete. Do not
  // label any priced position as high-concentration from a partial portfolio.
- const hasUnpricedHolding=h.some(x=>!S[x.code]||S[x.code].close==null);
+ const hasUnpricedHolding=h.some(x=>!S[x.code]||!(S[x.code].close>0));
  // Aggregate duplicate lots by stock code before calculating concentration reduction.
  const byCode={};
  L.forEach(o=>{const p=byCode[o.s.code]||(byCode[o.s.code]={code:o.s.code,name:o.s.name,shares:0,value:0,price:o.s.close});p.shares+=o.x.sh;p.value+=HoldingsRisk.marketValue(o.s.close,o.x.sh);p.price=o.s.close});
