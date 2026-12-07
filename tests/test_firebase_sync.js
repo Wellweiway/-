@@ -392,6 +392,7 @@ async function testExistingGoogleAccountSwitchCreatesPreLoginBackup() {
 (async () => {
   await testConflictDoesNotSilentlyOverwrite();
   await testExplicitKeepLocalBacksUpBothSidesBeforeWrite();
+  await testConcurrentCloudUpdateIsNeverOverwritten();
   await testExplicitLoadCloudBacksUpBeforeReplacingLocal();
   await testLocalEditsRequireExplicitCloudComparison();
   await testExistingGoogleAccountSwitchCreatesPreLoginBackup();
