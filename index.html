@@ -381,12 +381,18 @@ function rh(){const h=LS.get('hd'),p=cfg(0).p,L=[];let mv=0,tc=0,tn=0,d1=0,html=
   const pp={...p,tax:(s.etf?0.1:0.3)/100},t=Costs.trade(x.avg,s.close,x.sh,pp);
   if(s.chg!=null)d1+=s.chg*x.sh;mv+=t.sa;tc+=t.bc;tn+=t.pnl;if(!s.etf&&s.dy>0){ws+=t.sa*s.dy;wv+=t.sa}if(s.al.length)bad.push(s.name+'('+s.al.join('、')+')');L.push({i,x,s,t,pp})});
  const th=N($('th').value)||0,hi=[];
- L.forEach(o=>{o.sh=mv>0?o.t.sa/mv*100:0;if(th>0&&o.sh>th)hi.push(`⚠ ${o.s.name} 占 ${f(o.sh,1)}%,超過你設定的 ${f(th,0)}%`)});
  // Aggregate duplicate lots by stock code before calculating concentration reduction.
  const byCode={};
  L.forEach(o=>{const p=byCode[o.s.code]||(byCode[o.s.code]={code:o.s.code,name:o.s.name,shares:0,value:0,price:o.s.close});p.shares+=o.x.sh;p.value+=o.t.sa;p.price=o.s.close});
+ Object.values(byCode).forEach(p=>{
+  p.pct=mv>0?p.value/mv*100:0;
+  L.filter(o=>o.s.code===p.code).forEach(o=>{o.sh=p.pct});
+  if(th>0&&p.pct>th)hi.push(`⚠ ${p.name}（${p.code}）合併多筆庫存後占 ${f(p.pct,1)}%，超過你設定的 ${f(th,0)}%`);
+ });
  const concentration=[];
- if(th>0&&th<100)Object.values(byCode).forEach(p=>{
+ const hasUnpricedHolding=h.some(x=>!S[x.code]||S[x.code].close==null);
+ if(hasUnpricedHolding)concentration.push('部分持股缺少可用收盤價，投資組合總市值不完整；為避免低估或高估集中度，暫停減碼股數試算。');
+ else if(th>0&&th<100)Object.values(byCode).forEach(p=>{
   const calc=HoldingsRisk.concentrationReduction({positionValue:p.value,portfolioValue:mv,price:p.price,shares:p.shares,thresholdPct:th});
   if(calc.valid&&calc.sharesToReduce>0){
    const amount=calc.allSharesRequired?`需減少 ${f(calc.sharesToReduce)} 股（目前持股全數；單靠部分減碼無法降至門檻）`:`至少減少 ${f(calc.sharesToReduce)} 股，估算降至 ${f(calc.projectedPct,1)}%`;
