@@ -1,12 +1,14 @@
 """Offline tests for the isolated R2 full-market pilot; no network or credentials."""
 
 from datetime import date
+import calendar
 import hashlib
 import json
 import re
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -155,6 +157,87 @@ class FullMarketMonthTests(unittest.TestCase):
         ):
             self.assertIn(day, closed)
             self.assertNotIn(day, opened)
+
+    def test_twse_calendar_marks_named_public_holidays_as_closed(self):
+        payload = {
+            "queryYear": 2023,
+            "data": [
+                ["2023-01-17", "農曆春節前最後交易日", "1月18日及1月19日市場無交易，僅辦理結算交割作業。"],
+                ["2023-01-23", "農曆春節", "依規定放假。"],
+                ["2023-01-24", "農曆春節", "依規定放假。"],
+                ["2023-02-28", "和平紀念日", "依規定放假。"],
+                ["2023-06-22", "端午節", "依規定放假。"],
+                ["2023-06-23", "端午節補假", "補假。"],
+                ["2023-01-30", "農曆春節後開始交易日", "農曆春節後開始交易。"],
+            ],
+        }
+
+        class FakeCalendarHttp:
+            def get_json(self, url):
+                return payload, "fetch", 100
+
+        opened, closed, _ = pilot.poc.parse_twse_calendar(FakeCalendarHttp(), 2023)
+        for day in (date(2023, 1, 23), date(2023, 1, 24), date(2023, 2, 28), date(2023, 6, 22), date(2023, 6, 23)):
+            self.assertIn(day, closed)
+            self.assertNotIn(day, opened)
+        self.assertIn(date(2023, 1, 30), opened)
+        self.assertNotIn(date(2023, 1, 30), closed)
+        self.assertIn(date(2023, 1, 18), closed)
+        self.assertIn(date(2023, 1, 19), closed)
+
+
+    def test_official_historical_sessions_exclude_published_and_emergency_closures(self):
+        expected = {
+            "2023-01": (13, {
+                date(2023, 1, 2), date(2023, 1, 18), date(2023, 1, 19),
+                date(2023, 1, 20), date(2023, 1, 23), date(2023, 1, 24),
+                date(2023, 1, 25), date(2023, 1, 26), date(2023, 1, 27),
+            }),
+            "2023-02": (18, {date(2023, 2, 27), date(2023, 2, 28)}),
+            "2023-04": (17, {date(2023, 4, 3), date(2023, 4, 4), date(2023, 4, 5)}),
+            "2023-06": (20, {date(2023, 6, 22), date(2023, 6, 23)}),
+            "2023-08": (22, {date(2023, 8, 3)}),
+            "2023-10": (20, {date(2023, 10, 9), date(2023, 10, 10)}),
+            "2024-07": (21, {date(2024, 7, 24), date(2024, 7, 25)}),
+            "2024-10": (19, {date(2024, 10, 2), date(2024, 10, 3), date(2024, 10, 10), date(2024, 10, 31)}),
+            "2026-04": (20, {date(2026, 4, 3), date(2026, 4, 6)}),
+            "2026-07": (22, {date(2026, 7, 10)}),
+            "2026-10": (19, {date(2026, 10, 9), date(2026, 10, 23), date(2026, 10, 26)}),
+        }
+        for month_text, (count, closures) in expected.items():
+            with self.subTest(month=month_text):
+                sessions, source = pilot.official_historical_sessions(month_text)
+                self.assertEqual(len(sessions), count)
+                self.assertTrue(closures.isdisjoint(sessions))
+                self.assertTrue(source.startswith("https://"))
+                self.assertTrue(all(day.weekday() < 5 for day in sessions))
+                year, month = (int(part) for part in month_text.split("-"))
+                month_days = [
+                    date(year, month, day)
+                    for day in range(1, calendar.monthrange(year, month)[1] + 1)
+                ]
+                actual_weekday_closures = {
+                    day for day in month_days
+                    if day.weekday() < 5 and day not in set(sessions)
+                }
+                self.assertEqual(actual_weekday_closures, closures)
+
+        expected_open = {
+            "2023-01": date(2023, 1, 30),
+            "2023-02": date(2023, 2, 24),
+            "2023-04": date(2023, 4, 6),
+            "2023-06": date(2023, 6, 26),
+            "2023-08": date(2023, 8, 4),
+            "2023-10": date(2023, 10, 11),
+            "2024-07": date(2024, 7, 26),
+            "2024-10": date(2024, 10, 30),
+            "2026-04": date(2026, 4, 7),
+            "2026-07": date(2026, 7, 13),
+            "2026-10": date(2026, 10, 27),
+        }
+        for month_text, open_day in expected_open.items():
+            sessions, _ = pilot.official_historical_sessions(month_text)
+            self.assertIn(open_day, sessions)
 
     def test_market_calendars_are_independent_and_coverage_uses_own_exchange(self):
         sessions = {
@@ -344,6 +427,128 @@ class FullMarketMonthTests(unittest.TestCase):
             pilot.write_outputs(target, outputs)
             with self.assertRaises(pilot.PilotError):
                 pilot.write_outputs(target, outputs)
+
+
+    def test_invalid_official_response_date_is_reported_for_diagnosis(self):
+        with self.assertRaisesRegex(
+            pilot.poc.PocError,
+            r"invalid data date: 'not-a-date'",
+        ):
+            pilot.poc.normalize_date("not-a-date")
+
+
+    def test_transient_http_200_error_json_is_retried_until_official_data_validates(self):
+        requested_day = date(2023, 1, 18)
+
+        class FakeHttp:
+            def __init__(self):
+                self.calls = 0
+
+            def get_json(self, url):
+                self.calls += 1
+                if self.calls < 3:
+                    return {"stat": "ERROR", "msg": "temporary service issue"}, "fetch", 12
+                return {"date": "20230118", "stat": "OK", "tables": []}, "fetch-ok", 34
+
+        fake = FakeHttp()
+        valid_quotes = {"2330": quote("2330", "台積電")}
+        with patch.object(
+            pilot.poc,
+            "parse_market_payload",
+            side_effect=[
+                pilot.poc.PocError("official response has an invalid data date: None"),
+                pilot.poc.PocError("official response has an invalid data date: None"),
+                (valid_quotes, 1),
+            ],
+        ), patch("time.sleep") as sleep:
+            quotes, fetched_at, response_bytes = pilot.fetch_validated_market_day(
+                fake, "TWSE", requested_day
+            )
+
+        self.assertEqual(fake.calls, 3)
+        self.assertEqual(quotes, valid_quotes)
+        self.assertEqual(fetched_at, "fetch-ok")
+        self.assertEqual(response_bytes, 34)
+        self.assertEqual([call.args[0] for call in sleep.call_args_list], [2, 4])
+
+    def test_transient_empty_quote_table_is_retried_until_rows_validate(self):
+        requested_day = date(2026, 4, 3)
+
+        class FakeHttp:
+            calls = 0
+
+            def get_json(self, url):
+                self.calls += 1
+                return {
+                    "date": "20260403",
+                    "stat": "OK",
+                    "tables": [{"fields": ["代號", "名稱"], "data": []}],
+                }, "fetch", 12
+
+        fake = FakeHttp()
+        valid_quotes = {"6488": quote("6488", "環球晶")}
+        with patch.object(
+            pilot.poc,
+            "parse_market_payload",
+            side_effect=[
+                pilot.poc.PocError("TPEx quote table contains no security rows"),
+                pilot.poc.PocError("TPEx quote table contains no security rows"),
+                (valid_quotes, 1),
+            ],
+        ), patch("time.sleep") as sleep:
+            quotes, fetched_at, response_bytes = pilot.fetch_validated_market_day(
+                fake, "TPEx", requested_day
+            )
+
+        self.assertEqual(fake.calls, 3)
+        self.assertEqual(quotes, valid_quotes)
+        self.assertEqual(fetched_at, "fetch")
+        self.assertEqual(response_bytes, 12)
+        self.assertEqual([call.args[0] for call in sleep.call_args_list], [2, 4])
+
+    def test_persistent_empty_quote_table_fails_closed_after_bounded_retries(self):
+        requested_day = date(2026, 4, 3)
+
+        class FakeHttp:
+            calls = 0
+
+            def get_json(self, url):
+                self.calls += 1
+                return {"date": "20260403", "stat": "OK"}, "fetch", 12
+
+        fake = FakeHttp()
+        with patch.object(
+            pilot.poc,
+            "parse_market_payload",
+            side_effect=pilot.poc.PocError("TPEx quote table contains no security rows"),
+        ), patch("time.sleep"):
+            with self.assertRaisesRegex(pilot.PilotError, "empty quote table after 5 attempts"):
+                pilot.fetch_validated_market_day(fake, "TPEx", requested_day)
+
+        self.assertEqual(fake.calls, 5)
+
+    def test_market_day_retry_does_not_mask_real_data_validation_errors(self):
+        requested_day = date(2023, 1, 18)
+
+        class FakeHttp:
+            calls = 0
+
+            def get_json(self, url):
+                self.calls += 1
+                return {"date": "20230117", "stat": "OK"}, "fetch", 10
+
+        fake = FakeHttp()
+        with patch.object(
+            pilot.poc,
+            "parse_market_payload",
+            side_effect=pilot.poc.PocError("TWSE returned data date 2023-01-17 for requested 2023-01-18"),
+        ) as parse, patch("time.sleep") as sleep:
+            with self.assertRaisesRegex(pilot.poc.PocError, "returned data date"):
+                pilot.fetch_validated_market_day(fake, "TWSE", requested_day)
+
+        self.assertEqual(fake.calls, 1)
+        parse.assert_called_once()
+        sleep.assert_not_called()
 
 
 if __name__ == "__main__":
