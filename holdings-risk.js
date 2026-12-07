@@ -26,7 +26,7 @@ function concentrationReduction(input) {
 
   const remainingPosition = Math.max(0, positionValue - sharesToReduce * price);
   const remainingPortfolio = Math.max(0, portfolioValue - sharesToReduce * price);
-  const projectedPct = remainingPortfolio > 0
+  let projectedPct = remainingPortfolio > 0
     ? remainingPosition / remainingPortfolio * 100
     : 0;
 
@@ -37,8 +37,12 @@ function concentrationReduction(input) {
     const nextPortfolio = Math.max(0, portfolioValue - sharesToReduce * price);
     // If this is the only holding, selling it all is the only way to remove
     // the concentration; the empty portfolio has no remaining position weight.
-    if (nextPortfolio <= 0) break;
-    if (nextPosition / nextPortfolio * 100 <= thresholdPct + 1e-7) break;
+    if (nextPortfolio <= 0) {
+      projectedPct = 0;
+      break;
+    }
+    projectedPct = nextPosition / nextPortfolio * 100;
+    if (projectedPct <= thresholdPct + 1e-7) break;
   }
 
   return {
