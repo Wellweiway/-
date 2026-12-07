@@ -42,10 +42,14 @@ def check_inline_javascript() -> None:
             result = subprocess.run(["node", "--check", str(path)], capture_output=True, text=True)
             if result.returncode:
                 fail(f"Inline JavaScript block {i} has a syntax error:\\n{result.stderr}")
-    for script in ("costs.js", "firebase-sync.js", "firebase-config.js"):
+    for script in ("costs.js", "research-scoring.js", "firebase-sync.js", "firebase-config.js"):
         result = subprocess.run(["node", "--check", str(ROOT / script)], capture_output=True, text=True)
         if result.returncode:
             fail(f"{script} has a syntax error:\\n" + result.stderr)
+    result = subprocess.run(["node", str(ROOT / "tests" / "test_research_scoring.js")], capture_output=True, text=True)
+    if result.returncode:
+        fail("Fundamental ranking tests failed:\\n" + result.stderr + result.stdout)
+    print(result.stdout.strip())
     result = subprocess.run(["node", str(ROOT / "tests" / "test_costs.js")], capture_output=True, text=True)
     if result.returncode:
         fail("Transaction-cost tests failed:\\n" + result.stderr)
@@ -58,7 +62,7 @@ def check_inline_javascript() -> None:
     if result.returncode:
         fail("Official-data ingestion tests failed:\\n" + result.stderr + result.stdout)
     print(result.stdout.strip())
-    for required in ("function priceChart(s)", "MA5", "MA20", "RSI14", "function marketPulse()", "function peerTable(s)", "function researchSummary(s)", "function researchPrompt(s)", "copyResearchPrompt(c)", "syncConflictBackup:", "review.push", "加碼/重新試算", "twse_index_taiex", "twse_institutional", "tpex_institutional", "function stockInstitutional(s)", "function institutionalDetail(s)", "個股三大法人買賣超", "三大法人買賣超股數", "TotalDifference", "外陸資買賣超股數(不含外資自營商)", "Index/History/SOX", "DGS10", "data/series/closes.json", "preGoogleLoginBackup", "stockAppState.preGoogleLoginBackup.v1"):
+    for required in ("research-scoring.js", "ResearchScoring.isComplete(s)", "function priceChart(s)", "MA5", "MA20", "RSI14", "function marketPulse()", "function peerTable(s)", "function researchSummary(s)", "function researchPrompt(s)", "copyResearchPrompt(c)", "syncConflictBackup:", "review.push", "加碼/重新試算", "twse_index_taiex", "twse_institutional", "tpex_institutional", "function stockInstitutional(s)", "function institutionalDetail(s)", "個股三大法人買賣超", "三大法人買賣超股數", "TotalDifference", "外陸資買賣超股數(不含外資自營商)", "Index/History/SOX", "DGS10", "data/series/closes.json", "preGoogleLoginBackup", "stockAppState.preGoogleLoginBackup.v1"):
         if required not in html:
             fail(f"Expected app feature marker is missing: {required}")
     sync = (ROOT / "firebase-sync.js").read_text(encoding="utf-8")
