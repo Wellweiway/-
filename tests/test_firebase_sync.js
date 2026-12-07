@@ -62,21 +62,28 @@ function makeHarness({ local, cloudByUid, initialUser, googleUser, linkError, be
   const writes = [];
   const prompts = [];
   let currentUser = initialUser;
+  const authListeners = new Set();
+  const emitAuthState = user => {
+    for (const callback of authListeners) queueMicrotask(() => callback(user));
+  };
 
   const auth = {
     get currentUser() { return currentUser; },
     async setPersistence(value) { assert.equal(value, "local"); },
     onAuthStateChanged(callback) {
+      authListeners.add(callback);
       queueMicrotask(() => callback(initialUser || null));
-      return () => {};
+      return () => authListeners.delete(callback);
     },
     async signInWithCredential(credential) {
       assert.equal(credential, "test-google-credential");
       currentUser = googleUser;
+      emitAuthState(googleUser);
       return { user: googleUser };
     },
     async signInAnonymously() {
       currentUser = initialUser;
+      emitAuthState(initialUser);
       return { user: initialUser };
     }
   };
@@ -528,6 +535,7 @@ async function testExistingGoogleAccountSwitchCreatesPreLoginBackup() {
   const link = h.findButton(h.authArea, "使用 Google 帳號保護／同步資料");
   assert.ok(link);
   await link.click();
+  await h.ready();
 
   const accountBackup = JSON.parse(h.storage.getItem("stockAppState.preGoogleLoginBackup.v1"));
   assert.equal(accountBackup.previousUid, "anonymous-user");
