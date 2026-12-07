@@ -120,11 +120,11 @@ function plan(buy,c){
  const base={invest:c.inv,capital:c.cap,maxLoss:ml,maxPct:c.pc,buy,stop};
  const sizing=HoldingsRisk.positionSizing({...base,mode:c.mode,params:c.p},Costs);
  const dd=DAYS[c.h],d=new Date();let rv='至少持有3年,每季檢視基本面';if(dd!=null){d.setDate(d.getDate()+dd);rv=d.toLocaleDateString('zh-TW')}
- return{stop,tgt,sh:sizing.shares,unit:sizing.unit,over:sizing.riskLimited,riskLimited:sizing.riskLimited,ml,rv,rr:(tgt-buy)/(buy-stop)}
+ return{stop,tgt,sh:sizing.shares,unit:sizing.unit,over:sizing.riskLimited,riskLimited:sizing.riskLimited,valid:sizing.valid,ml,rv,rr:(tgt-buy)/(buy-stop)}
 }
 const row=(a,b,k)=>`<tr><td>${a}</td><td class="${k||''}">${b}</td></tr>`;
 function result(buy,c,s){
- const q=plan(buy,c);if(q.sh<=0)return q.riskLimited?`<div class="card warn bad">依目前停損距離、單筆最大損失、投入金額與交易單位，沒有任何股數同時符合你的風險限制；因此不提供超出上限的買進股數。請重新檢查投資條件。</div>`:`<div class="card warn bad">依目前投入金額與交易單位，買不起至少 1 股；請檢查投入金額或改用可用的交易單位。</div>`;
+ const q=plan(buy,c);if(!q.valid)return `<div class="card warn bad">投資條件或停損價格無效，無法安全試算；請確認單股上限為 0–100%，且停損價低於買進價。</div>`;if(q.sh<=0)return q.riskLimited?`<div class="card warn bad">依目前停損距離、單筆最大損失、投入金額與交易單位，沒有任何股數同時符合你的風險限制；因此不提供超出上限的買進股數。請重新檢查投資條件。</div>`:`<div class="card warn bad">依目前投入金額與交易單位，買不起至少 1 股；請檢查投入金額或改用可用的交易單位。</div>`;
  const b=Costs.trade(buy,buy,q.sh,c.p),ls=Costs.trade(buy,q.stop,q.sh,c.p),tg=Costs.trade(buy,q.tgt,q.sh,c.p);
  let h=`<div class="card"><div class="row"><div><b>${s?s.code+' '+s.name:'試算'}</b><div class="mu">買進價 ${f(buy,2)}${s&&s.pd?'(收盤 '+s.pd+')':''}</div></div><div class="big">${f(q.sh)}股</div></div>
  <div class="mu">${q.unit==1000?q.sh/1000+' 張整股':'零股交易'}・投入 ${f(b.bc)} 元(占總資金 ${f(b.bc/c.cap*100,2)}%)</div></div>`;
@@ -138,11 +138,11 @@ function result(buy,c,s){
  return h}
 $('go').onclick=()=>{const s=resolve(),c=cfg(s&&s.etf);let buy=N($('buy').value);if(buy==null&&s)buy=s.close;
  if(buy==null||buy<=0||[c.cap,c.inv,c.rk].some(v=>v==null||v<=0))return $('out').innerHTML='<div class="card bad">請填寫總資金、投入金額、最大損失%,並輸入有效的股票(代號或名稱)或買進價。若輸入名稱沒反應,請點下方出現的選項。</div>';
- if(c.inv>c.cap)return $('out').innerHTML='<div class="card bad">投入金額不能超過總資金。</div>';
+ if(c.inv>c.cap||c.pc<0||c.pc>100)return $('out').innerHTML='<div class="card bad">投入金額不能超過總資金。</div>';
  $('out').innerHTML=result(buy,c,s)};
 function score(s){return ResearchScoring.score(s)}
 $('rankBtn').onclick=()=>{const c=cfg();
- if([c.cap,c.inv,c.rk].some(v=>v==null||v<=0))return $('rout').innerHTML='<div class="card bad">請先在「分析」頁填好投資條件。</div>';
+ if([c.cap,c.inv,c.rk].some(v=>v==null||v<=0)||c.pc<0||c.pc>100)return $('rout').innerHTML='<div class="card bad">請先在「分析」頁填好投資條件。</div>';
  if(!['中期(1~6月)','長期(6月~3年)','長期投資(3年以上)'].includes(c.h))return $('rout').innerHTML=`<div class="card warn"><b class="w">「${c.h}」目前無法排名</b><div class="mu">這類排名需要價格走勢、動能與盤中資料。歷史日線才剛開始累積(約需 35 個交易日以上才算得出 MACD 等指標),盤中資料則沒有合法的免費來源。為了不給你假排名,先不提供。你可以改選「中期」以上,或到「分析」頁看單一股票。</div></div>`;
  const all=Object.values(S).filter(s=>s.close>0&&!s.etf),ex={al:0,eps:0,few:0,buy:0,risk:0};const L=[];
  for(const s of all){if(s.al.length){ex.al++;continue}if(s.eps!=null&&s.eps<=0){ex.eps++;continue}const sc=score(s);if(!ResearchScoring.isComplete(s)){ex.few++;continue}if(s.close>c.inv){ex.buy++;continue}const q=plan(s.close,c);if(q.sh<=0){if(q.riskLimited)ex.risk++;else ex.buy++;continue}L.push({s,sc})}
