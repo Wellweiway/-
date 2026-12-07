@@ -42,4 +42,4 @@ jobs:
           --config firebase.emulator.json
           --only auth,firestore
           --project demo-taiwan-stock-sync
-          "node tests/test_firebase_emulator.js"
+          "node tests/test_firebase_emulator.js && node tests/test_firebase_sync_emulator.js"
