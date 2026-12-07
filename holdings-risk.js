@@ -1,5 +1,13 @@
 "use strict";
 
+function marketValue(price, shares) {
+  const p = Number(price);
+  const s = Number(shares);
+  if (!Number.isFinite(p) || !Number.isFinite(s) ||
+      p <= 0 || s <= 0 || !Number.isInteger(s)) return null;
+  return p * s;
+}
+
 function concentrationReduction(input) {
   const positionValue = Number(input && input.positionValue);
   const portfolioValue = Number(input && input.portfolioValue);
@@ -96,5 +104,5 @@ function positionSizing(input, costs) {
   };
 }
 
-const HoldingsRisk = { concentrationReduction, positionSizing };
+const HoldingsRisk = { marketValue, concentrationReduction, positionSizing };
 if (typeof module !== "undefined") module.exports = HoldingsRisk;
