@@ -399,8 +399,8 @@ function rh(){const h=LS.get('hd'),p=cfg(0).p,L=[];let mv=0,tc=0,tn=0,d1=0,html=
    concentration.push(`減碼數量試算：${p.name}（${p.code}）目前占比 ${f(calc.currentPct,1)}%，超過你設定的 ${f(th,0)}%；${amount}。這是固定現價的比例算術，不是交易指令。`);
   }
  });
- L.forEach(o=>{const s=o.s,t=o.t,p=chgp(s),g=tgOf(s.code),r=ruleTP(s.close,s.etf,cfg(s.etf)),ut=g.t>0,us=g.s>0,tg=ut?g.t:r.tgt,sp=us?g.s:r.stop,a=Costs.trade(o.x.avg,tg,o.x.sh,o.pp).ret*100,b=Costs.trade(o.x.avg,sp,o.x.sh,o.pp).ret*100;
- if(s.close<=sp)review.push('⚠ '+s.name+' 收盤已觸及/低於停損價 '+f(sp,2)+'，請依事先規則檢視減碼或退出。');else if(s.close>=tg)review.push('✓ '+s.name+' 收盤已達目標價 '+f(tg,2)+'，請檢視是否分批獲利了結。');const tag=ut&&s.close>=g.t?'<span class="pill up">已達目標</span>':(us&&s.close<=g.s?'<span class="pill dn">已跌破停損</span>':'');
+ L.forEach(o=>{const s=o.s,t=o.t,p=chgp(s),g=tgOf(s.code),r=ruleTP(o.x.avg,s.etf,cfg(s.etf)),ut=g.t>0,us=g.s>0,tg=ut?g.t:r.tgt,sp=us?g.s:r.stop,a=Costs.trade(o.x.avg,tg,o.x.sh,o.pp).ret*100,b=Costs.trade(o.x.avg,sp,o.x.sh,o.pp).ret*100;
+ if(s.close<=sp)review.push('⚠ '+s.name+' 收盤已觸及/低於停損價 '+f(sp,2)+'，請依事先規則檢視減碼或退出。');else if(s.close>=tg)review.push('✓ '+s.name+' 收盤已達目標價 '+f(tg,2)+'，請檢視是否分批獲利了結。');const tag=s.close>=tg?'<span class="pill up">已達目標</span>':(s.close<=sp?'<span class="pill dn">已跌破停損</span>':'');
  const cell=(l,v,k)=>`<div><span>${l}</span><b class="${k||''}">${v}</b></div>`;
  html+=`<div class="hold"><div class="row"><div><b class="nm">${s.name}</b><div class="mu">${s.code}・${f(o.x.sh)} 股</div><div><span class="pill">現股</span>${s.al.map(x=>`<span class="pill bad">⚠${x}</span>`).join('')}${tag}</div></div><div style="text-align:right"><div class="px2 ${cc(s.chg)}">${f(s.close,2)} <span class="pc">${p==null?'':(p>0?'+':'')+f(p,2)+'%'}</span></div><div class="pl ${cc(t.pnl)}">${t.pnl>0?'+':''}${f(t.pnl)} <span class="pc">(${f(t.ret*100,2)}%)</span></div></div></div>
  <div class="hb">${cell('均價',f(o.x.avg,2))}${cell('市值',f(t.sa))}${cell('占比',f(o.sh,1)+'%')}${cell(ut?'目標(自訂)':'目標(規則)',f(tg,2))}${cell(us?'停損(自訂)':'停損(規則)',f(sp,2))}${cell('成本',f(t.bc))}${cell('預估報酬·達標',(a>0?'+':'')+f(a,1)+'%','up')}${cell('預估報酬·停損',f(b,1)+'%','dn')}<div><span>預估達標日期</span><b>無法預估</b><span>檢視日 ${rvd()}</span></div></div>
@@ -411,7 +411,7 @@ function rh(){const h=LS.get('hd'),p=cfg(0).p,L=[];let mv=0,tc=0,tn=0,d1=0,html=
  e('tv',L.length?f(mv):'—');e('tc',L.length?f(tc):'—');
  $('tp').innerHTML=L.length?'最近一日損益=(收盤價−昨收)×股數,收盤後資料,不含當天新買的股數與費用。累積損益已扣估算的買賣手續費與證交稅(0.3%、ETF 0.1%,假設值)。':'還沒有持股,請在下方新增。';
  $('riskAlerts').innerHTML=(hi.concat(bad.length?['⚠ 持有處置/注意股:'+bad.join('、')]:[]).concat(review,concentration)).map(x=>`<div class="w" style="margin:6px 0">${x}</div>`).join('')+(th>0&&th<100?'<div class="mu" style="margin-top:8px">減碼股數以目前收盤價及你設定的單檔占比門檻計算；會先合併同代號的多筆庫存，並將賣出後總市值下降納入公式。未計價差、手續費、稅費與市場衝擊；不代表應該賣出。</div>':'')||`<div class="mu">${L.length?'目前沒有觸發提醒。':'新增持股後才會檢查。'}</div>`;
- cur={mv:mv,wy:wv>0?ws/wv:null};$('hl').innerHTML=html?`<div class="card"><h2>庫存(${L.length} 檔)</h2>${html}<div class="mu">目標與停損預設用「規則」:依你在「分析」頁選的持有時間與風險偏好,以最新收盤價為基準算出(停損距離固定%,目標=風險報酬1:2),是風險管理規則,<b>不是對行情的預測</b>。達標/停損報酬是已扣估算費稅的情境數字,不是預估會發生。無法預測達標日期,所以改顯示檢視日(持有期結束日)。</div></div>`:'';rdv()}
+ cur={mv:mv,wy:wv>0?ws/wv:null};$('hl').innerHTML=html?`<div class="card"><h2>庫存(${L.length} 檔)</h2>${html}<div class="mu">目標與停損預設用「規則」:依你在「分析」頁選的持有時間與風險偏好,以持股成交均價為基準算出(停損距離固定%,目標=風險報酬1:2),是風險管理規則,<b>不是對行情的預測</b>。達標/停損報酬是已扣估算費稅的情境數字,不是預估會發生。無法預測達標日期,所以改顯示檢視日(持有期結束日)。</div></div>`:'';rdv()}
 function rdv(){const m=N($('dm').value),y=N($('dy').value);
  if(!(m>0))return $('dv').innerHTML='<div class="mu">請輸入每月想領的金額。</div>';
  const ys=[];if(y>0)ys.push(['你設定',y]);if(cur.wy>0)ys.push(['持股加權殖利率',cur.wy]);[3,5,7].forEach(v=>ys.push(['假設',v]));
