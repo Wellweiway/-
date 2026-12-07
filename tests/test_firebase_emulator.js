@@ -108,7 +108,7 @@ async function main() {
   // A user may only read/write their own private document under emulator rules.
   await auth.signOut();
   const otherUser = await auth.signInAnonymously();
-  const otherRef = db.collection("users").doc(otherUser.user.uid)
+  const otherRef = db.collection("users").doc(credential.user.uid)
     .collection("private").doc("appData");
   await assert.rejects(() => otherRef.get(), /permission|PERMISSION_DENIED/i);
 
