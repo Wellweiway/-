@@ -43,7 +43,7 @@ class FakeStorage {
 const clone = value => JSON.parse(JSON.stringify(value));
 const delay = () => new Promise(resolve => setTimeout(resolve, 0));
 
-function makeHarness({ local, cloudByUid, initialUser, googleUser, linkError, beforeTransaction } = {}) {
+function makeHarness({ local, cloudByUid, initialUser, googleUser, linkError, beforeTransaction, failStorageKey } = {}) {
   const elements = [];
   const header = new FakeElement("header");
   const storage = new FakeStorage({
@@ -51,6 +51,13 @@ function makeHarness({ local, cloudByUid, initialUser, googleUser, linkError, be
     wl: JSON.stringify(local?.wl || []),
     tg: JSON.stringify(local?.tg || {})
   });
+  if (failStorageKey) {
+    const originalSetItem = storage.setItem.bind(storage);
+    storage.setItem = (key, value) => {
+      if (key === failStorageKey) throw new Error("simulated storage quota failure");
+      originalSetItem(key, value);
+    };
+  }
   const cloud = new Map(Object.entries(cloudByUid || {}).map(([uid, payload]) => [uid, clone(payload)]));
   const writes = [];
   const prompts = [];
@@ -233,6 +240,37 @@ async function testConflictDoesNotSilentlyOverwrite() {
   await later.click();
   assert.equal(h.writes.length, 0);
   assert.deepEqual(h.cloud.get("google-user"), cloudPayload);
+}
+
+async function testConflictBackupFailurePreventsCloudWrite() {
+  const local = {
+    hd: [{ code: "2330", shares: 10, avg: 900 }],
+    wl: ["2317"],
+    tg: { "2330": 1000 }
+  };
+  const cloudPayload = {
+    hd: [{ code: "2330", shares: 20, avg: 800 }],
+    wl: ["2454"],
+    tg: { "2330": 1100 }
+  };
+  const user = { uid: "google-user", isAnonymous: false };
+  const h = makeHarness({
+    local,
+    cloudByUid: { "google-user": cloudPayload },
+    initialUser: user,
+    failStorageKey: "stockAppState.syncConflictBackup.v1"
+  });
+  await h.ready();
+
+  const keepLocal = h.findButton(h.message, "保留本機並更新雲端");
+  assert.ok(keepLocal);
+  await keepLocal.click();
+
+  assert.equal(h.writes.length, 0,
+    "the app must refuse to overwrite cloud data when its safety backup cannot be saved");
+  assert.deepEqual(h.cloud.get("google-user"), cloudPayload);
+  assert.deepEqual(JSON.parse(h.storage.getItem("hd")), local.hd);
+  assert.match(h.message.textContent, /備份失敗，已取消覆寫/);
 }
 
 async function testExplicitKeepLocalBacksUpBothSidesBeforeWrite() {
@@ -503,6 +541,7 @@ async function testExistingGoogleAccountSwitchCreatesPreLoginBackup() {
 
 (async () => {
   await testConflictDoesNotSilentlyOverwrite();
+  await testConflictBackupFailurePreventsCloudWrite();
   await testExplicitKeepLocalBacksUpBothSidesBeforeWrite();
   await testConcurrentCloudUpdateIsNeverOverwritten();
   await testExplicitLoadCloudBacksUpBeforeReplacingLocal();
