@@ -138,7 +138,7 @@ def code_of(rec):
 def fetch_twse_t86(fetch, fetch_date):
     """
     從證交所官方 T86 日報取得上市三大法人買賣超。
-    15:30 的例行更新可能早於當日資料發布，因此回退查詢最近 7 個日曆日，
+    15:30 的例行更新可能早於當日資料發布，因此回退查詢最近 8 個日曆日（含查詢當日），
     只接受官方回傳的非空 data/fields，並保留 API 實際回傳日期。
     """
     today = datetime.strptime(fetch_date, "%Y-%m-%d").date()
