@@ -7,9 +7,13 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   smoke:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -25,11 +29,16 @@ jobs:
         with:
           distribution: temurin
           java-version: "21"
-      - name: Install Firebase SDK for emulator integration tests
-        run: npm install --no-save --package-lock=false firebase@10.14.1
+      - name: Cache Firebase emulator binaries
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/firebase/emulators
+          key: firebase-emulators-${{ runner.os }}-auth-firestore-v1
+      - name: Install Firebase SDK and emulator CLI
+        run: npm install --no-save --package-lock=false firebase@10.14.1 firebase-tools@13.29.2
       - name: Run isolated Firebase Auth and Firestore emulator tests
         run: >-
-          npx --yes firebase-tools@13.29.2 emulators:exec
+          timeout 12m npx firebase emulators:exec
           --config firebase.emulator.json
           --only auth,firestore
           --project demo-taiwan-stock-sync
