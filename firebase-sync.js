@@ -255,7 +255,18 @@
 
     // A new Google account has no appData document yet. Copy the current
     // local payload only after the user explicitly initiated Google login.
-    await writeCloud(local, null, false);
+    try {
+      await writeCloud(local, null, false);
+    } catch (e) {
+      if (e && e.code === "sync/cloud-changed") {
+        // Another device may have created the first document after our read.
+        // Re-read it and present the normal conflict UI instead of failing
+        // silently or attempting a blind second write.
+        await reconcileUserData(user);
+        return;
+      }
+      throw e;
+    }
     ready = true;
     say("此帳號尚無雲端資料；已建立首次備份");
     updateApp();
