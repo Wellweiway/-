@@ -1,8 +1,13 @@
 "use strict";
 const assert = require("node:assert/strict");
-const { concentrationReduction, positionSizing } = require("../holdings-risk.js");
+const { marketValue, concentrationReduction, positionSizing } = require("../holdings-risk.js");
 const Costs = require("../costs.js");
 const params = { rate: 0.001425, disc: 1, minFee: 20, tax: 0.003 };
+
+assert.equal(marketValue(123.45, 10), 1234.5);
+assert.equal(marketValue(0, 10), null);
+assert.equal(marketValue(123.45, 0), null);
+assert.equal(marketValue(123.45, 1.5), null);
 
 const over = concentrationReduction({
   positionValue: 50000, portfolioValue: 100000,
