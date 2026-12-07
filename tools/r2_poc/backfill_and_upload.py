@@ -148,21 +148,43 @@ def roc_year(gregorian_year: int) -> int:
 
 
 class OfficialHttp:
-    """Small sequential client with per-host pacing and bounded retries."""
+    """Sequential official-source client with per-host pacing and bounded retries."""
 
     def __init__(self, interval: float = REQUEST_INTERVAL_SECONDS) -> None:
         self.interval = interval
         self.last_request: dict[str, float] = {}
         self.opener = build_opener(OfficialRedirectHandler())
 
-    def get(self, url: str, *, attempts: int = 4) -> tuple[bytes, str]:
+    @staticmethod
+    def _error_detail(error: Exception) -> str:
+        if isinstance(error, HTTPError):
+            reason = getattr(error, "reason", "") or ""
+            return f"HTTP {error.code} {reason}".strip()
+        if isinstance(error, URLError):
+            return f"URL error: {error.reason!r}"
+        return f"{type(error).__name__}: {error}"
+
+    def get(
+        self,
+        url: str,
+        *,
+        attempts: int = 6,
+        timeout: float = 45,
+    ) -> tuple[bytes, str]:
         validate_official_url(url)
+        if not isinstance(attempts, int) or attempts < 1 or attempts > 10:
+            raise PocError("official request attempts must be between 1 and 10")
+        if not isinstance(timeout, (int, float)) or timeout <= 0 or timeout > 120:
+            raise PocError("official request timeout must be between 0 and 120 seconds")
+
         host = urlsplit(url).hostname or ""
         last_error: Exception | None = None
+
         for attempt in range(attempts):
             elapsed = time.monotonic() - self.last_request.get(host, 0.0)
             if elapsed < self.interval:
                 time.sleep(self.interval - elapsed)
+
             request = Request(
                 url,
                 headers={
@@ -171,26 +193,45 @@ class OfficialHttp:
                 },
             )
             self.last_request[host] = time.monotonic()
+
             try:
-                with self.opener.open(request, timeout=30) as response:
+                with self.opener.open(request, timeout=timeout) as response:
                     if response.status < 200 or response.status >= 300:
                         raise PocError("official source returned HTTP error")
                     body = response.read()
+                    if not body:
+                        raise PocError("official source returned an empty response body")
                     return body, utc_now()
+
             except HTTPError as error:
                 last_error = error
+                # Retry only statuses that can plausibly be transient. Permanent
+                # 4xx responses (for example 400/401/403/404) stop immediately.
                 if error.code not in (408, 425, 429, 500, 502, 503, 504):
                     break
+
             except (URLError, TimeoutError, OSError, HTTPException) as error:
-                # IncompleteRead and other HTTP protocol errors can occur when
-                # an official endpoint truncates a chunked response mid-stream.
-                # Discard the partial body and retry the complete request.
+                # Drop partial responses and retry the complete request.
                 last_error = error
+
+            except PocError:
+                raise
+
             if attempt + 1 < attempts:
-                time.sleep(min(2 ** attempt, 8))
+                delay = min(2 ** attempt, 30)
+                print(
+                    "official source request attempt "
+                    f"{attempt + 1}/{attempts} failed "
+                    f"({self._error_detail(last_error)}); "
+                    f"retrying in {delay}s",
+                    file=sys.stderr,
+                    flush=True,
+                )
+                time.sleep(delay)
+
+        detail = self._error_detail(last_error) if last_error else "unknown error"
         raise PocError(
-            f"official request failed after {attempts} attempts: "
-            f"{type(last_error).__name__ if last_error else 'unknown error'}"
+            f"official request failed after {attempts} attempts: {detail}"
         )
 
     def get_json(self, url: str) -> tuple[dict[str, Any], str, int]:
@@ -202,7 +243,6 @@ class OfficialHttp:
         if not isinstance(payload, dict):
             raise PocError("official JSON root is not an object")
         return payload, fetched_at, len(body)
-
 
 def twse_calendar_url(year: int) -> str:
     return f"{TWSE_CALENDAR_URL}?{urlencode({'response': 'json', 'date': f'{year}0101'})}"
@@ -236,7 +276,7 @@ def normalize_date(value: Any) -> str:
             ).isoformat()
     except ValueError:
         pass
-    raise PocError("official response has an invalid data date")
+    raise PocError(f"official response has an invalid data date: {value!r}")
 
 
 def dates_in_tpex_text(value: str, year: int) -> set[date]:
