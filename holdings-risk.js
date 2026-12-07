@@ -54,5 +54,47 @@ function concentrationReduction(input) {
   };
 }
 
-const HoldingsRisk = { concentrationReduction };
+function positionSizing(input, costs) {
+  const buy = Number(input && input.buy);
+  const stop = Number(input && input.stop);
+  const mode = input && input.mode;
+  const params = input && input.params;
+  const base = {
+    invest: Number(input && input.invest),
+    capital: Number(input && input.capital),
+    maxLoss: Number(input && input.maxLoss),
+    maxPct: Number(input && input.maxPct) || 0,
+    buy,
+    stop
+  };
+
+  if (!costs || typeof costs.size !== "function" ||
+      ![base.invest, base.capital, base.maxLoss, base.maxPct, buy, stop].every(Number.isFinite) ||
+      base.invest <= 0 || base.capital <= 0 || base.maxLoss <= 0 ||
+      base.maxPct < 0 || base.maxPct >= 100 || buy <= stop || stop <= 0 ||
+      !params || !["auto", "1000", "1"].includes(mode)) {
+    return { shares: 0, unit: mode === "1000" ? 1000 : 1, riskLimited: false, valid: false };
+  }
+
+  let shares = 0;
+  let unit = 1000;
+  if (mode !== "1") shares = costs.size({ ...base, unit: 1000 }, params);
+  if (!shares && mode !== "1000") {
+    unit = 1;
+    shares = costs.size({ ...base, unit: 1 }, params);
+  }
+  if (shares > 0) return { shares, unit, riskLimited: false, valid: true };
+
+  // Diagnostic only: never return a relaxed quantity as a buy suggestion.
+  unit = mode === "1000" ? 1000 : 1;
+  const affordableShares = costs.size({
+    ...base, maxLoss: 1e15, maxPct: 0, unit
+  }, params);
+  return {
+    shares: 0, unit, affordableShares,
+    riskLimited: affordableShares > 0, valid: true
+  };
+}
+
+const HoldingsRisk = { concentrationReduction, positionSizing };
 if (typeof module !== "undefined") module.exports = HoldingsRisk;
