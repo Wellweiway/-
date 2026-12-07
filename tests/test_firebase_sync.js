@@ -64,6 +64,7 @@ function makeHarness({ local, cloudByUid, initialUser, googleUser, linkError, be
   let currentUser = initialUser;
   const authListeners = new Set();
   const emitAuthState = user => {
+    currentUser = user;
     for (const callback of authListeners) queueMicrotask(() => callback(user));
   };
 
@@ -216,7 +217,7 @@ function makeHarness({ local, cloudByUid, initialUser, googleUser, linkError, be
   }
 
   return {
-    storage, cloud, writes, prompts, message, authArea, findButton,
+    storage, cloud, writes, prompts, message, authArea, findButton, emitAuthState,
     async ready() { await delay(); await delay(); }
   };
 }
@@ -479,6 +480,71 @@ async function testLocalEditsRequireExplicitCloudComparison() {
   assert.deepEqual(h.cloud.get("google-user"), local);
 }
 
+async function testCrossTabAccountSwitchUsesTheNewUid() {
+  const local = {
+    hd: [{ code: "2330", shares: 10, avg: 900 }],
+    wl: ["2317"],
+    tg: { "2330": 1000 }
+  };
+  const otherAccountCloud = {
+    hd: [{ code: "2330", shares: 50, avg: 700 }],
+    wl: ["2603"],
+    tg: { "2330": 1300 }
+  };
+  const userA = { uid: "google-user-a", isAnonymous: false };
+  const userB = { uid: "google-user-b", isAnonymous: false };
+  const h = makeHarness({
+    local,
+    cloudByUid: {
+      "google-user-a": local,
+      "google-user-b": otherAccountCloud
+    },
+    initialUser: userA
+  });
+  await h.ready();
+
+  // Another tab signs into a different Google account.
+  h.emitAuthState(userB);
+  await h.ready();
+
+  assert.match(h.message.textContent, /本機與雲端資料不同/,
+    "this tab must reconcile against the newly active account");
+  const keepLocal = h.findButton(h.message, "保留本機並更新雲端");
+  assert.ok(keepLocal);
+  await keepLocal.click();
+
+  assert.equal(h.writes.length, 1);
+  assert.equal(h.writes[0].uid, "google-user-b",
+    "explicit sync must target the account currently authenticated in another tab");
+  assert.deepEqual(h.cloud.get("google-user-a"), local,
+    "the previous account's cloud document must remain untouched");
+  assert.deepEqual(h.cloud.get("google-user-b"), local);
+}
+
+async function testCrossTabSignOutDisablesOldAccountActions() {
+  const local = {
+    hd: [{ code: "2330", shares: 10, avg: 900 }],
+    wl: ["2317"],
+    tg: { "2330": 1000 }
+  };
+  const user = { uid: "google-user", isAnonymous: false };
+  const h = makeHarness({
+    local,
+    cloudByUid: { "google-user": local },
+    initialUser: user
+  });
+  await h.ready();
+
+  h.emitAuthState(null);
+  await h.ready();
+
+  assert.match(h.message.textContent, /帳號已登出/);
+  assert.ok(h.findButton(h.authArea, "重新連線"),
+    "the signed-out UI must offer reconnection instead of old-account sync");
+  assert.equal(h.findButton(h.authArea, "重新比較雲端資料"), null);
+  assert.equal(h.writes.length, 0);
+}
+
 async function testSuccessfulGoogleLinkPreservesAnonymousUid() {
   const local = {
     hd: [{ code: "2330", shares: 10, avg: 900 }],
@@ -556,6 +622,8 @@ async function testExistingGoogleAccountSwitchCreatesPreLoginBackup() {
   await testSimultaneousFirstCloudCreationBecomesConflict();
   await testLoadCloudRefreshesSnapshotBeforeReplacingLocal();
   await testLocalEditsRequireExplicitCloudComparison();
+  await testCrossTabAccountSwitchUsesTheNewUid();
+  await testCrossTabSignOutDisablesOldAccountActions();
   await testSuccessfulGoogleLinkPreservesAnonymousUid();
   await testExistingGoogleAccountSwitchCreatesPreLoginBackup();
 
