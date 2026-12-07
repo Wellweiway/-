@@ -1,6 +1,6 @@
 {
   "firestore": {
-    "rules": "tests/firestore.emulator.rules"
+    "rules": "firestore.rules"
   },
   "emulators": {
     "auth": {
