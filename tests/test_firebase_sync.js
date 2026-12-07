@@ -43,7 +43,7 @@ class FakeStorage {
 const clone = value => JSON.parse(JSON.stringify(value));
 const delay = () => new Promise(resolve => setTimeout(resolve, 0));
 
-function makeHarness({ local, cloudByUid, initialUser, googleUser, linkError } = {}) {
+function makeHarness({ local, cloudByUid, initialUser, googleUser, linkError, beforeTransaction } = {}) {
   const elements = [];
   const header = new FakeElement("header");
   const storage = new FakeStorage({
@@ -86,16 +86,13 @@ function makeHarness({ local, cloudByUid, initialUser, googleUser, linkError } =
                 doc(documentName) {
                   assert.equal(documentName, "appData");
                   return {
+                    uid,
                     async get() {
                       const payload = cloud.get(uid);
                       return {
                         exists: payload !== undefined,
                         data: () => ({ payload: clone(payload) })
                       };
-                    },
-                    async set(value) {
-                      writes.push({ uid, payload: clone(value.payload) });
-                      cloud.set(uid, clone(value.payload));
                     }
                   };
                 }
@@ -104,6 +101,22 @@ function makeHarness({ local, cloudByUid, initialUser, googleUser, linkError } =
           };
         }
       };
+    },
+    async runTransaction(callback) {
+      if (beforeTransaction) beforeTransaction(cloud);
+      return callback({
+        async get(ref) {
+          const payload = cloud.get(ref.uid);
+          return {
+            exists: payload !== undefined,
+            data: () => ({ payload: clone(payload) })
+          };
+        },
+        set(ref, value) {
+          writes.push({ uid: ref.uid, payload: clone(value.payload) });
+          cloud.set(ref.uid, clone(value.payload));
+        }
+      });
     }
   };
 
@@ -236,6 +249,53 @@ async function testExplicitKeepLocalBacksUpBothSidesBeforeWrite() {
   assert.deepEqual(h.cloud.get("google-user"), local);
   assert.equal(h.writes.length, 1);
   assert.match(h.message.textContent, /已保留本機資料並更新雲端/);
+}
+
+async function testConcurrentCloudUpdateIsNeverOverwritten() {
+  const local = {
+    hd: [{ code: "2330", shares: 10, avg: 900 }],
+    wl: ["2317"],
+    tg: { "2330": 1000 }
+  };
+  const comparedCloud = {
+    hd: [{ code: "2330", shares: 20, avg: 800 }],
+    wl: ["2454"],
+    tg: { "2330": 1100 }
+  };
+  const newerCloud = {
+    hd: [{ code: "2330", shares: 35, avg: 750 }],
+    wl: ["2603"],
+    tg: { "2330": 1200 }
+  };
+  const user = { uid: "google-user", isAnonymous: false };
+  let changed = false;
+  const h = makeHarness({
+    local,
+    cloudByUid: { "google-user": comparedCloud },
+    initialUser: user,
+    beforeTransaction(cloud) {
+      if (changed) return;
+      changed = true;
+      // Simulate another device writing after the comparison UI was shown,
+      // but immediately before this device's Firestore transaction reads.
+      cloud.set("google-user", clone(newerCloud));
+    }
+  });
+  await h.ready();
+
+  const keepLocal = h.findButton(h.message, "保留本機並更新雲端");
+  assert.ok(keepLocal);
+  await keepLocal.click();
+
+  assert.deepEqual(h.cloud.get("google-user"), newerCloud,
+    "a newer cloud version from another device must never be overwritten");
+  assert.equal(h.writes.length, 0,
+    "transaction must abort without writing when the cloud changed after comparison");
+  assert.match(h.message.textContent, /本機與雲端資料不同/,
+    "the UI must refresh and present the newly observed conflict");
+  const backup = JSON.parse(h.storage.getItem("stockAppState.syncConflictBackup.v1"));
+  assert.deepEqual(backup.local, local);
+  assert.deepEqual(backup.cloud, comparedCloud);
 }
 
 async function testExplicitLoadCloudBacksUpBeforeReplacingLocal() {
