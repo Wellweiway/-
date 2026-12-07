@@ -86,6 +86,7 @@ details{margin-top:6px}summary{color:var(--ac);font-size:13px}
 </main>
 <nav><button class="on" data-t="w"><b>⭐</b>自選</button><button data-t="h"><b>💼</b>持股</button><button data-t="c"><b>🗻</b>分析</button><button data-t="r"><b>🌸</b>前20名</button><button data-t="d"><b>📜</b>資料</button></nav>
 <script src="costs.js"></script>
+<script src="research-scoring.js"></script>
 <script>
 const $=id=>document.getElementById(id),N=x=>{const v=parseFloat(String(x==null?'':x).replace(/,/g,''));return isNaN(v)?null:v};
 const f=(x,d=0)=>x==null?'資料不足':x.toLocaleString('zh-TW',{maximumFractionDigits:d,minimumFractionDigits:d});
@@ -142,16 +143,14 @@ $('go').onclick=()=>{const s=resolve(),c=cfg(s&&s.etf);let buy=N($('buy').value)
  if(c.inv>c.cap)return $('out').innerHTML='<div class="card bad">投入金額不能超過總資金。</div>';
  $('out').innerHTML=result(buy,c,s)};
 const cl=(x,a,b)=>Math.max(a,Math.min(b,x));
-function score(s){let have=0;if(s.pe!=null)have++;if(s.pb!=null)have++;if(s.eps!=null)have++;if(s.ry!=null)have++;
- const p={pe:s.pe>0?cl((30-s.pe)/20,0,1)*15:0,pb:s.pb>0?cl((4-s.pb)/3,0,1)*10:0,eps:s.eps>0?20:0,rv:s.ry!=null?cl(s.ry,0,30)/30*25:0,dv:s.dy!=null?cl(s.dy,0,6)/6*15:0,lq:s.vol!=null?cl(s.vol/2e6,0,1)*15:0};
- return{have,p,t:p.pe+p.pb+p.eps+p.rv+p.dv+p.lq}}
+function score(s){return ResearchScoring.score(s)}
 $('rankBtn').onclick=()=>{const c=cfg();
  if([c.cap,c.inv,c.rk].some(v=>v==null||v<=0))return $('rout').innerHTML='<div class="card bad">請先在「分析」頁填好投資條件。</div>';
  if(!['中期(1~6月)','長期(6月~3年)','長期投資(3年以上)'].includes(c.h))return $('rout').innerHTML=`<div class="card warn"><b class="w">「${c.h}」目前無法排名</b><div class="mu">這類排名需要價格走勢、動能與盤中資料。歷史日線才剛開始累積(約需 35 個交易日以上才算得出 MACD 等指標),盤中資料則沒有合法的免費來源。為了不給你假排名,先不提供。你可以改選「中期」以上,或到「分析」頁看單一股票。</div></div>`;
  const all=Object.values(S).filter(s=>s.close>0&&!s.etf),ex={al:0,eps:0,few:0,buy:0};const L=[];
- for(const s of all){if(s.al.length){ex.al++;continue}if(s.eps!=null&&s.eps<=0){ex.eps++;continue}const sc=score(s);if(sc.have<3){ex.few++;continue}if(s.close>c.inv){ex.buy++;continue}L.push({s,sc})}
+ for(const s of all){if(s.al.length){ex.al++;continue}if(s.eps!=null&&s.eps<=0){ex.eps++;continue}const sc=score(s);if(!ResearchScoring.isComplete(s)){ex.few++;continue}if(s.close>c.inv){ex.buy++;continue}L.push({s,sc})}
  L.sort((a,b)=>b.sc.t-a.sc.t);const top=L.slice(0,20);
- let h=`<div class="card mu">範圍:上市櫃一般股票 ${all.length} 檔有收盤價(收盤資料日 ${(all[0]||{}).pd||'?'})。排除:處置/注意股 ${ex.al}、累計EPS≤0 ${ex.eps}、資料欄位不足 ${ex.few}、單股價格高於投入金額 ${ex.buy}。入選候選 ${L.length} 檔,顯示前 ${top.length} 檔。<br>評分(滿分100):本益比15(越低越高,≥30為0)+淨值比10(≤1滿分,≥4為0)+累計EPS為正20+營收年增25(0~30%線性)+殖利率15(0~6%線性)+成交量15(200萬股以上滿分)。未經回測驗證。</div>`;
+ let h=`<div class="card mu">範圍:上市櫃一般股票 ${all.length} 檔有收盤價(收盤資料日 ${(all[0]||{}).pd||'?'})。排除:處置/注意股 ${ex.al}、累計EPS≤0 ${ex.eps}、六項評分資料不完整 ${ex.few}、單股價格高於投入金額 ${ex.buy}。入選候選 ${L.length} 檔,顯示前 ${top.length} 檔。<br>評分(滿分100,僅納入六項資料完整的股票):本益比15(越低越高,≥30為0)+淨值比10(≤1滿分,≥4為0)+累計EPS為正20+營收年增25(0~30%線性)+殖利率15(0~6%線性)+成交量15(200萬股以上滿分)。未經回測驗證。</div>`;
  top.forEach((o,i)=>{const s=o.s,q=plan(s.close,c);if(q.sh<=0)return;const ls=Costs.trade(s.close,q.stop,q.sh,c.p),tg=Costs.trade(s.close,q.tgt,q.sh,c.p),b=Costs.trade(s.close,s.close,q.sh,c.p);
  h+=`<div class="card"><div class="row"><div><b>${i+1}. ${s.code} ${s.name}</b><div class="mu">${s.mk}・收盤 ${f(s.close,2)}(${s.pd})</div></div><div class="big">${f(o.sc.t,0)}<span class="mu">分</span></div></div>
  <div><span class="pill">本益比 ${f(s.pe,1)}</span><span class="pill">淨值比 ${f(s.pb,2)}</span><span class="pill">殖利率 ${f(s.dy,1)}%</span><span class="pill">營收年增 ${f(s.ry,1)}%</span></div>
