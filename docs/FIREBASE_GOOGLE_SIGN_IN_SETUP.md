@@ -1,10 +1,13 @@
 # Firebase Google 登入設定與安全檢查
 
-本文件適用於本專案的 GitHub Pages 網址：
+本文件適用於本專案的 Firebase Authentication 設定。
 
-- App：`https://wellweiway.github.io/-/`
+- Firebase Hosting App：`https://taiwan-stock-research-7d037.web.app/`
+- GitHub Pages（若仍使用此部署）：`https://wellweiway.github.io/-/`
 - Firebase 專案：`taiwan-stock-research-7d037`
 - Firebase Auth 預設網域：`taiwan-stock-research-7d037.firebaseapp.com`
+
+請以實際開啟 App 的網址為準；若兩個部署網址都會使用，兩個主機名稱都必須加入 Authorized domains。
 
 ## 重要：先保留現有資料
 
@@ -32,7 +35,8 @@
 2. 找到 **Authorized domains**。
 3. 確認清單包含以下主機名稱：
 
-   - `wellweiway.github.io`
+   - `taiwan-stock-research-7d037.web.app`
+   - `wellweiway.github.io`（若仍使用 GitHub Pages）
    - `taiwan-stock-research-7d037.firebaseapp.com`
 
 新增網域時只填主機名稱，不要填 `https://`，也不要加上 App 的 `/-/` 路徑。
