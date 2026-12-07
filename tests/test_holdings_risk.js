@@ -60,6 +60,19 @@ const noAffordableBoardLot = positionSizing({
 assert.equal(noAffordableBoardLot.shares, 0);
 assert.equal(noAffordableBoardLot.riskLimited, false);
 
+const fullAllocationLimit = positionSizing({
+  buy: 100, stop: 90, invest: 20000, capital: 100000,
+  maxLoss: 10000, maxPct: 100, mode: "auto", params
+}, Costs);
+assert.equal(fullAllocationLimit.valid, true);
+assert.ok(fullAllocationLimit.shares > 0);
+
+const invalidPctSizing = positionSizing({
+  buy: 100, stop: 90, invest: 20000, capital: 100000,
+  maxLoss: 10000, maxPct: 101, mode: "auto", params
+}, Costs);
+assert.equal(invalidPctSizing.valid, false);
+
 const invalidSizing = positionSizing({
   buy: 100, stop: 100, invest: 20000, capital: 100000,
   maxLoss: 10000, maxPct: 0, mode: "auto", params
