@@ -204,8 +204,22 @@
         say("更新雲端失敗；本機資料與衝突快照仍保留", true);
       }
     });
-    const loadCloud = makeButton("載入雲端（先備份本機）", () => {
+    const loadCloud = makeButton("載入雲端（先備份本機）", async () => {
       if (!confirm("將雲端資料載入並取代本機目前資料。會先備份兩邊快照。確定？")) return;
+      try {
+        const latest = await db.collection("users").doc(uid)
+          .collection("private").doc("appData").get();
+        const latestPayload = latest.exists ? latest.data().payload : null;
+        if (!latest.exists || !valid(latestPayload) || !samePayload(latestPayload, cloud)) {
+          say("雲端資料在比較後又有變動；尚未更動本機，正在重新比較最新版本…", true);
+          await reconcileUserData(auth.currentUser);
+          return;
+        }
+      } catch (e) {
+        console.error("Cloud refresh before load failed:", e);
+        say("重新確認雲端資料失敗，已取消載入；本機資料未變更", true);
+        return;
+      }
       if (!saveConflictBackup(local, cloud)) {
         say("備份失敗，已取消載入；請先使用 App 備份功能保存資料", true);
         return;
