@@ -362,6 +362,41 @@ async function testSimultaneousFirstCloudCreationBecomesConflict() {
   assert.deepEqual(JSON.parse(h.storage.getItem("hd")), local.hd);
 }
 
+async function testLoadCloudRefreshesSnapshotBeforeReplacingLocal() {
+  const local = {
+    hd: [{ code: "2330", shares: 10, avg: 900 }],
+    wl: ["2317"],
+    tg: { "2330": 1000 }
+  };
+  const comparedCloud = {
+    hd: [{ code: "2330", shares: 20, avg: 800 }],
+    wl: ["2454"],
+    tg: { "2330": 1100 }
+  };
+  const newerCloud = {
+    hd: [{ code: "2330", shares: 30, avg: 760 }],
+    wl: ["2603"],
+    tg: { "2330": 1180 }
+  };
+  const user = { uid: "google-user", isAnonymous: false };
+  const h = makeHarness({ local, cloudByUid: { "google-user": comparedCloud }, initialUser: user });
+  await h.ready();
+
+  h.cloud.set("google-user", clone(newerCloud));
+  const loadCloud = h.findButton(h.message, "載入雲端（先備份本機）");
+  assert.ok(loadCloud);
+  await loadCloud.click();
+
+  assert.deepEqual(h.cloud.get("google-user"), newerCloud,
+    "the cloud copy must remain unchanged");
+  assert.deepEqual(JSON.parse(h.storage.getItem("hd")), local.hd,
+    "a stale cloud snapshot must not replace local data");
+  assert.match(h.message.textContent, /本機與雲端資料不同/,
+    "the UI must refresh and show the latest cloud version before user chooses again");
+  assert.equal(h.storage.getItem("stockAppState.syncConflictBackup.v1"), null,
+    "do not create a misleading backup for a load that was cancelled as stale");
+}
+
 async function testLocalEditsRequireExplicitCloudComparison() {
   const local = {
     hd: [{ code: "2330", shares: 10, avg: 900 }],
@@ -431,6 +466,7 @@ async function testExistingGoogleAccountSwitchCreatesPreLoginBackup() {
   await testConcurrentCloudUpdateIsNeverOverwritten();
   await testExplicitLoadCloudBacksUpBeforeReplacingLocal();
   await testSimultaneousFirstCloudCreationBecomesConflict();
+  await testLoadCloudRefreshesSnapshotBeforeReplacingLocal();
   await testLocalEditsRequireExplicitCloudComparison();
   await testExistingGoogleAccountSwitchCreatesPreLoginBackup();
 
