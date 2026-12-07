@@ -142,7 +142,6 @@ $('go').onclick=()=>{const s=resolve(),c=cfg(s&&s.etf);let buy=N($('buy').value)
  if(buy==null||buy<=0||[c.cap,c.inv,c.rk].some(v=>v==null||v<=0))return $('out').innerHTML='<div class="card bad">請填寫總資金、投入金額、最大損失%,並輸入有效的股票(代號或名稱)或買進價。若輸入名稱沒反應,請點下方出現的選項。</div>';
  if(c.inv>c.cap)return $('out').innerHTML='<div class="card bad">投入金額不能超過總資金。</div>';
  $('out').innerHTML=result(buy,c,s)};
-const cl=(x,a,b)=>Math.max(a,Math.min(b,x));
 function score(s){return ResearchScoring.score(s)}
 $('rankBtn').onclick=()=>{const c=cfg();
  if([c.cap,c.inv,c.rk].some(v=>v==null||v<=0))return $('rout').innerHTML='<div class="card bad">請先在「分析」頁填好投資條件。</div>';
