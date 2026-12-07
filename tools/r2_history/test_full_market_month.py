@@ -346,5 +346,24 @@ class FullMarketMonthTests(unittest.TestCase):
                 pilot.write_outputs(target, outputs)
 
 
+    def test_tpex_2026_supplemental_official_notice_closes_april_3_and_6(self):
+        html = """<html><body><table>
+        <tr><td>115年有價證券櫃檯買賣市場開（休）市日期表</td><td></td></tr>
+        <tr><td>兒童節及民族掃墓節</td><td>4月4日 4月5日</td><td>六 日</td><td>依規定放假。4月3日及4月6日補假二日，市場休市二日。</td></tr>
+        </table></body></html>"""
+
+        class FakeCalendarHttp:
+            def get(self, url):
+                return html.encode("utf-8"), "2026-12-01T00:00:00Z"
+
+        opened, closed, source_url = pilot.poc.parse_tpex_calendar(
+            FakeCalendarHttp(), 2026
+        )
+        for day in (date(2026, 4, 3), date(2026, 4, 6)):
+            self.assertIn(day, closed)
+            self.assertNotIn(day, opened)
+        self.assertIn("supplemental official closure notice", source_url)
+        self.assertIn("MTE1MDMwMDcxMjE", source_url)
+
 if __name__ == "__main__":
     unittest.main()
