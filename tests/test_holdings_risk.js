@@ -1,6 +1,8 @@
 "use strict";
 const assert = require("node:assert/strict");
-const { concentrationReduction } = require("../holdings-risk.js");
+const { concentrationReduction, positionSizing } = require("../holdings-risk.js");
+const Costs = require("../costs.js");
+const params = { rate: 0.001425, disc: 1, minFee: 20, tax: 0.003 };
 
 const over = concentrationReduction({
   positionValue: 50000, portfolioValue: 100000,
@@ -32,4 +34,37 @@ const invalid = concentrationReduction({
 });
 assert.equal(invalid.valid, false);
 
-console.log("PASS: user-defined concentration limit and required share reduction");
+const safeSize = positionSizing({
+  buy: 100, stop: 90, invest: 20000, capital: 100000,
+  maxLoss: 10000, maxPct: 0, mode: "auto", params
+}, Costs);
+assert.equal(safeSize.valid, true);
+assert.ok(safeSize.shares > 0);
+assert.equal(safeSize.riskLimited, false);
+const safeLoss = Costs.trade(100, 90, safeSize.shares, params);
+assert.ok(-safeLoss.pnl <= 10000);
+
+const riskLimited = positionSizing({
+  buy: 100, stop: 90, invest: 20000, capital: 100000,
+  maxLoss: 10, maxPct: 0, mode: "auto", params
+}, Costs);
+assert.equal(riskLimited.valid, true);
+assert.equal(riskLimited.shares, 0, "must not expose relaxed shares as a buy suggestion");
+assert.equal(riskLimited.riskLimited, true);
+assert.ok(riskLimited.affordableShares > 0);
+
+const noAffordableBoardLot = positionSizing({
+  buy: 100, stop: 90, invest: 20000, capital: 100000,
+  maxLoss: 10000, maxPct: 0, mode: "1000", params
+}, Costs);
+assert.equal(noAffordableBoardLot.shares, 0);
+assert.equal(noAffordableBoardLot.riskLimited, false);
+
+const invalidSizing = positionSizing({
+  buy: 100, stop: 100, invest: 20000, capital: 100000,
+  maxLoss: 10000, maxPct: 0, mode: "auto", params
+}, Costs);
+assert.equal(invalidSizing.valid, false);
+assert.equal(invalidSizing.shares, 0);
+
+console.log("PASS: concentration reduction and risk-constrained position sizing");
