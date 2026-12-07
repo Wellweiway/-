@@ -364,9 +364,9 @@
           return;
         }
         try {
-          const signed = await auth.signInWithCredential(credential);
-          activeUid = null;
-          await activateUser(signed.user, true);
+          // The persistent Auth observer below handles the account transition.
+          // Avoid a second concurrent reconciliation for the same new user.
+          await auth.signInWithCredential(credential);
         } catch (signError) {
           console.error(signError);
           say("切換 Google 帳號失敗：" + authErrorText(signError) + "；登入前本機快照仍保留", true);
@@ -379,24 +379,59 @@
 
   async function waitForRestoredUser() {
     return new Promise((resolve, reject) => {
+      let firstStateResolved = false;
       let requestedAnonymousLogin = false;
-      let unsubscribe = () => {};
-      unsubscribe = auth.onAuthStateChanged(user => {
+
+      // Keep observing auth changes after the initial restore. Firebase Auth
+      // persistence is shared across tabs; another tab may switch accounts.
+      // Without this observer, this tab could keep writing with a stale UID.
+      auth.onAuthStateChanged(user => {
         if (user) {
-          unsubscribe();
-          resolve(user);
+          if (!firstStateResolved) {
+            firstStateResolved = true;
+            resolve(user);
+            return;
+          }
+
+          if (activeUid !== user.uid) {
+            activeUid = null;
+            activateUser(user, true);
+          } else {
+            updateAuthControls(user);
+          }
           return;
         }
-        if (!requestedAnonymousLogin) {
-          requestedAnonymousLogin = true;
-          auth.signInAnonymously().catch(error => {
-            unsubscribe();
-            reject(error);
-          });
+
+        if (!firstStateResolved) {
+          if (!requestedAnonymousLogin) {
+            requestedAnonymousLogin = true;
+            auth.signInAnonymously().catch(error => {
+              if (!firstStateResolved) reject(error);
+              else {
+                console.error("Anonymous re-authentication error:", error);
+                say("重新登入失敗：" + authErrorText(error), true);
+                updateAuthControls(null);
+              }
+            });
+          }
+          return;
         }
+
+        // A sign-out in another tab must disable the old account context.
+        // Do not silently create a new anonymous account after an established
+        // session has been explicitly signed out.
+        activeUid = null;
+        uid = null;
+        ready = false;
+        updateAuthControls(null);
+        say("帳號已登出；本機資料保留，請重新連線後再比較", true);
       }, error => {
-        unsubscribe();
-        reject(error);
+        if (!firstStateResolved) {
+          reject(error);
+        } else {
+          console.error("Firebase Auth state observer error:", error);
+          say("登入狀態監聽失敗：" + authErrorText(error), true);
+        }
       });
     });
   }
