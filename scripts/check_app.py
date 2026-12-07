@@ -79,6 +79,26 @@ def check_inline_javascript() -> None:
     print("PASS: inline JavaScript, costs/Firebase syntax, app features, and sync-safety markers")
 
 
+
+def check_firestore_emulator_rules() -> None:
+    config_path = ROOT / "firebase.emulator.json"
+    try:
+        config = json.loads(config_path.read_text(encoding="utf-8"))
+    except Exception as exc:
+        fail(f"Firebase emulator config is invalid JSON: {exc}")
+    rules_name = config.get("firestore", {}).get("rules")
+    if rules_name != "firestore.rules":
+        fail("Firebase emulator must test the production firestore.rules file")
+    rules_path = ROOT / rules_name
+    if not rules_path.is_file():
+        fail("Production Firestore rules file is missing")
+    rules = rules_path.read_text(encoding="utf-8")
+    for required in ("request.auth != null", "request.auth.uid == userId"):
+        if required not in rules:
+            fail(f"Production Firestore rules are missing required ownership check: {required}")
+    print("PASS: Firebase emulator uses production Firestore rules")
+
+
 def check_python_scripts() -> None:
     files = sorted((ROOT / "scripts").rglob("*.py"))
     if not files:
@@ -119,5 +139,6 @@ def check_series() -> None:
 
 if __name__ == "__main__":
     check_inline_javascript()
+    check_firestore_emulator_rules()
     check_python_scripts()
     check_series()
