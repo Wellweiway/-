@@ -20,3 +20,17 @@ jobs:
           python-version: "3.12"
       - name: Check application and data structure
         run: python3 scripts/check_app.py
+      - name: Set up Java for Firebase emulators
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - name: Install Firebase SDK for emulator integration tests
+        run: npm install --no-save --package-lock=false firebase@10.14.1
+      - name: Run isolated Firebase Auth and Firestore emulator tests
+        run: >-
+          npx --yes firebase-tools@13.29.2 emulators:exec
+          --config firebase.emulator.json
+          --only auth,firestore
+          --project demo-taiwan-stock-sync
+          "node tests/test_firebase_emulator.js"
