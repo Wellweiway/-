@@ -42,13 +42,17 @@ def check_inline_javascript() -> None:
             result = subprocess.run(["node", "--check", str(path)], capture_output=True, text=True)
             if result.returncode:
                 fail(f"Inline JavaScript block {i} has a syntax error:\\n{result.stderr}")
-    for script in ("costs.js", "research-scoring.js", "firebase-sync.js", "firebase-config.js"):
+    for script in ("costs.js", "research-scoring.js", "holdings-risk.js", "firebase-sync.js", "firebase-config.js"):
         result = subprocess.run(["node", "--check", str(ROOT / script)], capture_output=True, text=True)
         if result.returncode:
             fail(f"{script} has a syntax error:\\n" + result.stderr)
     result = subprocess.run(["node", str(ROOT / "tests" / "test_research_scoring.js")], capture_output=True, text=True)
     if result.returncode:
         fail("Fundamental ranking tests failed:\\n" + result.stderr + result.stdout)
+    print(result.stdout.strip())
+    result = subprocess.run(["node", str(ROOT / "tests" / "test_holdings_risk.js")], capture_output=True, text=True)
+    if result.returncode:
+        fail("Holdings risk tests failed:\\n" + result.stderr + result.stdout)
     print(result.stdout.strip())
     result = subprocess.run(["node", str(ROOT / "tests" / "test_costs.js")], capture_output=True, text=True)
     if result.returncode:
