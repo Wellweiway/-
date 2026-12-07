@@ -142,14 +142,29 @@
     if (typeof window.rdv === "function") window.rdv();
   }
 
-  async function writeCloud(payload) {
+  async function writeCloud(payload, expectedCloud, expectedExists) {
     if (!db || !uid) throw new Error("尚未取得登入帳號");
-    await db.collection("users").doc(uid)
-      .collection("private").doc("appData")
-      .set({
+    const ref = db.collection("users").doc(uid)
+      .collection("private").doc("appData");
+
+    // Compare-and-write in one Firestore transaction. A second device may
+    // have updated the document after the user last compared the two copies.
+    // Never let an old local snapshot overwrite that newer cloud version.
+    await db.runTransaction(async transaction => {
+      const snapshot = await transaction.get(ref);
+      const exists = !!snapshot.exists;
+      const current = exists ? snapshot.data().payload : null;
+      if (exists !== !!expectedExists ||
+          (exists && (!valid(current) || !samePayload(current, expectedCloud)))) {
+        const conflict = new Error("雲端資料在比較後又被其他裝置更新；為避免覆蓋，這次寫入已取消");
+        conflict.code = "sync/cloud-changed";
+        throw conflict;
+      }
+      transaction.set(ref, {
         payload: payload,
         updatedAt: firebase.firestore.FieldValue.serverTimestamp()
       });
+    });
   }
 
   function showConflict(local, cloud) {
@@ -170,12 +185,22 @@
         return;
       }
       try {
-        await writeCloud(local);
+        await writeCloud(local, cloud, true);
         ready = true;
         say("已保留本機資料並更新雲端；衝突快照已備份");
         updateApp();
       } catch (e) {
         console.error(e);
+        if (e && e.code === "sync/cloud-changed") {
+          say("偵測到另一台裝置已更新雲端；本次覆寫已取消，正在重新讀取最新版本…", true);
+          try {
+            await reconcileUserData(auth.currentUser);
+          } catch (refreshError) {
+            console.error(refreshError);
+            say("雲端版本已變更且重新讀取失敗；本機資料與衝突快照仍保留，請重新比較", true);
+          }
+          return;
+        }
         say("更新雲端失敗；本機資料與衝突快照仍保留", true);
       }
     });
@@ -230,7 +255,7 @@
 
     // A new Google account has no appData document yet. Copy the current
     // local payload only after the user explicitly initiated Google login.
-    await writeCloud(local);
+    await writeCloud(local, null, false);
     ready = true;
     say("此帳號尚無雲端資料；已建立首次備份");
     updateApp();
