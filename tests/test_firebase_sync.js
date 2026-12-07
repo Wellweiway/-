@@ -326,6 +326,42 @@ async function testExplicitLoadCloudBacksUpBeforeReplacingLocal() {
   assert.equal(h.writes.length, 0, "loading cloud must not write over the cloud copy");
 }
 
+async function testSimultaneousFirstCloudCreationBecomesConflict() {
+  const local = {
+    hd: [{ code: "2330", shares: 10, avg: 900 }],
+    wl: ["2317"],
+    tg: { "2330": 1000 }
+  };
+  const firstCloud = {
+    hd: [{ code: "2330", shares: 18, avg: 850 }],
+    wl: ["2454"],
+    tg: { "2330": 1080 }
+  };
+  const user = { uid: "google-user", isAnonymous: false };
+  let created = false;
+  const h = makeHarness({
+    local,
+    cloudByUid: {},
+    initialUser: user,
+    beforeTransaction(cloud) {
+      if (created) return;
+      created = true;
+      // Another device creates appData between our initial missing-doc read
+      // and the transaction's compare-and-create operation.
+      cloud.set("google-user", clone(firstCloud));
+    }
+  });
+  await h.ready();
+
+  assert.deepEqual(h.cloud.get("google-user"), firstCloud,
+    "the first device must not overwrite a document created by another device");
+  assert.equal(h.writes.length, 0,
+    "compare-and-create must abort when the expected missing document now exists");
+  assert.match(h.message.textContent, /本機與雲端資料不同/,
+    "the user must be shown the normal conflict choices");
+  assert.deepEqual(JSON.parse(h.storage.getItem("hd")), local.hd);
+}
+
 async function testLocalEditsRequireExplicitCloudComparison() {
   const local = {
     hd: [{ code: "2330", shares: 10, avg: 900 }],
@@ -394,6 +430,7 @@ async function testExistingGoogleAccountSwitchCreatesPreLoginBackup() {
   await testExplicitKeepLocalBacksUpBothSidesBeforeWrite();
   await testConcurrentCloudUpdateIsNeverOverwritten();
   await testExplicitLoadCloudBacksUpBeforeReplacingLocal();
+  await testSimultaneousFirstCloudCreationBecomesConflict();
   await testLocalEditsRequireExplicitCloudComparison();
   await testExistingGoogleAccountSwitchCreatesPreLoginBackup();
 
