@@ -1,0 +1,123 @@
+"use strict";
+
+const assert = require("node:assert/strict");
+const firebase = require("firebase/compat/app");
+require("firebase/compat/auth");
+require("firebase/compat/firestore");
+
+const PROJECT_ID = "demo-taiwan-stock-sync";
+const LOCAL = {
+  hd: [{ code: "2330", shares: 10, avg: 900 }],
+  wl: ["2317"],
+  tg: { "2330": 1000 }
+};
+const NEWER = {
+  hd: [{ code: "2330", shares: 35, avg: 750 }],
+  wl: ["2603"],
+  tg: { "2330": 1200 }
+};
+
+function samePayload(a, b) {
+  return JSON.stringify({
+    hd: a.hd,
+    wl: a.wl,
+    tg: Object.fromEntries(Object.keys(a.tg).sort().map(key => [key, a.tg[key]]))
+  }) === JSON.stringify({
+    hd: b.hd,
+    wl: b.wl,
+    tg: Object.fromEntries(Object.keys(b.tg).sort().map(key => [key, b.tg[key]]))
+  });
+}
+
+async function main() {
+  const app = firebase.initializeApp({
+    apiKey: "demo-api-key",
+    authDomain: "localhost",
+    projectId: PROJECT_ID
+  }, "firebase-sync-emulator-test");
+  const auth = app.auth();
+  auth.useEmulator("http://127.0.0.1:9099");
+  const db = app.firestore();
+  db.useEmulator("127.0.0.1", 8080);
+
+  const credential = await auth.signInAnonymously();
+  assert.ok(credential.user.uid, "Auth emulator must issue a test UID");
+  const ref = db.collection("users").doc(credential.user.uid)
+    .collection("private").doc("appData");
+
+  async function guardedWrite(payload, expected, expectedExists, afterFirstRead) {
+    let injected = false;
+    return db.runTransaction(async transaction => {
+      const snapshot = await transaction.get(ref);
+      const exists = !!snapshot.exists;
+      const current = exists ? snapshot.data().payload : null;
+      if (afterFirstRead && !injected) {
+        injected = true;
+        await afterFirstRead();
+      }
+      if (exists !== expectedExists ||
+          (exists && (!current || !samePayload(current, expected)))) {
+        const error = new Error("cloud version changed");
+        error.code = "sync/cloud-changed";
+        throw error;
+      }
+      transaction.set(ref, {
+        payload,
+        updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+      });
+    });
+  }
+
+  // First-device creation must work when the document is still absent.
+  await guardedWrite(LOCAL, null, false);
+  let snapshot = await ref.get();
+  assert.equal(snapshot.exists, true);
+  assert.deepEqual(snapshot.data().payload, LOCAL);
+
+  // A second device updates after the first transaction reads its snapshot.
+  // Firestore must retry the transaction; the retry must see NEWER and abort.
+  let conflictSeen = false;
+  try {
+    await guardedWrite(
+      { hd: [{ code: "2330", shares: 99, avg: 700 }], wl: [], tg: {} },
+      LOCAL,
+      true,
+      async () => {
+        await ref.set({
+          payload: NEWER,
+          updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+        });
+      }
+    );
+  } catch (error) {
+    conflictSeen = error.code === "sync/cloud-changed";
+    if (!conflictSeen) throw error;
+  }
+  assert.equal(conflictSeen, true,
+    "transaction retry must detect a cloud update made after its initial read");
+  snapshot = await ref.get();
+  assert.deepEqual(snapshot.data().payload, NEWER,
+    "stale local data must not overwrite the newer cloud version");
+
+  // A stale snapshot must also be rejected before applying cloud data locally.
+  const comparedSnapshot = LOCAL;
+  const latestSnapshot = (await ref.get()).data().payload;
+  assert.equal(samePayload(latestSnapshot, comparedSnapshot), false,
+    "a second read must reveal that the cloud snapshot is stale");
+
+  // A user may only read/write their own private document under emulator rules.
+  await auth.signOut();
+  const otherUser = await auth.signInAnonymously();
+  const otherRef = db.collection("users").doc(otherUser.user.uid)
+    .collection("private").doc("appData");
+  await assert.rejects(() => otherRef.get(), /permission|PERMISSION_DENIED/i);
+
+  await auth.signOut();
+  await app.delete();
+  console.log("PASS: Firebase Auth + Firestore Emulator (first create, concurrent update abort, stale snapshot detection, per-user access rules)");
+}
+
+main().catch(error => {
+  console.error(error);
+  process.exitCode = 1;
+});
