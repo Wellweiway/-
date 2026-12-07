@@ -142,6 +142,17 @@ function makeHarness({ local, cloudByUid, initialUser, googleUser, linkError, be
     app() { return this.apps[0]; }
   };
 
+  if (initialUser && initialUser.isAnonymous) {
+    initialUser.linkWithPopup = async () => {
+      // Firebase linkWithPopup keeps the existing anonymous UID and upgrades
+      // that same user to a non-anonymous Google-linked account.
+      initialUser.isAnonymous = false;
+      initialUser.email = initialUser.email || "linked-google@example.com";
+      currentUser = initialUser;
+      return { user: initialUser };
+    };
+  }
+
   if (initialUser && linkError) {
     initialUser.linkWithPopup = async () => { throw linkError; };
   }
@@ -423,6 +434,36 @@ async function testLocalEditsRequireExplicitCloudComparison() {
   assert.deepEqual(h.cloud.get("google-user"), local);
 }
 
+async function testSuccessfulGoogleLinkPreservesAnonymousUid() {
+  const local = {
+    hd: [{ code: "2330", shares: 10, avg: 900 }],
+    wl: ["2317"],
+    tg: { "2330": 1000 }
+  };
+  const anonymous = { uid: "original-anonymous-uid", isAnonymous: true };
+  const h = makeHarness({
+    local,
+    cloudByUid: { "original-anonymous-uid": local },
+    initialUser: anonymous
+  });
+  await h.ready();
+
+  const link = h.findButton(h.authArea, "使用 Google 帳號保護／同步資料");
+  assert.ok(link);
+  await link.click();
+
+  assert.equal(anonymous.uid, "original-anonymous-uid",
+    "linkWithPopup must preserve the original anonymous UID");
+  assert.equal(anonymous.isAnonymous, false,
+    "the linked account must no longer be anonymous");
+  assert.match(h.message.textContent, /Google 已連結成功/);
+  assert.equal(h.writes.length, 0,
+    "linking an existing anonymous account must not rewrite its cloud payload");
+  assert.deepEqual(h.cloud.get("original-anonymous-uid"), local);
+  assert.equal(h.storage.getItem("stockAppState.preGoogleLoginBackup.v1"), null,
+    "linking the same account must not create an account-switch backup");
+}
+
 async function testExistingGoogleAccountSwitchCreatesPreLoginBackup() {
   const local = {
     hd: [{ code: "2330", shares: 10, avg: 900 }],
@@ -468,6 +509,7 @@ async function testExistingGoogleAccountSwitchCreatesPreLoginBackup() {
   await testSimultaneousFirstCloudCreationBecomesConflict();
   await testLoadCloudRefreshesSnapshotBeforeReplacingLocal();
   await testLocalEditsRequireExplicitCloudComparison();
+  await testSuccessfulGoogleLinkPreservesAnonymousUid();
   await testExistingGoogleAccountSwitchCreatesPreLoginBackup();
 
   // Retain lightweight source guards for destructive operations and required flow.
