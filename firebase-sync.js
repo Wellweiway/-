@@ -367,6 +367,9 @@
     try {
       say("正在開啟 Google 登入視窗…");
       const result = await current.linkWithPopup(provider);
+      // The popup can remain open while another tab changes the persisted
+      // account. Never reactivate its stale result over the newer session.
+      if (!auth.currentUser || auth.currentUser.uid !== result.user.uid) return;
       activeUid = null;
       await activateUser(result.user, true);
       // activateUser may intentionally pause on a local/cloud conflict or
@@ -376,6 +379,7 @@
         say("Google 已連結成功；原匿名帳號 UID 與雲端資料均保留");
       }
     } catch (e) {
+      if (!auth.currentUser || auth.currentUser.uid !== current.uid) return;
       console.error("Google account linking error:", e);
       if (e && e.code === "auth/credential-already-in-use") {
         const credential = firebase.auth.GoogleAuthProvider.credentialFromError(e);
