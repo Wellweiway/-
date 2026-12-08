@@ -79,7 +79,7 @@ def check_inline_javascript() -> None:
     for required in ("def fetch_twse_t86(fetch, fetch_date)", "TWSE T86 最近 8 個日曆日", "filt=False, min_rows=300"):
         if required not in (ROOT / "scripts" / "fetch_daily.py").read_text(encoding="utf-8"):
             fail(f"Expected official institutional-flow ingestion marker is missing: {required}")
-    for required in ("function showConflict(local, cloud)", "const BACKUP_KEY", "const ACCOUNT_BACKUP_KEY", "saveConflictBackup(local, cloud)", "saveAccountSwitchBackup(user)", "current.linkWithPopup(provider)", "auth.signInWithCredential(credential)", "waitForRestoredUser()", "auth.setPersistence(firebase.auth.Auth.Persistence.LOCAL)", "ready = false"):
+    for required in ("function showConflict(local, cloud, user, version)", "function sessionIsCurrent(user, version)", "function ensureCurrentSession(user, version)", "const BACKUP_KEY", "const ACCOUNT_BACKUP_KEY", "saveConflictBackup(local, cloud)", "saveAccountSwitchBackup(user)", "current.linkWithPopup(provider)", "auth.signInWithCredential(credential)", "waitForRestoredUser()", "auth.setPersistence(firebase.auth.Auth.Persistence.LOCAL)", "ready = false"):
         if required not in sync:
             fail(f"Expected sync-safety marker is missing: {required}")
     print("PASS: inline JavaScript, costs/Firebase syntax, app features, and sync-safety markers")
