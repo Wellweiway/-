@@ -69,9 +69,11 @@
 4. 查看 **API restrictions**，確認 Firebase Authentication 所需服務沒有被排除：
    - **Identity Toolkit API**（`identitytoolkit.googleapis.com`）
    - **Token Service API**（`securetoken.googleapis.com`）
-5. 查看 **Application restrictions**。若使用 HTTP referrers，需確認允許 GitHub Pages 網域，例如：
-   - `https://wellweiway.github.io/*`
-6. 先檢視，不要在未確認影響前更改正式金鑰限制。
+5. 查看 **Application restrictions**。若使用 HTTP referrers，需確認允許目前實際開啟 App 的來源網址。若兩種部署都會使用，至少包含：
+   - `https://taiwan-stock-research-7d037.web.app/*`（Firebase Hosting）
+   - `https://wellweiway.github.io/*`（GitHub Pages）
+6. 不要把 `firebaseapp.com` 誤當成 App 的來源網址；它是 Firebase Auth 的預設驗證網域。HTTP referrer 限制應依瀏覽器實際載入 App 的網址設定。
+7. 先檢視，不要在未確認影響前更改正式金鑰限制。
 
 官方 API Key 文件：<https://firebase.google.com/docs/projects/api-keys>
 
