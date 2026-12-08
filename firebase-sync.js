@@ -26,6 +26,7 @@
   let ready = false;
   let applying = false;
   let starting = false;
+  let sessionVersion = 0;
 
   const say = (text, error) => {
     message.textContent = "雲端同步：" + text;
@@ -96,6 +97,18 @@
     return comparable(a) === comparable(b);
   }
 
+  function sessionIsCurrent(user, version) {
+    return !!user && version === sessionVersion && activeUid === user.uid &&
+      !!auth && !!auth.currentUser && auth.currentUser.uid === user.uid;
+  }
+
+  function ensureCurrentSession(user, version) {
+    if (sessionIsCurrent(user, version)) return;
+    const error = new Error("登入帳號已切換；舊帳號操作已取消");
+    error.code = "sync/stale-session";
+    throw error;
+  }
+
   function saveConflictBackup(local, cloud) {
     try {
       localStorage.setItem(BACKUP_KEY, JSON.stringify({
@@ -142,16 +155,22 @@
     if (typeof window.rdv === "function") window.rdv();
   }
 
-  async function writeCloud(payload, expectedCloud, expectedExists) {
-    if (!db || !uid) throw new Error("尚未取得登入帳號");
-    const ref = db.collection("users").doc(uid)
+  async function writeCloud(payload, expectedCloud, expectedExists, user, version) {
+    const targetUid = user && user.uid;
+    if (!db || !targetUid) throw new Error("尚未取得登入帳號");
+    ensureCurrentSession(user, version);
+    const ref = db.collection("users").doc(targetUid)
       .collection("private").doc("appData");
 
     // Compare-and-write in one Firestore transaction. A second device may
     // have updated the document after the user last compared the two copies.
     // Never let an old local snapshot overwrite that newer cloud version.
     await db.runTransaction(async transaction => {
+      // A tab may switch accounts while a transaction is queued or retried.
+      // Check the authenticated session inside every transaction attempt.
+      ensureCurrentSession(user, version);
       const snapshot = await transaction.get(ref);
+      ensureCurrentSession(user, version);
       const exists = !!snapshot.exists;
       const current = exists ? snapshot.data().payload : null;
       if (exists !== !!expectedExists ||
@@ -167,7 +186,7 @@
     });
   }
 
-  function showConflict(local, cloud) {
+  function showConflict(local, cloud, user, version) {
     ready = false;
     applying = false;
     say("本機與雲端資料不同，已暫停同步；尚未覆寫任何資料", true);
@@ -180,21 +199,24 @@
     actions.style.cssText = "display:flex;flex-wrap:wrap;gap:6px;margin-top:8px";
     const keepLocal = makeButton("保留本機並更新雲端", async () => {
       if (!confirm("將本機資料寫入目前登入帳號的雲端，取代該帳號雲端版本。會先備份兩邊快照。確定？")) return;
+      if (!sessionIsCurrent(user, version)) return;
       if (!saveConflictBackup(local, cloud)) {
         say("備份失敗，已取消覆寫；請先使用 App 備份功能保存資料", true);
         return;
       }
       try {
-        await writeCloud(local, cloud, true);
+        await writeCloud(local, cloud, true, user, version);
+        ensureCurrentSession(user, version);
         ready = true;
         say("已保留本機資料並更新雲端；衝突快照已備份");
         updateApp();
       } catch (e) {
+        if (!sessionIsCurrent(user, version)) return;
         console.error(e);
         if (e && e.code === "sync/cloud-changed") {
           say("偵測到另一台裝置已更新雲端；本次覆寫已取消，正在重新讀取最新版本…", true);
           try {
-            await reconcileUserData(auth.currentUser);
+            await reconcileUserData(auth.currentUser, version);
           } catch (refreshError) {
             console.error(refreshError);
             say("雲端版本已變更且重新讀取失敗；本機資料與衝突快照仍保留，請重新比較", true);
@@ -206,24 +228,29 @@
     });
     const loadCloud = makeButton("載入雲端（先備份本機）", async () => {
       if (!confirm("將雲端資料載入並取代本機目前資料。會先備份兩邊快照。確定？")) return;
+      if (!sessionIsCurrent(user, version)) return;
       try {
-        const latest = await db.collection("users").doc(uid)
+        const latest = await db.collection("users").doc(user.uid)
           .collection("private").doc("appData").get();
+        ensureCurrentSession(user, version);
         const latestPayload = latest.exists ? latest.data().payload : null;
         if (!latest.exists || !valid(latestPayload) || !samePayload(latestPayload, cloud)) {
           say("雲端資料在比較後又有變動；尚未更動本機，正在重新比較最新版本…", true);
-          await reconcileUserData(auth.currentUser);
+          await reconcileUserData(auth.currentUser, version);
           return;
         }
       } catch (e) {
+        if (!sessionIsCurrent(user, version)) return;
         console.error("Cloud refresh before load failed:", e);
         say("重新確認雲端資料失敗，已取消載入；本機資料未變更", true);
         return;
       }
+      if (!sessionIsCurrent(user, version)) return;
       if (!saveConflictBackup(local, cloud)) {
         say("備份失敗，已取消載入；請先使用 App 備份功能保存資料", true);
         return;
       }
+      ensureCurrentSession(user, version);
       applyPayload(cloud);
       ready = true;
       say("已載入雲端資料；原本機資料與雲端快照已備份");
@@ -236,12 +263,14 @@
     message.append(details, actions);
   }
 
-  async function reconcileUserData(user) {
+  async function reconcileUserData(user, version) {
+    ensureCurrentSession(user, version);
     uid = user.uid;
     ready = false;
     const ref = db.collection("users").doc(uid)
       .collection("private").doc("appData");
     const snapshot = await ref.get();
+    ensureCurrentSession(user, version);
     const local = readLocal();
 
     if (snapshot.exists) {
@@ -263,20 +292,22 @@
         updateApp();
         return;
       }
-      showConflict(local, cloud);
+      showConflict(local, cloud, user, version);
       return;
     }
 
     // A new Google account has no appData document yet. Copy the current
     // local payload only after the user explicitly initiated Google login.
     try {
-      await writeCloud(local, null, false);
+      await writeCloud(local, null, false, user, version);
+      ensureCurrentSession(user, version);
     } catch (e) {
+      if (!sessionIsCurrent(user, version)) return;
       if (e && e.code === "sync/cloud-changed") {
         // Another device may have created the first document after our read.
         // Re-read it and present the normal conflict UI instead of failing
         // silently or attempting a blind second write.
-        await reconcileUserData(user);
+        await reconcileUserData(user, version);
         return;
       }
       throw e;
@@ -291,14 +322,16 @@
     if (!force && activeUid === user.uid) return;
     activeUid = user.uid;
     uid = user.uid;
+    const version = ++sessionVersion;
     ready = false;
     updateAuthControls(user);
     say(user.isAnonymous
       ? "匿名帳號已連線；可連結 Google 帳號以便跨裝置使用"
       : "Google 帳號已登入，正在比較本機與雲端資料…");
     try {
-      await reconcileUserData(user);
+      await reconcileUserData(user, version);
     } catch (e) {
+      if (!sessionIsCurrent(user, version)) return;
       console.error("Firebase data reconciliation error:", e);
       say("讀取雲端失敗：" + (e.code || e.message || String(e)), true);
     }
@@ -420,6 +453,7 @@
         // A sign-out in another tab must disable the old account context.
         // Do not silently create a new anonymous account after an established
         // session has been explicitly signed out.
+        sessionVersion += 1;
         activeUid = null;
         uid = null;
         ready = false;
