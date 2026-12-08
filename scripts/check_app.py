@@ -28,6 +28,8 @@ def check_inline_javascript() -> None:
         seen.add(value)
     if duplicates:
         fail("Duplicate HTML id attributes: " + ", ".join(sorted(duplicates)))
+    if """'+H+'" role="img" """ not in html:
+        fail("Stock chart SVG viewBox attribute is malformed")
     blocks = re.findall(r"<script\b([^>]*)>(.*?)</script\s*>", html, re.I | re.S)
     inline = [body for attrs, body in blocks if not re.search(r"\bsrc\s*=", attrs, re.I) and body.strip()]
     if not inline:
