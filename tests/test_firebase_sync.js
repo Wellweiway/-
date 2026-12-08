@@ -43,7 +43,7 @@ class FakeStorage {
 const clone = value => JSON.parse(JSON.stringify(value));
 const delay = () => new Promise(resolve => setTimeout(resolve, 0));
 
-function makeHarness({ local, cloudByUid, initialUser, googleUser, linkError, beforeTransaction, beforeRead, failStorageKey } = {}) {
+function makeHarness({ local, cloudByUid, initialUser, googleUser, linkError, beforeTransaction, beforeRead, beforeLink, failStorageKey } = {}) {
   const elements = [];
   const header = new FakeElement("header");
   const storage = new FakeStorage({
@@ -162,9 +162,12 @@ function makeHarness({ local, cloudByUid, initialUser, googleUser, linkError, be
     initialUser.linkWithPopup = async () => {
       // Firebase linkWithPopup keeps the existing anonymous UID and upgrades
       // that same user to a non-anonymous Google-linked account.
-      initialUser.isAnonymous = false;
-      initialUser.email = initialUser.email || "linked-google@example.com";
-      currentUser = initialUser;
+      if (beforeLink) await beforeLink();
+      if (currentUser && currentUser.uid === initialUser.uid) {
+        initialUser.isAnonymous = false;
+        initialUser.email = initialUser.email || "linked-google@example.com";
+        currentUser = initialUser;
+      }
       return { user: initialUser };
     };
   }
@@ -675,6 +678,55 @@ async function testSuccessfulGoogleLinkPreservesAnonymousUid() {
     "linking the same account must not create an account-switch backup");
 }
 
+async function testStaleGooglePopupResultCannotReactivateOldAccount() {
+  const local = {
+    hd: [{ code: "2330", shares: 10, avg: 900 }],
+    wl: ["2317"],
+    tg: { "2330": 1000 }
+  };
+  const anonymous = { uid: "anonymous-user", isAnonymous: true };
+  const google = { uid: "google-user", isAnonymous: false };
+  const cloud = {
+    hd: [{ code: "2330", shares: 30, avg: 760 }],
+    wl: ["2603"],
+    tg: { "2330": 1180 }
+  };
+  let releasePopup;
+  let popupStarted;
+  const started = new Promise(resolve => { popupStarted = resolve; });
+  const delayedPopup = new Promise(resolve => { releasePopup = resolve; });
+  const h = makeHarness({
+    local,
+    cloudByUid: { "anonymous-user": local, "google-user": cloud },
+    initialUser: anonymous,
+    googleUser: google,
+    beforeLink() {
+      popupStarted();
+      return delayedPopup;
+    }
+  });
+  await h.ready();
+
+  const link = h.findButton(h.authArea, "使用 Google 帳號保護／同步資料");
+  assert.ok(link);
+  const pendingLink = link.click();
+  await started;
+
+  // Another tab switches to an existing Google account while the popup is open.
+  h.emitAuthState(google);
+  await h.ready();
+  assert.match(h.message.textContent, /本機與雲端資料不同/);
+
+  // The old popup then resolves with the anonymous user's upgraded result.
+  // It must not make that old UID active again.
+  releasePopup();
+  await pendingLink;
+  assert.match(h.message.textContent, /本機與雲端資料不同/,
+    "a stale popup result must not replace the newly active account's conflict UI");
+  assert.deepEqual(h.cloud.get("google-user"), cloud);
+  assert.equal(h.writes.length, 0);
+}
+
 async function testExistingGoogleAccountSwitchCreatesPreLoginBackup() {
   const local = {
     hd: [{ code: "2330", shares: 10, avg: 900 }],
@@ -727,6 +779,7 @@ async function testExistingGoogleAccountSwitchCreatesPreLoginBackup() {
   await testCrossTabAccountSwitchUsesTheNewUid();
   await testCrossTabSignOutDisablesOldAccountActions();
   await testSuccessfulGoogleLinkPreservesAnonymousUid();
+  await testStaleGooglePopupResultCannotReactivateOldAccount();
   await testExistingGoogleAccountSwitchCreatesPreLoginBackup();
 
   // Retain lightweight source guards for destructive operations and required flow.
