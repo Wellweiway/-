@@ -82,7 +82,7 @@ details{margin-top:6px}summary{color:var(--ac);font-size:13px}
 <details class="card"><summary>備份與還原</summary><div class="mu">把自選、持股與目標價複製成文字,存進備忘錄;換手機或資料遺失時貼回來。</div><button class="btn sm" id="bx">產生備份文字</button><textarea id="bt" rows="5" style="width:100%;margin-top:8px;border-radius:12px;padding:8px;background:var(--bg);color:var(--fg);border:1px solid var(--bd)"></textarea><button class="btn sm" id="bi">用上方文字還原(會取代現有資料)</button></details>
 <div class="card mu">持股只存在這支手機的瀏覽器,不會上傳。清除網站資料或換手機會消失。Safari 與「加入主畫面」的 App 資料是分開的,請固定用其中一個。</div></section>
 <section id="d"><div class="card"><h2>資料狀態</h2><div id="st" class="mu">載入中…</div></div>
-<div class="card mu">同業估值參考價=收盤價×同市場同產業本益比中位數÷該股本益比,假設該股本益比回到同業水準,不是預測;產業用營收資料裡的分類,分類較粗,虧損股或同業少於 5 檔時不計算。限制:無盤中行情,不能做當沖訊號。歷史日線還在累積,技術面與回測目前不可用。上市 ETF 可查詢與試算(不進前 20 名);上櫃 ETF、權證、金融保險業財報未納入。上市個股法人買賣超沒有官方來源。EPS 欄位疑為年度累計值。</div></section>
+<div class="card mu">同業估值參考價=收盤價×同市場同產業本益比中位數÷該股本益比,假設該股本益比回到同業水準,不是預測;產業用營收資料裡的分類,分類較粗,虧損股或同業少於 5 檔時不計算。限制:無盤中行情,不能做當沖訊號。技術指標依目前可取得的最近 30 筆收盤價計算,資料不足時不顯示;目前沒有策略回測。上市 ETF 可查詢與試算(不進前 20 名);上櫃 ETF、權證、金融保險業財報未納入。上市個股三大法人買賣超以 TWSE 官方 T86 報表為來源,實際資料日期可能晚於行情日;報表尚未發布或資料不可用時暫不顯示。上櫃法人資料依 TPEx 官方資料日期顯示。EPS 欄位疑為年度累計值。</div></section>
 </main>
 <nav><button class="on" data-t="w"><b>⭐</b>自選</button><button data-t="h"><b>💼</b>持股</button><button data-t="c"><b>🗻</b>分析</button><button data-t="r"><b>🌸</b>前20名</button><button data-t="d"><b>📜</b>資料</button></nav>
 <script src="costs.js"></script>
