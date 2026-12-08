@@ -1,27 +1,69 @@
-
 (function () {
   "use strict";
 
+  const BACKUP_KEY = "stockAppState.syncConflictBackup.v1";
+  const ACCOUNT_BACKUP_KEY = "stockAppState.preGoogleLoginBackup.v1";
   const box = document.createElement("div");
   box.id = "cloudSyncStatus";
   box.style.cssText =
-    "margin:10px 12px;padding:10px 14px;border:1px solid #d8c9ad;border-radius:12px;background:#fffaf0;color:#554b3d;font-size:13px";
-  box.textContent = "雲端同步：準備連線中…";
+    "margin:10px 12px;padding:10px 14px;border:1px solid #2c3441;border-radius:12px;background:#1c222d;color:#ece8df;font-size:13px";
+  const message = document.createElement("div");
+  message.id = "cloudSyncMessage";
+  message.textContent = "雲端同步：準備連線中…";
+  const authArea = document.createElement("div");
+  authArea.id = "cloudSyncAuth";
+  authArea.style.cssText = "display:flex;flex-wrap:wrap;gap:8px;margin-top:8px";
+  box.append(message, authArea);
 
   const header = document.querySelector("header");
   if (header) header.insertAdjacentElement("afterend", box);
 
-  const say = (message, error) => {
-    box.textContent = "雲端同步：" + message;
-    box.style.color = error ? "#b3261e" : "#554b3d";
-  };
-
   const keys = ["hd", "wl", "tg"];
   let db = null;
+  let auth = null;
   let uid = null;
+  let activeUid = null;
   let ready = false;
   let applying = false;
-  let timer = null;
+  let starting = false;
+  let sessionVersion = 0;
+
+  const say = (text, error) => {
+    message.textContent = "雲端同步：" + text;
+    message.style.color = error ? "#ff8a80" : "#ece8df";
+  };
+
+  function makeButton(label, handler, disabled) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = label;
+    button.disabled = !!disabled;
+    button.style.cssText =
+      "padding:8px 11px;border:1px solid #8fb8d4;border-radius:9px;background:#263746;color:#ece8df;font-size:13px";
+    button.addEventListener("click", handler);
+    return button;
+  }
+
+  function updateAuthControls(user) {
+    authArea.replaceChildren();
+    if (!user) {
+      authArea.append(makeButton("重新連線", start, false));
+      return;
+    }
+    if (user.isAnonymous) {
+      authArea.append(makeButton("使用 Google 帳號保護／同步資料", linkGoogle, false));
+      const note = document.createElement("span");
+      note.textContent = "目前為此裝置的匿名帳號；連結成功會保留原帳號 UID 與雲端資料。";
+      note.style.cssText = "align-self:center;color:#a59d90;font-size:12px";
+      authArea.append(note);
+    } else {
+      const account = document.createElement("span");
+      account.textContent = "Google 帳號：" + (user.email || "已登入");
+      account.style.cssText = "align-self:center;color:#7fd49a;font-size:12px";
+      authArea.append(account);
+      authArea.append(makeButton("重新比較雲端資料", () => activateUser(user, true), false));
+    }
+  }
 
   function readLocal() {
     return {
@@ -32,7 +74,7 @@
   }
 
   function valid(p) {
-    return p &&
+    return !!p &&
       Array.isArray(p.hd) &&
       Array.isArray(p.wl) &&
       p.tg &&
@@ -40,96 +82,423 @@
       !Array.isArray(p.tg);
   }
 
-  async function saveCloud() {
-    if (!ready || applying) return;
+  function hasData(p) {
+    return p.hd.length > 0 || p.wl.length > 0 ||
+      Object.keys(p.tg).length > 0;
+  }
 
+  function comparable(p) {
+    const targets = {};
+    Object.keys(p.tg).sort().forEach(k => { targets[k] = p.tg[k]; });
+    return JSON.stringify({ hd: p.hd, wl: p.wl, tg: targets });
+  }
+
+  function samePayload(a, b) {
+    return comparable(a) === comparable(b);
+  }
+
+  function sessionIsCurrent(user, version) {
+    return !!user && version === sessionVersion && activeUid === user.uid &&
+      !!auth && !!auth.currentUser && auth.currentUser.uid === user.uid;
+  }
+
+  function ensureCurrentSession(user, version) {
+    if (sessionIsCurrent(user, version)) return;
+    const error = new Error("登入帳號已切換；舊帳號操作已取消");
+    error.code = "sync/stale-session";
+    throw error;
+  }
+
+  function saveConflictBackup(local, cloud) {
     try {
-      await db.collection("users").doc(uid)
-        .collection("private").doc("appData")
-        .set({
-          payload: readLocal(),
-          updatedAt: firebase.firestore.FieldValue.serverTimestamp()
-        });
-
-      say("同步成功");
+      localStorage.setItem(BACKUP_KEY, JSON.stringify({
+        savedAt: new Date().toISOString(),
+        local: local,
+        cloud: cloud
+      }));
+      return true;
     } catch (e) {
-      console.error(e);
-      say("同步失敗，手機資料仍保留，請檢查網路或資料庫規則", true);
+      console.error("Conflict backup failed:", e);
+      return false;
     }
   }
 
-  function scheduleSave() {
-    if (!ready || applying) return;
-    clearTimeout(timer);
-    timer = setTimeout(saveCloud, 800);
+  function saveAccountSwitchBackup(user) {
+    try {
+      localStorage.setItem(ACCOUNT_BACKUP_KEY, JSON.stringify({
+        savedAt: new Date().toISOString(),
+        previousUid: user && user.uid ? user.uid : null,
+        previousAccountWasAnonymous: !!(user && user.isAnonymous),
+        local: readLocal()
+      }));
+      return true;
+    } catch (e) {
+      console.error("Pre-login backup failed:", e);
+      return false;
+    }
+  }
+
+  function applyPayload(payload) {
+    applying = true;
+    try {
+      keys.forEach(key => {
+        localStorage.setItem(key, JSON.stringify(payload[key]));
+      });
+    } finally {
+      applying = false;
+    }
+  }
+
+  function updateApp() {
+    if (typeof window.rw === "function") window.rw();
+    if (typeof window.rh === "function") window.rh();
+    if (typeof window.rdv === "function") window.rdv();
+  }
+
+  async function writeCloud(payload, expectedCloud, expectedExists, user, version) {
+    const targetUid = user && user.uid;
+    if (!db || !targetUid) throw new Error("尚未取得登入帳號");
+    ensureCurrentSession(user, version);
+    const ref = db.collection("users").doc(targetUid)
+      .collection("private").doc("appData");
+
+    // Compare-and-write in one Firestore transaction. A second device may
+    // have updated the document after the user last compared the two copies.
+    // Never let an old local snapshot overwrite that newer cloud version.
+    await db.runTransaction(async transaction => {
+      // A tab may switch accounts while a transaction is queued or retried.
+      // Check the authenticated session inside every transaction attempt.
+      ensureCurrentSession(user, version);
+      const snapshot = await transaction.get(ref);
+      ensureCurrentSession(user, version);
+      const exists = !!snapshot.exists;
+      const current = exists ? snapshot.data().payload : null;
+      if (exists !== !!expectedExists ||
+          (exists && (!valid(current) || !samePayload(current, expectedCloud)))) {
+        const conflict = new Error("雲端資料在比較後又被其他裝置更新；為避免覆蓋，這次寫入已取消");
+        conflict.code = "sync/cloud-changed";
+        throw conflict;
+      }
+      transaction.set(ref, {
+        payload: payload,
+        updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+      });
+    });
+  }
+
+  function showConflict(local, cloud, user, version) {
+    ready = false;
+    applying = false;
+    say("本機與雲端資料不同，已暫停同步；尚未覆寫任何資料", true);
+
+    const details = document.createElement("div");
+    details.style.cssText = "margin-top:8px;color:#e8b25e";
+    details.textContent =
+      "為避免覆蓋持股、自選或目標價，請選擇資料來源。執行前會先把兩邊快照保存在本機備份鍵。";
+    const actions = document.createElement("div");
+    actions.style.cssText = "display:flex;flex-wrap:wrap;gap:6px;margin-top:8px";
+    const keepLocal = makeButton("保留本機並更新雲端", async () => {
+      if (!confirm("將本機資料寫入目前登入帳號的雲端，取代該帳號雲端版本。會先備份兩邊快照。確定？")) return;
+      if (!sessionIsCurrent(user, version)) return;
+      if (!saveConflictBackup(local, cloud)) {
+        say("備份失敗，已取消覆寫；請先使用 App 備份功能保存資料", true);
+        return;
+      }
+      try {
+        await writeCloud(local, cloud, true, user, version);
+        ensureCurrentSession(user, version);
+        ready = true;
+        say("已保留本機資料並更新雲端；衝突快照已備份");
+        updateApp();
+      } catch (e) {
+        if (!sessionIsCurrent(user, version)) return;
+        console.error(e);
+        if (e && e.code === "sync/cloud-changed") {
+          say("偵測到另一台裝置已更新雲端；本次覆寫已取消，正在重新讀取最新版本…", true);
+          try {
+            await reconcileUserData(auth.currentUser, version);
+          } catch (refreshError) {
+            console.error(refreshError);
+            say("雲端版本已變更且重新讀取失敗；本機資料與衝突快照仍保留，請重新比較", true);
+          }
+          return;
+        }
+        say("更新雲端失敗；本機資料與衝突快照仍保留", true);
+      }
+    });
+    const loadCloud = makeButton("載入雲端（先備份本機）", async () => {
+      if (!confirm("將雲端資料載入並取代本機目前資料。會先備份兩邊快照。確定？")) return;
+      if (!sessionIsCurrent(user, version)) return;
+      try {
+        const latest = await db.collection("users").doc(user.uid)
+          .collection("private").doc("appData").get();
+        ensureCurrentSession(user, version);
+        const latestPayload = latest.exists ? latest.data().payload : null;
+        if (!latest.exists || !valid(latestPayload) || !samePayload(latestPayload, cloud)) {
+          say("雲端資料在比較後又有變動；尚未更動本機，正在重新比較最新版本…", true);
+          await reconcileUserData(auth.currentUser, version);
+          return;
+        }
+      } catch (e) {
+        if (!sessionIsCurrent(user, version)) return;
+        console.error("Cloud refresh before load failed:", e);
+        say("重新確認雲端資料失敗，已取消載入；本機資料未變更", true);
+        return;
+      }
+      if (!sessionIsCurrent(user, version)) return;
+      if (!saveConflictBackup(local, cloud)) {
+        say("備份失敗，已取消載入；請先使用 App 備份功能保存資料", true);
+        return;
+      }
+      ensureCurrentSession(user, version);
+      applyPayload(cloud);
+      ready = true;
+      say("已載入雲端資料；原本機資料與雲端快照已備份");
+      updateApp();
+    });
+    const later = makeButton("先不要同步", () => {
+      say("已暫停同步；本機與雲端資料均未覆寫", true);
+    });
+    actions.append(keepLocal, loadCloud, later);
+    message.append(details, actions);
+  }
+
+  async function reconcileUserData(user, version) {
+    ensureCurrentSession(user, version);
+    uid = user.uid;
+    ready = false;
+    const ref = db.collection("users").doc(uid)
+      .collection("private").doc("appData");
+    const snapshot = await ref.get();
+    ensureCurrentSession(user, version);
+    const local = readLocal();
+
+    if (snapshot.exists) {
+      const cloud = snapshot.data().payload;
+      if (!valid(cloud)) {
+        say("雲端資料格式不符，已暫停同步；沒有覆寫本機或雲端資料", true);
+        return;
+      }
+      if (!hasData(local)) {
+        applyPayload(cloud);
+        ready = true;
+        say("已載入此帳號的雲端資料");
+        updateApp();
+        return;
+      }
+      if (samePayload(local, cloud)) {
+        ready = true;
+        say("本機與此帳號的雲端資料一致");
+        updateApp();
+        return;
+      }
+      showConflict(local, cloud, user, version);
+      return;
+    }
+
+    // A new Google account has no appData document yet. Copy the current
+    // local payload only after the user explicitly initiated Google login.
+    try {
+      await writeCloud(local, null, false, user, version);
+      ensureCurrentSession(user, version);
+    } catch (e) {
+      if (!sessionIsCurrent(user, version)) return;
+      if (e && e.code === "sync/cloud-changed") {
+        // Another device may have created the first document after our read.
+        // Re-read it and present the normal conflict UI instead of failing
+        // silently or attempting a blind second write.
+        await reconcileUserData(user, version);
+        return;
+      }
+      throw e;
+    }
+    ready = true;
+    say("此帳號尚無雲端資料；已建立首次備份");
+    updateApp();
+  }
+
+  async function activateUser(user, force) {
+    if (!user) return;
+    if (!force && activeUid === user.uid) return;
+    activeUid = user.uid;
+    uid = user.uid;
+    const version = ++sessionVersion;
+    ready = false;
+    updateAuthControls(user);
+    say(user.isAnonymous
+      ? "匿名帳號已連線；可連結 Google 帳號以便跨裝置使用"
+      : "Google 帳號已登入，正在比較本機與雲端資料…");
+    try {
+      await reconcileUserData(user, version);
+    } catch (e) {
+      if (!sessionIsCurrent(user, version)) return;
+      console.error("Firebase data reconciliation error:", e);
+      say("讀取雲端失敗：" + (e.code || e.message || String(e)), true);
+    }
+  }
+
+  function authErrorText(e) {
+    const code = e && e.code ? e.code : "";
+    if (code === "auth/api-key-not-valid.-please-pass-a-valid-api-key.") {
+      return "Firebase API Key 無效或未授權；Google 登入尚未完成，請先在 Firebase／Google Cloud 檢查既有 Web API Key。程式沒有修改金鑰。";
+    }
+    if (code === "auth/operation-not-allowed") {
+      return "Firebase 尚未啟用 Google 登入提供者；請在 Authentication → Sign-in method 啟用 Google。";
+    }
+    if (code === "auth/popup-blocked") return "登入視窗被瀏覽器封鎖；請允許此網站開啟彈出視窗後重試。";
+    if (code === "auth/popup-closed-by-user") return "你已關閉登入視窗，資料沒有變更。";
+    if (code === "auth/unauthorized-domain") return "目前網站網域尚未加入 Firebase Authentication 的授權網域。";
+    return code || (e && e.message) || String(e);
+  }
+
+  async function linkGoogle() {
+    if (!auth || !auth.currentUser) {
+      say("尚未取得目前登入帳號，請重新整理後再試", true);
+      return;
+    }
+    const current = auth.currentUser;
+    if (!current.isAnonymous) {
+      updateAuthControls(current);
+      say("目前已使用 Google 帳號登入");
+      return;
+    }
+    const provider = new firebase.auth.GoogleAuthProvider();
+    provider.setCustomParameters({ prompt: "select_account" });
+    try {
+      say("正在開啟 Google 登入視窗…");
+      const result = await current.linkWithPopup(provider);
+      // The popup can remain open while another tab changes the persisted
+      // account. Never reactivate its stale result over the newer session.
+      if (!auth.currentUser || auth.currentUser.uid !== result.user.uid) return;
+      activeUid = null;
+      await activateUser(result.user, true);
+      // activateUser may intentionally pause on a local/cloud conflict or
+      // a read/write error. Do not replace that actionable status with a
+      // generic "success" message merely because Auth linking succeeded.
+      if (ready) {
+        say("Google 已連結成功；原匿名帳號 UID 與雲端資料均保留");
+      }
+    } catch (e) {
+      if (!auth.currentUser || auth.currentUser.uid !== current.uid) return;
+      console.error("Google account linking error:", e);
+      if (e && e.code === "auth/credential-already-in-use") {
+        const credential = firebase.auth.GoogleAuthProvider.credentialFromError(e);
+        if (!credential) {
+          say("這個 Google 帳號已連結其他 Firebase 帳號，無法取得安全登入憑證；本機與原匿名帳號均未變更", true);
+          return;
+        }
+        if (!saveAccountSwitchBackup(current)) {
+          say("登入前本機備份失敗，已取消帳號切換；原帳號未變更", true);
+          return;
+        }
+        const proceed = confirm(
+          "這個 Google 帳號已經有自己的台股研究雲端帳號。\n\n" +
+          "接下來會切換到該 Google 帳號，並先比較本機與該帳號雲端資料；不同時會暫停同步，讓你選擇保留哪一邊。\n\n" +
+          "目前匿名帳號的本機資料已先備份在此裝置；匿名帳號雲端資料不會刪除。要繼續登入這個 Google 帳號嗎？"
+        );
+        if (!proceed) {
+          say("已取消切換；仍使用原匿名帳號，本機資料未變更");
+          return;
+        }
+        try {
+          // The persistent Auth observer below handles the account transition.
+          // Avoid a second concurrent reconciliation for the same new user.
+          await auth.signInWithCredential(credential);
+        } catch (signError) {
+          console.error(signError);
+          say("切換 Google 帳號失敗：" + authErrorText(signError) + "；登入前本機快照仍保留", true);
+        }
+        return;
+      }
+      say("Google 登入／連結失敗：" + authErrorText(e), true);
+    }
+  }
+
+  async function waitForRestoredUser() {
+    return new Promise((resolve, reject) => {
+      let firstStateResolved = false;
+      let requestedAnonymousLogin = false;
+
+      // Keep observing auth changes after the initial restore. Firebase Auth
+      // persistence is shared across tabs; another tab may switch accounts.
+      // Without this observer, this tab could keep writing with a stale UID.
+      auth.onAuthStateChanged(user => {
+        if (user) {
+          if (!firstStateResolved) {
+            firstStateResolved = true;
+            resolve(user);
+            return;
+          }
+
+          if (activeUid !== user.uid) {
+            activeUid = null;
+            activateUser(user, true);
+          } else {
+            updateAuthControls(user);
+          }
+          return;
+        }
+
+        if (!firstStateResolved) {
+          if (!requestedAnonymousLogin) {
+            requestedAnonymousLogin = true;
+            auth.signInAnonymously().catch(error => {
+              if (!firstStateResolved) reject(error);
+              else {
+                console.error("Anonymous re-authentication error:", error);
+                say("重新登入失敗：" + authErrorText(error), true);
+                updateAuthControls(null);
+              }
+            });
+          }
+          return;
+        }
+
+        // A sign-out in another tab must disable the old account context.
+        // Do not silently create a new anonymous account after an established
+        // session has been explicitly signed out.
+        sessionVersion += 1;
+        activeUid = null;
+        uid = null;
+        ready = false;
+        updateAuthControls(null);
+        say("帳號已登出；本機資料保留，請重新連線後再比較", true);
+      }, error => {
+        if (!firstStateResolved) {
+          reject(error);
+        } else {
+          console.error("Firebase Auth state observer error:", error);
+          say("登入狀態監聽失敗：" + authErrorText(error), true);
+        }
+      });
+    });
   }
 
   async function start() {
+    if (starting) return;
+    starting = true;
     try {
       if (!window.firebaseConfig || !window.firebase) {
         throw new Error("Firebase 設定或 SDK 未載入");
       }
-
       const app = firebase.apps.length
         ? firebase.app()
         : firebase.initializeApp(window.firebaseConfig);
-
+      auth = app.auth();
       db = app.firestore();
-
-      await app.auth().signInAnonymously();
-      uid = app.auth().currentUser.uid;
-
-      const ref = db.collection("users").doc(uid)
-        .collection("private").doc("appData");
-
-      const snapshot = await ref.get();
-
-      applying = true;
-
-      if (snapshot.exists && valid(snapshot.data().payload)) {
-        const p = snapshot.data().payload;
-
-        keys.forEach(key => {
-          localStorage.setItem(key, JSON.stringify(p[key]));
-        });
-
-        say("已載入雲端資料");
-      } else {
-        await ref.set({
-          payload: readLocal(),
-          updatedAt: firebase.firestore.FieldValue.serverTimestamp()
-        });
-
-        say("首次備份完成");
-      }
-
-      applying = false;
-      ready = true;
-
-      // 更新原 App 畫面
-      if (typeof window.rw === "function") window.rw();
-      if (typeof window.rh === "function") window.rh();
-      if (typeof window.rdv === "function") window.rdv();
-
+      await auth.setPersistence(firebase.auth.Auth.Persistence.LOCAL);
+      const user = await waitForRestoredUser();
+      await activateUser(user, true);
     } catch (e) {
       applying = false;
       console.error("Firebase sync error:", e);
-      
-say("錯誤：" + (e.code || e.message || String(e)), true);
-
+      say("連線失敗：" + authErrorText(e), true);
+      authArea.replaceChildren(makeButton("重新連線", start, false));
+    } finally {
+      starting = false;
     }
   }
 
-  // 監聽原 App 對 localStorage 的寫入
-  const originalSetItem = Storage.prototype.setItem;
-
-  Storage.prototype.setItem = function (key, value) {
-    originalSetItem.call(this, key, value);
-
-    if (this === localStorage && keys.includes(key)) {
-      scheduleSave();
-    }
-  };
 
   start();
 })();

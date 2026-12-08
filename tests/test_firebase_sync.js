@@ -1,0 +1,794 @@
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const vm = require("node:vm");
+
+const source = fs.readFileSync("firebase-sync.js", "utf8");
+const html = fs.readFileSync("index.html", "utf8");
+
+class FakeElement {
+  constructor(tag = "div") {
+    this.tagName = tag;
+    this.children = [];
+    this.listeners = {};
+    this.style = {};
+    this.disabled = false;
+    this._text = "";
+    this.id = "";
+  }
+  set textContent(value) {
+    this._text = String(value);
+    this.children = [];
+  }
+  get textContent() {
+    return this._text + this.children.map(child => child.textContent || "").join("");
+  }
+  append(...items) { this.children.push(...items); }
+  replaceChildren(...items) { this.children = [...items]; }
+  insertAdjacentElement(_where, element) { this.children.push(element); }
+  addEventListener(name, callback) { this.listeners[name] = callback; }
+  async click() {
+    if (this.disabled) throw new Error("Attempted to click a disabled control");
+    if (this.listeners.click) return await this.listeners.click();
+  }
+}
+
+class FakeStorage {
+  constructor(initial = {}) {
+    this.values = new Map(Object.entries(initial));
+  }
+  getItem(key) { return this.values.has(key) ? this.values.get(key) : null; }
+  setItem(key, value) { this.values.set(String(key), String(value)); }
+}
+
+const clone = value => JSON.parse(JSON.stringify(value));
+const delay = () => new Promise(resolve => setTimeout(resolve, 0));
+
+function makeHarness({ local, cloudByUid, initialUser, googleUser, linkError, beforeTransaction, beforeRead, beforeLink, failStorageKey } = {}) {
+  const elements = [];
+  const header = new FakeElement("header");
+  const storage = new FakeStorage({
+    hd: JSON.stringify(local?.hd || []),
+    wl: JSON.stringify(local?.wl || []),
+    tg: JSON.stringify(local?.tg || {})
+  });
+  if (failStorageKey) {
+    const originalSetItem = storage.setItem.bind(storage);
+    storage.setItem = (key, value) => {
+      if (key === failStorageKey) throw new Error("simulated storage quota failure");
+      originalSetItem(key, value);
+    };
+  }
+  const cloud = new Map(Object.entries(cloudByUid || {}).map(([uid, payload]) => [uid, clone(payload)]));
+  const writes = [];
+  const prompts = [];
+  let currentUser = initialUser;
+  const authListeners = new Set();
+  const emitAuthState = user => {
+    currentUser = user;
+    for (const callback of authListeners) queueMicrotask(() => callback(user));
+  };
+
+  const auth = {
+    get currentUser() { return currentUser; },
+    async setPersistence(value) { assert.equal(value, "local"); },
+    onAuthStateChanged(callback) {
+      authListeners.add(callback);
+      queueMicrotask(() => callback(initialUser || null));
+      return () => authListeners.delete(callback);
+    },
+    async signInWithCredential(credential) {
+      assert.equal(credential, "test-google-credential");
+      currentUser = googleUser;
+      emitAuthState(googleUser);
+      return { user: googleUser };
+    },
+    async signInAnonymously() {
+      currentUser = initialUser;
+      emitAuthState(initialUser);
+      return { user: initialUser };
+    }
+  };
+
+  const db = {
+    collection(collectionName) {
+      assert.equal(collectionName, "users");
+      return {
+        doc(uid) {
+          return {
+            collection(subcollection) {
+              assert.equal(subcollection, "private");
+              return {
+                doc(documentName) {
+                  assert.equal(documentName, "appData");
+                  return {
+                    uid,
+                    async get() {
+                      if (beforeRead) await beforeRead(uid);
+                      const payload = cloud.get(uid);
+                      return {
+                        exists: payload !== undefined,
+                        data: () => ({ payload: clone(payload) })
+                      };
+                    }
+                  };
+                }
+              };
+            }
+          };
+        }
+      };
+    },
+    async runTransaction(callback) {
+      if (beforeTransaction) await beforeTransaction(cloud);
+      return callback({
+        async get(ref) {
+          const payload = cloud.get(ref.uid);
+          return {
+            exists: payload !== undefined,
+            data: () => ({ payload: clone(payload) })
+          };
+        },
+        set(ref, value) {
+          writes.push({ uid: ref.uid, payload: clone(value.payload) });
+          cloud.set(ref.uid, clone(value.payload));
+        }
+      });
+    }
+  };
+
+  function GoogleAuthProvider() {
+    this.setCustomParameters = () => {};
+  }
+  GoogleAuthProvider.credentialFromError = error =>
+    error.code === "auth/credential-already-in-use" ? "test-google-credential" : null;
+
+  const firebaseAuth = function () { return auth; };
+  firebaseAuth.GoogleAuthProvider = GoogleAuthProvider;
+  firebaseAuth.Auth = { Persistence: { LOCAL: "local" } };
+
+  const firebase = {
+    apps: [],
+    auth: firebaseAuth,
+    firestore: { FieldValue: { serverTimestamp: () => "test-server-timestamp" } },
+    initializeApp() {
+      const app = { auth: () => auth, firestore: () => db };
+      this.apps.push(app);
+      return app;
+    },
+    app() { return this.apps[0]; }
+  };
+
+  if (initialUser && initialUser.isAnonymous) {
+    initialUser.linkWithPopup = async () => {
+      // Firebase linkWithPopup keeps the existing anonymous UID and upgrades
+      // that same user to a non-anonymous Google-linked account.
+      if (beforeLink) await beforeLink();
+      if (currentUser && currentUser.uid === initialUser.uid) {
+        initialUser.isAnonymous = false;
+        initialUser.email = initialUser.email || "linked-google@example.com";
+        currentUser = initialUser;
+      }
+      return { user: initialUser };
+    };
+  }
+
+  if (initialUser && linkError) {
+    initialUser.linkWithPopup = async () => { throw linkError; };
+  }
+
+  const document = {
+    querySelector(selector) {
+      assert.equal(selector, "header");
+      return header;
+    },
+    createElement(tag) {
+      const element = new FakeElement(tag);
+      elements.push(element);
+      return element;
+    }
+  };
+
+  const context = vm.createContext({
+    window: { firebaseConfig: { projectId: "test-project" }, firebase },
+    firebase,
+    document,
+    Storage: FakeStorage,
+    localStorage: storage,
+    confirm(message) { prompts.push(message); return true; },
+    setTimeout,
+    clearTimeout,
+    console: { error() {}, log() {} },
+    queueMicrotask,
+    Promise,
+    JSON,
+    Date
+  });
+
+  vm.runInContext(source, context, { filename: "firebase-sync.js" });
+
+  const statusBox = header.children[0];
+  const message = statusBox.children[0];
+  const authArea = statusBox.children[1];
+
+  function findButton(root, label) {
+    const stack = [...root.children];
+    while (stack.length) {
+      const item = stack.shift();
+      if (item.tagName === "button" && item.textContent === label) return item;
+      stack.push(...(item.children || []));
+    }
+    return null;
+  }
+
+  return {
+    storage, cloud, writes, prompts, message, authArea, findButton, emitAuthState,
+    async ready() { await delay(); await delay(); }
+  };
+}
+
+async function testConflictDoesNotSilentlyOverwrite() {
+  const local = {
+    hd: [{ code: "2330", shares: 10, avg: 900 }],
+    wl: ["2317"],
+    tg: { "2330": 1000 }
+  };
+  const cloudPayload = {
+    hd: [{ code: "2330", shares: 20, avg: 800 }],
+    wl: ["2454"],
+    tg: { "2330": 1100 }
+  };
+  const user = { uid: "google-user", isAnonymous: false, email: "test@example.com" };
+  const h = makeHarness({ local, cloudByUid: { "google-user": cloudPayload }, initialUser: user });
+  await h.ready();
+
+  assert.match(h.message.textContent, /本機與雲端資料不同/);
+  assert.equal(h.writes.length, 0, "a detected conflict must not write to Firestore");
+  assert.deepEqual(JSON.parse(h.storage.getItem("hd")), local.hd);
+  assert.deepEqual(JSON.parse(h.storage.getItem("wl")), local.wl);
+  assert.deepEqual(JSON.parse(h.storage.getItem("tg")), local.tg);
+
+  const later = h.findButton(h.message, "先不要同步");
+  assert.ok(later, "conflict UI must offer a do-nothing choice");
+  await later.click();
+  assert.equal(h.writes.length, 0);
+  assert.deepEqual(h.cloud.get("google-user"), cloudPayload);
+}
+
+async function testConflictBackupFailurePreventsCloudWrite() {
+  const local = {
+    hd: [{ code: "2330", shares: 10, avg: 900 }],
+    wl: ["2317"],
+    tg: { "2330": 1000 }
+  };
+  const cloudPayload = {
+    hd: [{ code: "2330", shares: 20, avg: 800 }],
+    wl: ["2454"],
+    tg: { "2330": 1100 }
+  };
+  const user = { uid: "google-user", isAnonymous: false };
+  const h = makeHarness({
+    local,
+    cloudByUid: { "google-user": cloudPayload },
+    initialUser: user,
+    failStorageKey: "stockAppState.syncConflictBackup.v1"
+  });
+  await h.ready();
+
+  const keepLocal = h.findButton(h.message, "保留本機並更新雲端");
+  assert.ok(keepLocal);
+  await keepLocal.click();
+
+  assert.equal(h.writes.length, 0,
+    "the app must refuse to overwrite cloud data when its safety backup cannot be saved");
+  assert.deepEqual(h.cloud.get("google-user"), cloudPayload);
+  assert.deepEqual(JSON.parse(h.storage.getItem("hd")), local.hd);
+  assert.match(h.message.textContent, /備份失敗，已取消覆寫/);
+}
+
+async function testExplicitKeepLocalBacksUpBothSidesBeforeWrite() {
+  const local = {
+    hd: [{ code: "2330", shares: 10, avg: 900 }],
+    wl: ["2317"],
+    tg: { "2330": 1000 }
+  };
+  const cloudPayload = {
+    hd: [{ code: "2330", shares: 20, avg: 800 }],
+    wl: ["2454"],
+    tg: { "2330": 1100 }
+  };
+  const user = { uid: "google-user", isAnonymous: false };
+  const h = makeHarness({ local, cloudByUid: { "google-user": cloudPayload }, initialUser: user });
+  await h.ready();
+
+  const keepLocal = h.findButton(h.message, "保留本機並更新雲端");
+  assert.ok(keepLocal);
+  await keepLocal.click();
+
+  const backup = JSON.parse(h.storage.getItem("stockAppState.syncConflictBackup.v1"));
+  assert.deepEqual(backup.local, local);
+  assert.deepEqual(backup.cloud, cloudPayload);
+  assert.deepEqual(h.cloud.get("google-user"), local);
+  assert.equal(h.writes.length, 1);
+  assert.match(h.message.textContent, /已保留本機資料並更新雲端/);
+}
+
+async function testConcurrentCloudUpdateIsNeverOverwritten() {
+  const local = {
+    hd: [{ code: "2330", shares: 10, avg: 900 }],
+    wl: ["2317"],
+    tg: { "2330": 1000 }
+  };
+  const comparedCloud = {
+    hd: [{ code: "2330", shares: 20, avg: 800 }],
+    wl: ["2454"],
+    tg: { "2330": 1100 }
+  };
+  const newerCloud = {
+    hd: [{ code: "2330", shares: 35, avg: 750 }],
+    wl: ["2603"],
+    tg: { "2330": 1200 }
+  };
+  const user = { uid: "google-user", isAnonymous: false };
+  let changed = false;
+  const h = makeHarness({
+    local,
+    cloudByUid: { "google-user": comparedCloud },
+    initialUser: user,
+    beforeTransaction(cloud) {
+      if (changed) return;
+      changed = true;
+      // Simulate another device writing after the comparison UI was shown,
+      // but immediately before this device's Firestore transaction reads.
+      cloud.set("google-user", clone(newerCloud));
+    }
+  });
+  await h.ready();
+
+  const keepLocal = h.findButton(h.message, "保留本機並更新雲端");
+  assert.ok(keepLocal);
+  await keepLocal.click();
+
+  assert.deepEqual(h.cloud.get("google-user"), newerCloud,
+    "a newer cloud version from another device must never be overwritten");
+  assert.equal(h.writes.length, 0,
+    "transaction must abort without writing when the cloud changed after comparison");
+  assert.match(h.message.textContent, /本機與雲端資料不同/,
+    "the UI must refresh and present the newly observed conflict");
+  const backup = JSON.parse(h.storage.getItem("stockAppState.syncConflictBackup.v1"));
+  assert.deepEqual(backup.local, local);
+  assert.deepEqual(backup.cloud, comparedCloud);
+}
+
+async function testExplicitLoadCloudBacksUpBeforeReplacingLocal() {
+  const local = {
+    hd: [{ code: "2330", shares: 10, avg: 900 }],
+    wl: ["2317"],
+    tg: { "2330": 1000 }
+  };
+  const cloudPayload = {
+    hd: [{ code: "2330", shares: 20, avg: 800 }],
+    wl: ["2454"],
+    tg: { "2330": 1100 }
+  };
+  const user = { uid: "google-user", isAnonymous: false };
+  const h = makeHarness({ local, cloudByUid: { "google-user": cloudPayload }, initialUser: user });
+  await h.ready();
+
+  const loadCloud = h.findButton(h.message, "載入雲端（先備份本機）");
+  assert.ok(loadCloud);
+  await loadCloud.click();
+
+  const backup = JSON.parse(h.storage.getItem("stockAppState.syncConflictBackup.v1"));
+  assert.deepEqual(backup.local, local);
+  assert.deepEqual(backup.cloud, cloudPayload);
+  assert.deepEqual(JSON.parse(h.storage.getItem("hd")), cloudPayload.hd);
+  assert.deepEqual(JSON.parse(h.storage.getItem("wl")), cloudPayload.wl);
+  assert.deepEqual(JSON.parse(h.storage.getItem("tg")), cloudPayload.tg);
+  assert.equal(h.writes.length, 0, "loading cloud must not write over the cloud copy");
+}
+
+async function testSimultaneousFirstCloudCreationBecomesConflict() {
+  const local = {
+    hd: [{ code: "2330", shares: 10, avg: 900 }],
+    wl: ["2317"],
+    tg: { "2330": 1000 }
+  };
+  const firstCloud = {
+    hd: [{ code: "2330", shares: 18, avg: 850 }],
+    wl: ["2454"],
+    tg: { "2330": 1080 }
+  };
+  const user = { uid: "google-user", isAnonymous: false };
+  let created = false;
+  const h = makeHarness({
+    local,
+    cloudByUid: {},
+    initialUser: user,
+    beforeTransaction(cloud) {
+      if (created) return;
+      created = true;
+      // Another device creates appData between our initial missing-doc read
+      // and the transaction's compare-and-create operation.
+      cloud.set("google-user", clone(firstCloud));
+    }
+  });
+  await h.ready();
+
+  assert.deepEqual(h.cloud.get("google-user"), firstCloud,
+    "the first device must not overwrite a document created by another device");
+  assert.equal(h.writes.length, 0,
+    "compare-and-create must abort when the expected missing document now exists");
+  assert.match(h.message.textContent, /本機與雲端資料不同/,
+    "the user must be shown the normal conflict choices");
+  assert.deepEqual(JSON.parse(h.storage.getItem("hd")), local.hd);
+}
+
+async function testLoadCloudRefreshesSnapshotBeforeReplacingLocal() {
+  const local = {
+    hd: [{ code: "2330", shares: 10, avg: 900 }],
+    wl: ["2317"],
+    tg: { "2330": 1000 }
+  };
+  const comparedCloud = {
+    hd: [{ code: "2330", shares: 20, avg: 800 }],
+    wl: ["2454"],
+    tg: { "2330": 1100 }
+  };
+  const newerCloud = {
+    hd: [{ code: "2330", shares: 30, avg: 760 }],
+    wl: ["2603"],
+    tg: { "2330": 1180 }
+  };
+  const user = { uid: "google-user", isAnonymous: false };
+  const h = makeHarness({ local, cloudByUid: { "google-user": comparedCloud }, initialUser: user });
+  await h.ready();
+
+  h.cloud.set("google-user", clone(newerCloud));
+  const loadCloud = h.findButton(h.message, "載入雲端（先備份本機）");
+  assert.ok(loadCloud);
+  await loadCloud.click();
+
+  assert.deepEqual(h.cloud.get("google-user"), newerCloud,
+    "the cloud copy must remain unchanged");
+  assert.deepEqual(JSON.parse(h.storage.getItem("hd")), local.hd,
+    "a stale cloud snapshot must not replace local data");
+  assert.match(h.message.textContent, /本機與雲端資料不同/,
+    "the UI must refresh and show the latest cloud version before user chooses again");
+  assert.equal(h.storage.getItem("stockAppState.syncConflictBackup.v1"), null,
+    "do not create a misleading backup for a load that was cancelled as stale");
+}
+
+async function testLocalEditsRequireExplicitCloudComparison() {
+  const local = {
+    hd: [{ code: "2330", shares: 10, avg: 900 }],
+    wl: ["2317"],
+    tg: { "2330": 1000 }
+  };
+  const user = { uid: "google-user", isAnonymous: false };
+  const h = makeHarness({ local, cloudByUid: { "google-user": local }, initialUser: user });
+  await h.ready();
+
+  const changedHoldings = [{ code: "2330", shares: 99, avg: 700 }];
+  h.storage.setItem("hd", JSON.stringify(changedHoldings));
+  await delay();
+
+  assert.equal(h.writes.length, 0, "local edits must not silently auto-write to Firestore");
+  assert.deepEqual(h.cloud.get("google-user"), local);
+
+  const compare = h.findButton(h.authArea, "重新比較雲端資料");
+  assert.ok(compare, "Google users must have an explicit compare action");
+  await compare.click();
+
+  assert.match(h.message.textContent, /本機與雲端資料不同/);
+  assert.equal(h.writes.length, 0, "comparison must pause and ask before changing either copy");
+  assert.deepEqual(h.cloud.get("google-user"), local);
+}
+
+async function testStaleAccountReadCannotApplyAfterSwitch() {
+  const local = {
+    hd: [{ code: "2330", shares: 10, avg: 900 }],
+    wl: ["2317"],
+    tg: { "2330": 1000 }
+  };
+  const userA = { uid: "google-user-a", isAnonymous: false };
+  const userB = { uid: "google-user-b", isAnonymous: false };
+  const cloudB = {
+    hd: [{ code: "2330", shares: 60, avg: 680 }],
+    wl: ["2603"],
+    tg: { "2330": 1350 }
+  };
+  let releaseA;
+  const delayedA = new Promise(resolve => { releaseA = resolve; });
+  const h = makeHarness({
+    local,
+    cloudByUid: { "google-user-a": local, "google-user-b": cloudB },
+    initialUser: userA,
+    beforeRead(uid) {
+      if (uid === "google-user-a") return delayedA;
+    }
+  });
+
+  // User A's initial read is deliberately left pending.
+  await h.ready();
+  h.emitAuthState(userB);
+  await h.ready();
+  assert.match(h.message.textContent, /本機與雲端資料不同/,
+    "the new account must be reconciled while the previous account read is pending");
+
+  // A late response for user A must not change user B's visible state or data.
+  releaseA();
+  await h.ready();
+  assert.match(h.message.textContent, /本機與雲端資料不同/,
+    "a stale account read must not replace the new account's conflict state");
+  assert.deepEqual(JSON.parse(h.storage.getItem("hd")), local.hd,
+    "a stale account read must not apply old cloud holdings");
+  assert.deepEqual(h.cloud.get("google-user-b"), cloudB);
+  assert.equal(h.writes.length, 0);
+}
+
+async function testPendingOldAccountWriteAbortsWhenSessionChanges() {
+  const local = {
+    hd: [{ code: "2330", shares: 10, avg: 900 }],
+    wl: ["2317"],
+    tg: { "2330": 1000 }
+  };
+  const cloudA = {
+    hd: [{ code: "2330", shares: 20, avg: 800 }],
+    wl: ["2454"],
+    tg: { "2330": 1100 }
+  };
+  const cloudB = {
+    hd: [{ code: "2330", shares: 40, avg: 720 }],
+    wl: ["2881"],
+    tg: { "2330": 1250 }
+  };
+  const userA = { uid: "google-user-a", isAnonymous: false };
+  const userB = { uid: "google-user-b", isAnonymous: false };
+  let releaseTransaction;
+  let transactionStarted;
+  const started = new Promise(resolve => { transactionStarted = resolve; });
+  const delayedTransaction = new Promise(resolve => { releaseTransaction = resolve; });
+  const h = makeHarness({
+    local,
+    cloudByUid: { "google-user-a": cloudA, "google-user-b": cloudB },
+    initialUser: userA,
+    beforeTransaction() {
+      transactionStarted();
+      return delayedTransaction;
+    }
+  });
+  await h.ready();
+
+  const keepLocal = h.findButton(h.message, "保留本機並更新雲端");
+  assert.ok(keepLocal);
+  const pendingWrite = keepLocal.click();
+  await started;
+
+  // Switch accounts while the old user's transaction is waiting to start.
+  h.emitAuthState(userB);
+  await h.ready();
+  assert.match(h.message.textContent, /本機與雲端資料不同/,
+    "the new account must have its own conflict state");
+
+  releaseTransaction();
+  await pendingWrite;
+
+  assert.equal(h.writes.length, 0,
+    "an old-account transaction must abort if the authenticated session changed before it ran");
+  assert.deepEqual(h.cloud.get("google-user-a"), cloudA,
+    "the previous account's cloud document must remain unchanged");
+  assert.deepEqual(h.cloud.get("google-user-b"), cloudB,
+    "the new account's cloud document must remain unchanged until an explicit choice");
+  assert.match(h.message.textContent, /本機與雲端資料不同/,
+    "the stale write handler must not replace the new account's UI");
+}
+
+async function testCrossTabAccountSwitchUsesTheNewUid() {
+  const local = {
+    hd: [{ code: "2330", shares: 10, avg: 900 }],
+    wl: ["2317"],
+    tg: { "2330": 1000 }
+  };
+  const otherAccountCloud = {
+    hd: [{ code: "2330", shares: 50, avg: 700 }],
+    wl: ["2603"],
+    tg: { "2330": 1300 }
+  };
+  const userA = { uid: "google-user-a", isAnonymous: false };
+  const userB = { uid: "google-user-b", isAnonymous: false };
+  const h = makeHarness({
+    local,
+    cloudByUid: {
+      "google-user-a": local,
+      "google-user-b": otherAccountCloud
+    },
+    initialUser: userA
+  });
+  await h.ready();
+
+  // Another tab signs into a different Google account.
+  h.emitAuthState(userB);
+  await h.ready();
+
+  assert.match(h.message.textContent, /本機與雲端資料不同/,
+    "this tab must reconcile against the newly active account");
+  const keepLocal = h.findButton(h.message, "保留本機並更新雲端");
+  assert.ok(keepLocal);
+  await keepLocal.click();
+
+  assert.equal(h.writes.length, 1);
+  assert.equal(h.writes[0].uid, "google-user-b",
+    "explicit sync must target the account currently authenticated in another tab");
+  assert.deepEqual(h.cloud.get("google-user-a"), local,
+    "the previous account's cloud document must remain untouched");
+  assert.deepEqual(h.cloud.get("google-user-b"), local);
+}
+
+async function testCrossTabSignOutDisablesOldAccountActions() {
+  const local = {
+    hd: [{ code: "2330", shares: 10, avg: 900 }],
+    wl: ["2317"],
+    tg: { "2330": 1000 }
+  };
+  const user = { uid: "google-user", isAnonymous: false };
+  const h = makeHarness({
+    local,
+    cloudByUid: { "google-user": local },
+    initialUser: user
+  });
+  await h.ready();
+
+  h.emitAuthState(null);
+  await h.ready();
+
+  assert.match(h.message.textContent, /帳號已登出/);
+  assert.ok(h.findButton(h.authArea, "重新連線"),
+    "the signed-out UI must offer reconnection instead of old-account sync");
+  assert.equal(h.findButton(h.authArea, "重新比較雲端資料"), null);
+  assert.equal(h.writes.length, 0);
+}
+
+async function testSuccessfulGoogleLinkPreservesAnonymousUid() {
+  const local = {
+    hd: [{ code: "2330", shares: 10, avg: 900 }],
+    wl: ["2317"],
+    tg: { "2330": 1000 }
+  };
+  const anonymous = { uid: "original-anonymous-uid", isAnonymous: true };
+  const h = makeHarness({
+    local,
+    cloudByUid: { "original-anonymous-uid": local },
+    initialUser: anonymous
+  });
+  await h.ready();
+
+  const link = h.findButton(h.authArea, "使用 Google 帳號保護／同步資料");
+  assert.ok(link);
+  await link.click();
+
+  assert.equal(anonymous.uid, "original-anonymous-uid",
+    "linkWithPopup must preserve the original anonymous UID");
+  assert.equal(anonymous.isAnonymous, false,
+    "the linked account must no longer be anonymous");
+  assert.match(h.message.textContent, /Google 已連結成功/);
+  assert.equal(h.writes.length, 0,
+    "linking an existing anonymous account must not rewrite its cloud payload");
+  assert.deepEqual(h.cloud.get("original-anonymous-uid"), local);
+  assert.equal(h.storage.getItem("stockAppState.preGoogleLoginBackup.v1"), null,
+    "linking the same account must not create an account-switch backup");
+}
+
+async function testStaleGooglePopupResultCannotReactivateOldAccount() {
+  const local = {
+    hd: [{ code: "2330", shares: 10, avg: 900 }],
+    wl: ["2317"],
+    tg: { "2330": 1000 }
+  };
+  const anonymous = { uid: "anonymous-user", isAnonymous: true };
+  const google = { uid: "google-user", isAnonymous: false };
+  const cloud = {
+    hd: [{ code: "2330", shares: 30, avg: 760 }],
+    wl: ["2603"],
+    tg: { "2330": 1180 }
+  };
+  let releasePopup;
+  let popupStarted;
+  const started = new Promise(resolve => { popupStarted = resolve; });
+  const delayedPopup = new Promise(resolve => { releasePopup = resolve; });
+  const h = makeHarness({
+    local,
+    cloudByUid: { "anonymous-user": local, "google-user": cloud },
+    initialUser: anonymous,
+    googleUser: google,
+    beforeLink() {
+      popupStarted();
+      return delayedPopup;
+    }
+  });
+  await h.ready();
+
+  const link = h.findButton(h.authArea, "使用 Google 帳號保護／同步資料");
+  assert.ok(link);
+  const pendingLink = link.click();
+  await started;
+
+  // Another tab switches to an existing Google account while the popup is open.
+  h.emitAuthState(google);
+  await h.ready();
+  assert.match(h.message.textContent, /本機與雲端資料不同/);
+
+  // The old popup then resolves with the anonymous user's upgraded result.
+  // It must not make that old UID active again.
+  releasePopup();
+  await pendingLink;
+  assert.match(h.message.textContent, /本機與雲端資料不同/,
+    "a stale popup result must not replace the newly active account's conflict UI");
+  assert.deepEqual(h.cloud.get("google-user"), cloud);
+  assert.equal(h.writes.length, 0);
+}
+
+async function testExistingGoogleAccountSwitchCreatesPreLoginBackup() {
+  const local = {
+    hd: [{ code: "2330", shares: 10, avg: 900 }],
+    wl: ["2317"],
+    tg: { "2330": 1000 }
+  };
+  const anonymous = { uid: "anonymous-user", isAnonymous: true };
+  const google = { uid: "google-user", isAnonymous: false, email: "test@example.com" };
+  const error = Object.assign(new Error("credential already in use"), {
+    code: "auth/credential-already-in-use"
+  });
+  const h = makeHarness({
+    local,
+    cloudByUid: {
+      "anonymous-user": local,
+      "google-user": { hd: [], wl: ["2454"], tg: {} }
+    },
+    initialUser: anonymous,
+    googleUser: google,
+    linkError: error
+  });
+  await h.ready();
+
+  const link = h.findButton(h.authArea, "使用 Google 帳號保護／同步資料");
+  assert.ok(link);
+  await link.click();
+  await h.ready();
+
+  const accountBackup = JSON.parse(h.storage.getItem("stockAppState.preGoogleLoginBackup.v1"));
+  assert.equal(accountBackup.previousUid, "anonymous-user");
+  assert.equal(accountBackup.previousAccountWasAnonymous, true);
+  assert.deepEqual(accountBackup.local, local);
+  assert.equal(h.prompts.length, 1, "switching to an existing Google account requires confirmation");
+  assert.match(h.message.textContent, /本機與雲端資料不同/);
+  assert.equal(h.writes.length, 0, "account switching must pause on a local/cloud conflict");
+  assert.deepEqual(JSON.parse(h.storage.getItem("hd")), local.hd);
+}
+
+(async () => {
+  await testConflictDoesNotSilentlyOverwrite();
+  await testConflictBackupFailurePreventsCloudWrite();
+  await testExplicitKeepLocalBacksUpBothSidesBeforeWrite();
+  await testConcurrentCloudUpdateIsNeverOverwritten();
+  await testExplicitLoadCloudBacksUpBeforeReplacingLocal();
+  await testSimultaneousFirstCloudCreationBecomesConflict();
+  await testLoadCloudRefreshesSnapshotBeforeReplacingLocal();
+  await testLocalEditsRequireExplicitCloudComparison();
+  await testStaleAccountReadCannotApplyAfterSwitch();
+  await testPendingOldAccountWriteAbortsWhenSessionChanges();
+  await testCrossTabAccountSwitchUsesTheNewUid();
+  await testCrossTabSignOutDisablesOldAccountActions();
+  await testSuccessfulGoogleLinkPreservesAnonymousUid();
+  await testStaleGooglePopupResultCannotReactivateOldAccount();
+  await testExistingGoogleAccountSwitchCreatesPreLoginBackup();
+
+  // Retain lightweight source guards for destructive operations and required flow.
+  assert.doesNotMatch(source, /\.delete\s*\(/);
+  assert.match(source, /auth\.setPersistence\(firebase\.auth\.Auth\.Persistence\.LOCAL\)/);
+  assert.match(html, /stockAppState\.preGoogleLoginBackup\.v1/);
+
+  console.log("PASS: Firebase sync behavior (conflict pause, explicit keep-local, explicit load-cloud, Google account switch backup)");
+})().catch(error => {
+  console.error(error);
+  process.exitCode = 1;
+});

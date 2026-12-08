@@ -1,0 +1,150 @@
+#!/usr/bin/env python3
+"""Read-only smoke checks for the Taiwan stock research PWA."""
+from __future__ import annotations
+
+import json
+import pathlib
+import re
+import subprocess
+import sys
+import tempfile
+
+ROOT = pathlib.Path(__file__).resolve().parents[1]
+
+
+def fail(message: str) -> None:
+    print("FAIL:", message, file=sys.stderr)
+    raise SystemExit(1)
+
+
+def check_inline_javascript() -> None:
+    html = (ROOT / "index.html").read_text(encoding="utf-8")
+    markup = html.split('<script src="costs.js">', 1)[0]
+    ids = re.findall(r'id="([^"]+)"', markup)
+    seen, duplicates = set(), set()
+    for value in ids:
+        if value in seen:
+            duplicates.add(value)
+        seen.add(value)
+    if duplicates:
+        fail("Duplicate HTML id attributes: " + ", ".join(sorted(duplicates)))
+    if """'+H+'" role="img" """ not in html:
+        fail("Stock chart SVG viewBox attribute is malformed")
+    blocks = re.findall(r"<script\b([^>]*)>(.*?)</script\s*>", html, re.I | re.S)
+    inline = [body for attrs, body in blocks if not re.search(r"\bsrc\s*=", attrs, re.I) and body.strip()]
+    if not inline:
+        fail("index.html has no inline application script")
+    node = subprocess.run(["node", "--version"], capture_output=True, text=True)
+    if node.returncode:
+        fail("Node.js is required for JavaScript syntax checks")
+    with tempfile.TemporaryDirectory() as temp:
+        for i, body in enumerate(inline):
+            path = pathlib.Path(temp) / f"inline-{i}.js"
+            path.write_text(body, encoding="utf-8")
+            result = subprocess.run(["node", "--check", str(path)], capture_output=True, text=True)
+            if result.returncode:
+                fail(f"Inline JavaScript block {i} has a syntax error:\\n{result.stderr}")
+    for script in ("costs.js", "research-scoring.js", "technical-indicators.js", "holdings-risk.js", "firebase-sync.js", "firebase-config.js"):
+        result = subprocess.run(["node", "--check", str(ROOT / script)], capture_output=True, text=True)
+        if result.returncode:
+            fail(f"{script} has a syntax error:\\n" + result.stderr)
+    result = subprocess.run(["node", str(ROOT / "tests" / "test_research_scoring.js")], capture_output=True, text=True)
+    if result.returncode:
+        fail("Fundamental ranking tests failed:\\n" + result.stderr + result.stdout)
+    print(result.stdout.strip())
+    result = subprocess.run(["node", str(ROOT / "tests" / "test_technical_indicators.js")], capture_output=True, text=True)
+    if result.returncode:
+        fail("Technical indicator tests failed:\\n" + result.stderr + result.stdout)
+    print(result.stdout.strip())
+    result = subprocess.run(["node", str(ROOT / "tests" / "test_holdings_risk.js")], capture_output=True, text=True)
+    if result.returncode:
+        fail("Holdings risk tests failed:\\n" + result.stderr + result.stdout)
+    print(result.stdout.strip())
+    result = subprocess.run(["node", str(ROOT / "tests" / "test_costs.js")], capture_output=True, text=True)
+    if result.returncode:
+        fail("Transaction-cost tests failed:\\n" + result.stderr)
+    print(result.stdout.strip())
+    result = subprocess.run(["node", str(ROOT / "tests" / "test_firebase_sync.js")], capture_output=True, text=True)
+    if result.returncode:
+        fail("Firebase account-safety tests failed:\\n" + result.stderr)
+    print(result.stdout.strip())
+    result = subprocess.run([sys.executable, str(ROOT / "tests" / "test_fetch_daily.py")], capture_output=True, text=True)
+    if result.returncode:
+        fail("Official-data ingestion tests failed:\\n" + result.stderr + result.stdout)
+    print(result.stdout.strip())
+    for required in ("research-scoring.js", "technical-indicators.js", "TechnicalIndicators.wilderRsi14", "HoldingsRisk.marketValue", "cell('市值',f(o.marketValue))", "HoldingsRisk.concentrationReduction", "HoldingsRisk.positionSizing", "const hasUnpricedHolding=h.some", "!(S[x.code].close>0)", "ruleTP(o.x.avg,s.etf,cfg(s.etf))", "const tag=s.close>=tg", "合併多筆庫存後占", "ResearchScoring.isComplete(s)", "function priceChart(s)", "MA5", "MA20", "RSI14", "function marketPulse()", "function peerTable(s)", "function researchSummary(s)", "function researchPrompt(s)", "copyResearchPrompt(c)", "syncConflictBackup:", "if(!hasUnpricedHolding&&th>0&&p.pct>th)", "暫停高風險占比判斷及減碼股數試算", "review.push", "加碼/重新試算", "twse_index_taiex", "twse_institutional", "tpex_institutional", "function stockInstitutional(s)", "function institutionalDetail(s)", "個股三大法人買賣超", "三大法人買賣超股數", "TotalDifference", "外陸資買賣超股數(不含外資自營商)", "Index/History/SOX", "DGS10", "data/series/closes.json", "preGoogleLoginBackup", "stockAppState.preGoogleLoginBackup.v1"):
+        if required not in html:
+            fail(f"Expected app feature marker is missing: {required}")
+    sync = (ROOT / "firebase-sync.js").read_text(encoding="utf-8")
+    for required in ("def fetch_twse_t86(fetch, fetch_date)", "TWSE T86 最近 8 個日曆日", "filt=False, min_rows=300"):
+        if required not in (ROOT / "scripts" / "fetch_daily.py").read_text(encoding="utf-8"):
+            fail(f"Expected official institutional-flow ingestion marker is missing: {required}")
+    for required in ("function showConflict(local, cloud, user, version)", "function sessionIsCurrent(user, version)", "function ensureCurrentSession(user, version)", "auth.currentUser.uid !== result.user.uid", "const BACKUP_KEY", "const ACCOUNT_BACKUP_KEY", "saveConflictBackup(local, cloud)", "saveAccountSwitchBackup(user)", "current.linkWithPopup(provider)", "auth.signInWithCredential(credential)", "waitForRestoredUser()", "auth.setPersistence(firebase.auth.Auth.Persistence.LOCAL)", "ready = false"):
+        if required not in sync:
+            fail(f"Expected sync-safety marker is missing: {required}")
+    print("PASS: inline JavaScript, costs/Firebase syntax, app features, and sync-safety markers")
+
+
+
+def check_firestore_emulator_rules() -> None:
+    config_path = ROOT / "firebase.emulator.json"
+    try:
+        config = json.loads(config_path.read_text(encoding="utf-8"))
+    except Exception as exc:
+        fail(f"Firebase emulator config is invalid JSON: {exc}")
+    rules_name = config.get("firestore", {}).get("rules")
+    if rules_name != "firestore.rules":
+        fail("Firebase emulator must test the production firestore.rules file")
+    rules_path = ROOT / rules_name
+    if not rules_path.is_file():
+        fail("Production Firestore rules file is missing")
+    rules = rules_path.read_text(encoding="utf-8")
+    for required in ("request.auth != null", "request.auth.uid == userId"):
+        if required not in rules:
+            fail(f"Production Firestore rules are missing required ownership check: {required}")
+    print("PASS: Firebase emulator uses production Firestore rules")
+
+
+def check_python_scripts() -> None:
+    files = sorted((ROOT / "scripts").rglob("*.py"))
+    if not files:
+        fail("No Python scripts found")
+    for path in files:
+        try:
+            compile(path.read_text(encoding="utf-8"), str(path), "exec")
+        except SyntaxError as exc:
+            fail(f"Python syntax error in {path.relative_to(ROOT)}: {exc}")
+    print(f"PASS: Python syntax ({len(files)} scripts)")
+
+
+def check_series() -> None:
+    path = ROOT / "data" / "series" / "closes.json"
+    if not path.exists():
+        print("SKIP: closes.json is not present in this checkout")
+        return
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except Exception as exc:
+        fail(f"closes.json is invalid JSON: {exc}")
+    dates = data.get("meta", {}).get("dates")
+    closes = data.get("closes")
+    if not isinstance(dates, list) or not dates:
+        fail("closes.json meta.dates must be a non-empty list")
+    if dates != sorted(dates) or len(set(dates)) != len(dates):
+        fail("closes.json dates must be unique and ascending")
+    if not isinstance(closes, dict) or not closes:
+        fail("closes.json closes must be a non-empty object")
+    for code, values in closes.items():
+        if not isinstance(values, list) or len(values) != len(dates):
+            fail(f"Series length mismatch for {code}")
+        for value in values:
+            if value is not None and (not isinstance(value, (int, float)) or value <= 0):
+                fail(f"Invalid close value for {code}: {value!r}")
+    print(f"PASS: historical series shape ({len(dates)} dates, {len(closes)} symbols)")
+
+
+if __name__ == "__main__":
+    check_inline_javascript()
+    check_firestore_emulator_rules()
+    check_python_scripts()
+    check_series()

@@ -1,0 +1,45 @@
+name: app-smoke-check
+on:
+  pull_request:
+    branches: [main, develop-us-market]
+  push:
+    branches: [main, develop-us-market, "feature/**"]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Check application and data structure
+        run: python3 scripts/check_app.py
+      - name: Set up Java for Firebase emulators
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - name: Cache Firebase emulator binaries
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/firebase/emulators
+          key: firebase-emulators-${{ runner.os }}-auth-firestore-v1
+      - name: Install Firebase SDK and emulator CLI
+        run: npm install --no-save --package-lock=false firebase@10.14.1 firebase-tools@13.29.2
+      - name: Run isolated Firebase Auth and Firestore emulator tests
+        run: >-
+          timeout 12m npx firebase emulators:exec
+          --config firebase.emulator.json
+          --only auth,firestore
+          --project demo-taiwan-stock-sync
+          "node tests/test_firebase_emulator.js && node tests/test_firebase_sync_emulator.js"
