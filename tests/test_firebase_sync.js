@@ -43,7 +43,7 @@ class FakeStorage {
 const clone = value => JSON.parse(JSON.stringify(value));
 const delay = () => new Promise(resolve => setTimeout(resolve, 0));
 
-function makeHarness({ local, cloudByUid, initialUser, googleUser, linkError, beforeTransaction, failStorageKey } = {}) {
+function makeHarness({ local, cloudByUid, initialUser, googleUser, linkError, beforeTransaction, beforeRead, failStorageKey } = {}) {
   const elements = [];
   const header = new FakeElement("header");
   const storage = new FakeStorage({
@@ -103,6 +103,7 @@ function makeHarness({ local, cloudByUid, initialUser, googleUser, linkError, be
                   return {
                     uid,
                     async get() {
+                      if (beforeRead) await beforeRead(uid);
                       const payload = cloud.get(uid);
                       return {
                         exists: payload !== undefined,
@@ -118,7 +119,7 @@ function makeHarness({ local, cloudByUid, initialUser, googleUser, linkError, be
       };
     },
     async runTransaction(callback) {
-      if (beforeTransaction) beforeTransaction(cloud);
+      if (beforeTransaction) await beforeTransaction(cloud);
       return callback({
         async get(ref) {
           const payload = cloud.get(ref.uid);
@@ -480,6 +481,105 @@ async function testLocalEditsRequireExplicitCloudComparison() {
   assert.deepEqual(h.cloud.get("google-user"), local);
 }
 
+async function testStaleAccountReadCannotApplyAfterSwitch() {
+  const local = {
+    hd: [{ code: "2330", shares: 10, avg: 900 }],
+    wl: ["2317"],
+    tg: { "2330": 1000 }
+  };
+  const userA = { uid: "google-user-a", isAnonymous: false };
+  const userB = { uid: "google-user-b", isAnonymous: false };
+  const cloudB = {
+    hd: [{ code: "2330", shares: 60, avg: 680 }],
+    wl: ["2603"],
+    tg: { "2330": 1350 }
+  };
+  let releaseA;
+  const delayedA = new Promise(resolve => { releaseA = resolve; });
+  const h = makeHarness({
+    local,
+    cloudByUid: { "google-user-a": local, "google-user-b": cloudB },
+    initialUser: userA,
+    beforeRead(uid) {
+      if (uid === "google-user-a") return delayedA;
+    }
+  });
+
+  // User A's initial read is deliberately left pending.
+  await h.ready();
+  h.emitAuthState(userB);
+  await h.ready();
+  assert.match(h.message.textContent, /本機與雲端資料不同/,
+    "the new account must be reconciled while the previous account read is pending");
+
+  // A late response for user A must not change user B's visible state or data.
+  releaseA();
+  await h.ready();
+  assert.match(h.message.textContent, /本機與雲端資料不同/,
+    "a stale account read must not replace the new account's conflict state");
+  assert.deepEqual(JSON.parse(h.storage.getItem("hd")), local.hd,
+    "a stale account read must not apply old cloud holdings");
+  assert.deepEqual(h.cloud.get("google-user-b"), cloudB);
+  assert.equal(h.writes.length, 0);
+}
+
+async function testPendingOldAccountWriteAbortsWhenSessionChanges() {
+  const local = {
+    hd: [{ code: "2330", shares: 10, avg: 900 }],
+    wl: ["2317"],
+    tg: { "2330": 1000 }
+  };
+  const cloudA = {
+    hd: [{ code: "2330", shares: 20, avg: 800 }],
+    wl: ["2454"],
+    tg: { "2330": 1100 }
+  };
+  const cloudB = {
+    hd: [{ code: "2330", shares: 40, avg: 720 }],
+    wl: ["2881"],
+    tg: { "2330": 1250 }
+  };
+  const userA = { uid: "google-user-a", isAnonymous: false };
+  const userB = { uid: "google-user-b", isAnonymous: false };
+  let releaseTransaction;
+  let transactionStarted;
+  const started = new Promise(resolve => { transactionStarted = resolve; });
+  const delayedTransaction = new Promise(resolve => { releaseTransaction = resolve; });
+  const h = makeHarness({
+    local,
+    cloudByUid: { "google-user-a": cloudA, "google-user-b": cloudB },
+    initialUser: userA,
+    beforeTransaction() {
+      transactionStarted();
+      return delayedTransaction;
+    }
+  });
+  await h.ready();
+
+  const keepLocal = h.findButton(h.message, "保留本機並更新雲端");
+  assert.ok(keepLocal);
+  const pendingWrite = keepLocal.click();
+  await started;
+
+  // Switch accounts while the old user's transaction is waiting to start.
+  h.emitAuthState(userB);
+  await h.ready();
+  assert.match(h.message.textContent, /本機與雲端資料不同/,
+    "the new account must have its own conflict state");
+
+  releaseTransaction();
+  await pendingWrite;
+
+  assert.equal(h.writes.length, 0,
+    "an old-account transaction must abort if the authenticated session changed before it ran");
+  assert.deepEqual(h.cloud.get("google-user-a"), cloudA,
+    "the previous account's cloud document must remain unchanged");
+  assert.deepEqual(h.cloud.get("google-user-b"), cloudB,
+    "the new account's cloud document must remain unchanged until an explicit choice");
+  assert.match(h.message.textContent, /本機與雲端資料不同/,
+    "the stale write handler must not replace the new account's UI");
+}
+
 async function testCrossTabAccountSwitchUsesTheNewUid() {
   const local = {
     hd: [{ code: "2330", shares: 10, avg: 900 }],
@@ -622,6 +722,8 @@ async function testExistingGoogleAccountSwitchCreatesPreLoginBackup() {
   await testSimultaneousFirstCloudCreationBecomesConflict();
   await testLoadCloudRefreshesSnapshotBeforeReplacingLocal();
   await testLocalEditsRequireExplicitCloudComparison();
+  await testStaleAccountReadCannotApplyAfterSwitch();
+  await testPendingOldAccountWriteAbortsWhenSessionChanges();
   await testCrossTabAccountSwitchUsesTheNewUid();
   await testCrossTabSignOutDisablesOldAccountActions();
   await testSuccessfulGoogleLinkPreservesAnonymousUid();
