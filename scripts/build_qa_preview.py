@@ -9,10 +9,13 @@ import re
 import shutil
 from pathlib import Path
 from typing import Any, Mapping
-
-from scripts.build_preview import REQUIRED_FILES, SYNC_GUIDANCE
+import sys
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+
+from scripts.build_preview import REQUIRED_FILES, SYNC_GUIDANCE  # noqa: E402
+
 OUTPUT = ROOT / "qa-preview-dist"
 PRODUCTION_PROJECT_ID = "taiwan-stock-research-7d037"
 
