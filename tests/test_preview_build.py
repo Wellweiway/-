@@ -24,6 +24,20 @@ def write(path: Path, content: str = "fixture") -> None:
 
 
 def main() -> None:
+    hosting_config = json.loads((ROOT / "firebase.preview.json").read_text(encoding="utf-8"))
+    hosting = hosting_config.get("hosting", {})
+    assert hosting.get("public") == "preview-dist"
+    headers = hosting.get("headers", [])
+    assert any(
+        item.get("source") == "**"
+        and any(
+            header.get("key") == "X-Robots-Tag"
+            and header.get("value") == "noindex, nofollow"
+            for header in item.get("headers", [])
+        )
+        for item in headers
+    )
+
     with tempfile.TemporaryDirectory() as temporary:
         source = Path(temporary) / "source"
         output = source / "preview-dist"
