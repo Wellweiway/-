@@ -31,8 +31,8 @@ Firebase Hosting Admin 在所屬專案內具有完整 Hosting 讀寫權限，可
 1. 開啟 <https://console.firebase.google.com/>。
 2. 新增一個專案，建議名稱：`taiwan-stock-research-preview`（若 ID 已被使用，建立時選擇其他專案 ID）。
 3. **不要把正式專案 `taiwan-stock-research-7d037` 選作預覽專案。**
-4. 在新專案啟用 Firebase Hosting；不需要建立 Web App，不需要啟用 Authentication，也不需要建立 Firestore。
-5. 記下新專案的 Project ID。
+4. 在新專案啟用 Firebase Hosting，並記下 Project ID。
+5. 若只需要純畫面預覽，不需要建立 Web App、啟用 Authentication 或建立 Firestore；若要測試真正的 Google 登入與跨裝置同步，請再完成下方「QA 登入與同步測試環境」。
 
 這個預覽專案只負責 Hosting 靜態預覽，不應放入正式使用者資料。
 
@@ -76,3 +76,54 @@ Workflow 只執行：
 沒有 `firebase deploy`、沒有正式 Live Channel 部署，也沒有 Auth、Firestore Rules、Firestore Data、Storage 或 R2 部署步驟。
 
 每次 PR 更新都會更新同一個 `pr-<PR編號>` 預覽 Channel，預設 7 天到期。Workflow 也會把安全預覽 ZIP 上傳為 7 天有效的 GitHub Actions Artifact；即使憑證尚未設定，建置和隔離測試仍會執行。
+
+## QA 登入與同步測試環境（用於 iPhone／Windows 真正登入）
+
+純畫面預覽會移除 Firebase SDK，因此不能測試登入。若要在手機與 Windows 上測試 Google 登入、匿名帳號連結及跨裝置同步，請在**同一個獨立預覽 Firebase 專案**啟用測試用 Authentication 與 Firestore。這些資料和正式專案完全分離。
+
+### 一、建立 QA Web App 與 Auth／Firestore
+
+1. 在獨立預覽 Firebase 專案的 Project settings → Your apps 新增一個 Web App。
+2. 複製該 Web App 的 SDK configuration，只在自己電腦／Firebase Console 內保存，不要放進 GitHub 程式碼或 PR。
+3. 在 Authentication → Sign-in method 啟用 **Anonymous** 與 **Google** 兩種登入提供者。
+4. 在 Firestore Database 建立資料庫。
+5. 在 Firestore → Rules 貼上本 Repository 的 `firestore.rules` 內容並發布。這份規則只允許登入使用者讀寫自己的 `users/{uid}/private/{documentId}` 文件；不要在測試專案使用公開讀寫規則。
+6. 不需要 Storage、Cloud Functions 或 Cloud Run。
+
+### 二、設定 QA Web App Repository Variables
+
+GitHub Repository → Settings → Secrets and variables → Actions → Variables，設定以下變數。值全部取自**獨立預覽專案的 Web App SDK configuration**；API Key 是瀏覽器端 Firebase 設定值，會被載入網頁，不是資料庫管理憑證。
+
+| Variable 名稱 | 來源 |
+|---|---|
+| `FIREBASE_PREVIEW_PROJECT_ID` | 獨立預覽專案 Project ID |
+| `FIREBASE_PREVIEW_API_KEY` | QA Web App 的 `apiKey` |
+| `FIREBASE_PREVIEW_AUTH_DOMAIN` | QA Web App 的 `authDomain`（通常為 `<project-id>.firebaseapp.com`） |
+| `FIREBASE_PREVIEW_APP_ID` | QA Web App 的 `appId` |
+| `FIREBASE_PREVIEW_MESSAGING_SENDER_ID` | QA Web App 的 `messagingSenderId` |
+
+`FIREBASE_PREVIEW_PROJECT_ID` 不得是正式專案 `taiwan-stock-research-7d037`。QA Builder 與 Workflow 都會拒絕正式專案設定，並核對 Auth domain 與 Project ID。
+
+部署仍使用上一節建立的 `FIREBASE_PREVIEW_SERVICE_ACCOUNT` Secret。它只屬於獨立預覽專案，角色為 Firebase Hosting Admin 與 Service Usage API Keys Viewer；不授予 Firebase Authentication Admin 或 Firestore 權限。Auth 與 Firestore 是由瀏覽器端登入狀態及 Firestore Rules 控制，不是由部署帳號存取。
+
+### 三、首次部署後授權 QA 網域
+
+1. 設定好五個 Repository Variables 後，推送會觸發 `qa-firebase-preview` Workflow。
+2. Workflow 會部署到獨立專案的 `qa-pr-<PR編號>` Preview Channel，並在 GitHub Actions 摘要提供 QA Preview URL。
+3. 開啟 URL，複製網址中的完整主機名稱（只複製網域，不包含路徑）。
+4. 在 QA 專案 Firebase Console → Authentication → Settings → Authorized domains，加入這個 QA Preview hostname。
+5. 後續同一 PR 更新會沿用同一個 Preview Channel URL；若重新建立不同 Channel，需重新加入新 hostname。
+
+Firebase Hosting Preview URLs 是公開網址；`noindex` 不是登入保護。QA 頁面只供測試帳號及測試持股使用，請勿輸入正式投資資料。
+
+### 四、iPhone／Windows 實際測試順序
+
+1. Windows Chrome 開啟 QA Preview URL，確認畫面頂端有「QA 測試環境」提示。
+2. 在同步區按「使用 Google 帳號保護／同步資料」，使用你的 Google 帳號連結目前匿名帳號。此操作只發生在獨立 QA Firebase 專案。
+3. 在 QA 網站新增一筆明確的測試自選或測試持股，按「重新比較雲端資料」；本機與雲端不同時，選擇「保留本機並更新雲端」。
+4. iPhone 用 Safari 開啟相同 QA Preview URL，登入同一 Google 帳號。這個網域的本機儲存空間是新的，與正式 App、Safari 其他網域及「加入主畫面」的正式 App 儲存空間分離。
+5. 確認 iPhone 載入 QA 雲端測試資料；再於 iPhone 新增一筆測試項目，重新比較並按明確選項保存。
+6. 回到 Windows 重新比較，確認能看到另一台裝置的更新；也測試本機與雲端不同時是否暫停並提供選擇。
+7. 測試完成後，可以在 QA Firebase 專案刪除測試使用者與 Firestore 測試資料；不要刪除或修改正式專案資料。
+
+正式網站仍不會被這個 QA Preview Workflow 部署、登入或讀寫。
