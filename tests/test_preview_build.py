@@ -31,6 +31,7 @@ def main() -> None:
     assert 'credentials.get("project_id") != os.environ["FIREBASE_PREVIEW_PROJECT_ID"]' in workflow
     assert 'firebase hosting:channel:deploy "$PREVIEW_CHANNEL"' in workflow
     assert '--project "$FIREBASE_PREVIEW_PROJECT_ID"' in workflow
+    assert 'echo "FIREBASE_PREVIEW_PROJECT_ID=$FIREBASE_PREVIEW_PROJECT_ID" >> "$GITHUB_ENV"' in workflow
 
     hosting_config = json.loads((ROOT / "firebase.preview.json").read_text(encoding="utf-8"))
     hosting = hosting_config.get("hosting", {})
