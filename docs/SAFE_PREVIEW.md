@@ -2,7 +2,7 @@
 
 ## 預覽環境的保護方式
 
-這個 PR 的預覽部署只發布靜態畫面與公開行情資料。建置程式會：
+PR 預覽只發布靜態畫面與公開行情資料。建置程式會：
 
 - 移除 Firebase App、Authentication、Firestore SDK，以及 `firebase-config.js`、`firebase-sync.js` 兩個載入標籤。
 - 不把 Firebase 設定檔與同步程式複製到預覽輸出目錄。
@@ -10,34 +10,61 @@
 - 不複製五年歷史回補資料夾，只複製 App 目前使用的 `data/latest`、`data/series/closes.json`、`data/meta.json` 及 `data/status.json`。
 - 加上 `noindex,nofollow` 與 `robots.txt`，避免一般搜尋引擎索引預覽頁。
 
-Firebase Hosting 的 Preview Channel 與正式站使用同一個 Firebase 專案。一般 Firebase 預覽頁仍可能連接真實後端，因此本專案刻意在建置階段移除 Firebase SDK；**不要在預覽頁測試 Google 登入，也不要把預覽頁誤認為正式同步環境。**
+**預覽必須使用獨立 Firebase 專案，不得使用正式專案 `taiwan-stock-research-7d037`。** Workflow 會拒絕正式專案 ID，也會檢查 Service Account JSON 中的 `project_id` 必須與預覽專案變數相符。
 
-每次 PR 更新都會建立或更新 `pr-<PR編號>` 預覽 Channel，預設 7 天到期。若尚未設定部署憑證，GitHub Actions 仍會執行隔離測試，並將 `preview-dist/` 上傳為 7 天有效的 Artifact，但不會部署。
+Firebase 官方說明：一般 Hosting preview URL 的網站仍會與 Firebase 專案的真實後端資源互動。因此這個預覽建置會移除 Firebase SDK，且部署到另一個專案，雙層隔離正式 Auth／Firestore 與 Hosting。參考：<https://firebase.google.com/docs/hosting/test-preview-deploy>
 
 ## 啟用預覽 Channel（只需設定一次）
 
-GitHub Actions 目前回報沒有設定以下 Repository Secret：
+目前 Workflow 已成功建置預覽 ZIP，但不會在未設定獨立預覽專案時部署。
 
-`FIREBASE_SERVICE_ACCOUNT_TAIWAN_STOCK_RESEARCH_7D037`
+### 一、建立新的 Firebase 預覽專案
 
-要啟用自動預覽部署：
+1. 開啟 <https://console.firebase.google.com/>。
+2. 新增一個專案，建議名稱：`taiwan-stock-research-preview`（若 ID 已被使用，建立時選擇其他專案 ID）。
+3. **不要把正式專案 `taiwan-stock-research-7d037` 選作預覽專案。**
+4. 在新專案啟用 Firebase Hosting；不需要建立 Web App，不需要啟用 Authentication，也不需要建立 Firestore。
+5. 記下新專案的 Project ID。
 
-1. 在 Google Cloud Console 選取 Firebase 專案 `taiwan-stock-research-7d037)，建立專用 Service Account，例如 `github-hosting-preview`。
-2. 僅授予以下角色：
-   - **Firebase Hosting Admin** — `roles/firebasehosting.admin`
-   - **Service Usage API Keys Viewer** — `roles/serviceusage.apiKeysViewer`
-3. 不要授予 Firebase Authentication Admin、Owner、Editor 或 Firestore 權限。此預覽版不需要修改 Auth 授權網域，也不需要讀寫 Firestore。
-4. 為該 Service Account 產生 JSON Key。將完整 JSON 原文加入 GitHub Repository → Settings → Secrets and variables → Actions → New repository secret。
-5. Secret 名稱必須完全相同：`FIREBASE_SERVICE_ACCOUNT_TAIWAN_STOCK_RESEARCH_7D037`。
+這個預覽專案只負責 Hosting 靜態預覽，不應放入正式使用者資料。
 
-請勿把 JSON Key 貼進程式碼、Issue、PR、聊天或一般 Repository Variables。若組織政策禁止產生 Service Account Key，請改用 Workload Identity Federation，不要降低組織安全政策。
+### 二、建立專用 Service Account
 
-## 部署範圍
+在新預覽專案的 Google Cloud Console → IAM & Admin → Service Accounts 建立帳號，例如 `github-hosting-preview`。
+
+只需授予：
+
+- **Firebase Hosting Admin** — `roles/firebasehosting.admin`
+- **Service Usage API Keys Viewer** — `roles/serviceusage.apiKeysViewer`
+
+不要授予 Owner、Editor、Firebase Authentication Admin、Firestore、Storage 或 R2 權限。
+
+Firebase Hosting Admin 本身是 Hosting 資源完整讀寫權限；Firebase 文件指出目前不能使用自訂 IAM 角色來限制 Hosting 權限。因此它只應存在於獨立預覽專案，絕不可授予正式專案。Firebase 官方角色說明：<https://firebase.google.com/docs/projects/iam/permissions/>。
+
+此 Workflow 使用 Firebase CLI 直接部署靜態內容，不會自動把預覽網址加入 Auth Authorized domains，所以不需要 Firebase Authentication Admin。專案沒有 Hosting rewrites 到 Cloud Run／Cloud Functions，也不需要 Cloud Run Viewer。Firebase CLI 部署所需 API Keys Viewer 角色參考 Firebase Hosting Action 的 Service Account 說明：<https://github.com/FirebaseExtended/action-hosting-deploy/blob/main/docs/service-account.md>。
+
+### 三、設定 GitHub Repository Variable 與 Secret
+
+打開 GitHub Repository → Settings：
+
+**Variables → Actions → New repository variable**
+
+- Name：`FIREBASE_PREVIEW_PROJECT_ID`
+- Value：剛建立的獨立預覽專案 Project ID（不可填正式專案 ID）。
+
+**Secrets → Actions → New repository secret**
+
+- Name：`FIREBASE_PREVIEW_SERVICE_ACCOUNT`
+- Secret：專用 Service Account 的完整 JSON 內容。
+
+請勿把 JSON Key 貼進程式碼、Issue、PR、聊天或一般 Repository Variables。Workflow 會檢查 Service Account 專案與 Project ID 變數一致。
+
+### 四、部署範圍
 
 Workflow 只執行：
 
-`firebase hosting:channel:deploy pr-<PR編號> --config firebase.preview.json --project taiwan-stock-research-7d037 --expires 7d`
+`firebase hosting:channel:deploy pr-<PR編號> --config firebase.preview.json --project <FIREBASE_PREVIEW_PROJECT_ID> --expires 7d`
 
-沒有 `firebase deploy`、沒有 `--only hosting` 的正式 Live Channel 部署，也沒有 Auth、Firestore Rules、Firestore Data、Storage 或 R2 部署步驟。
+沒有 `firebase deploy`、沒有正式 Live Channel 部署，也沒有 Auth、Firestore Rules、Firestore Data、Storage 或 R2 部署步驟。
 
-Service Account 權限仍屬專案層級的 Hosting 部署權限，請只允許可信任的 Repository 維護者修改部署 Workflow。不要將憑證提供給不可信任的外部 PR。
+每次 PR 更新都會更新同一個 `pr-<PR編號>` 預覽 Channel，預設 7 天到期。Workflow 也會把安全預覽 ZIP 上傳為 7 天有效的 GitHub Actions Artifact；即使憑證尚未設定，建置和隔離測試仍會執行。
