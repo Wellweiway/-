@@ -47,6 +47,14 @@ jobs:
           python3 tests/test_preview_build.py
           python3 scripts/build_preview.py
 
+      - name: Upload safe preview bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: taiwan-stock-research-safe-preview-pr-${{ github.event.pull_request.number }}
+          path: preview-dist/
+          if-no-files-found: error
+          retention-days: 7
+
       - name: Check Firebase Hosting deploy credential
         id: credentials
         env:
