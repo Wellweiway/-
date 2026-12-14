@@ -113,6 +113,8 @@ GitHub Repository → Settings → Secrets and variables → Actions → Variabl
 3. 開啟 URL，複製網址中的完整主機名稱（只複製網域，不包含路徑）。
 4. 在 QA 專案 Firebase Console → Authentication → Settings → Authorized domains，加入這個 QA Preview hostname。
 5. 後續同一 PR 更新會沿用同一個 Preview Channel URL；若重新建立不同 Channel，需重新加入新 hostname。
+6. 在 QA 專案的 Google Cloud Console → APIs & Services → Credentials，找到這個 QA Web App 的 Browser API Key。API restrictions 應允許 **Identity Toolkit API** 與 **Token Service API**；若使用 HTTP referrer 限制，加入 `https://<QA Preview hostname>/*`。不要使用正式專案 API Key。
+7. 確認 QA 專案的 Google Provider 已啟用，且 Authorized domains 包含剛才的 QA Preview hostname。Firebase Google 登入說明：<https://firebase.google.com/docs/auth/web/google-signin>；API Key 限制說明：<https://firebase.google.com/docs/projects/api-keys>。
 
 Firebase Hosting Preview URLs 是公開網址；`noindex` 不是登入保護。QA 頁面只供測試帳號及測試持股使用，請勿輸入正式投資資料。
 
