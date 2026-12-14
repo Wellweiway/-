@@ -55,21 +55,36 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-      - name: Check Firebase Hosting deploy credential
+      - name: Check isolated preview project credential
         id: credentials
         env:
-          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_TAIWAN_STOCK_RESEARCH_7D037 }}
+          FIREBASE_PREVIEW_PROJECT_ID: ${{ vars.FIREBASE_PREVIEW_PROJECT_ID }}
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_PREVIEW_SERVICE_ACCOUNT }}
         run: |
+          if [ -z "$FIREBASE_PREVIEW_PROJECT_ID" ]; then
+            echo "available=false" >> "$GITHUB_OUTPUT"
+            {
+              echo "### Safe preview built but not deployed"
+              echo
+              echo "Repository variable FIREBASE_PREVIEW_PROJECT_ID is not configured."
+              echo "Create a separate Firebase project for previews; do not use the production project."
+            } >> "$GITHUB_STEP_SUMMARY"
+            echo "::warning::Safe preview deployment skipped: isolated Firebase preview project is not configured."
+            exit 0
+          fi
+          if [ "$FIREBASE_PREVIEW_PROJECT_ID" = "taiwan-stock-research-7d037" ]; then
+            echo "::error::Refusing to deploy a preview to the production Firebase project."
+            exit 1
+          fi
           if [ -z "$FIREBASE_SERVICE_ACCOUNT" ]; then
             echo "available=false" >> "$GITHUB_OUTPUT"
             {
               echo "### Safe preview built but not deployed"
               echo
-              echo "The static preview build and isolation tests passed, but repository secret FIREBASE_SERVICE_ACCOUNT_TAIWAN_STOCK_RESEARCH_7D037 is not configured."
-              echo "Add a service-account JSON key with Firebase Hosting Admin and Service Usage API Keys Viewer roles to enable preview-channel deployment."
-              echo "Firebase Authentication Admin is intentionally not requested: this preview removes Firebase Auth/Firestore scripts and must not touch production user data."
+              echo "Repository secret FIREBASE_PREVIEW_SERVICE_ACCOUNT is not configured."
+              echo "Add a dedicated service-account JSON key from the isolated preview Firebase project."
             } >> "$GITHUB_STEP_SUMMARY"
-            echo "::warning::Safe preview is built, but Hosting deployment is skipped because its service-account secret is missing."
+            echo "::warning::Safe preview deployment skipped: preview service-account secret is not configured."
             exit 0
           fi
           python3 - <<'PY'
@@ -77,9 +92,11 @@ jobs:
           import os
           credentials = json.loads(os.environ["FIREBASE_SERVICE_ACCOUNT"])
           if credentials.get("type") != "service_account":
-              raise SystemExit("Firebase preview credential must be a service-account JSON key.")
-          if credentials.get("project_id") != "taiwan-stock-research-7d037":
-              raise SystemExit("Firebase preview service account belongs to the wrong project.")
+              raise SystemExit("Preview credential must be a service-account JSON key.")
+          if credentials.get("project_id") != os.environ["FIREBASE_PREVIEW_PROJECT_ID"]:
+              raise SystemExit("Service-account project_id does not match FIREBASE_PREVIEW_PROJECT_ID.")
+          if credentials.get("project_id") == "taiwan-stock-research-7d037":
+              raise SystemExit("Production Firebase credentials are forbidden for preview deployment.")
           PY
           umask 077
           printf '%s' "$FIREBASE_SERVICE_ACCOUNT" > "$RUNNER_TEMP/firebase-service-account.json"
@@ -98,7 +115,7 @@ jobs:
           set -o pipefail
           firebase hosting:channel:deploy "$PREVIEW_CHANNEL" \
             --config firebase.preview.json \
-            --project taiwan-stock-research-7d037 \
+            --project "$FIREBASE_PREVIEW_PROJECT_ID" \
             --expires 7d \
             --non-interactive 2>&1 | tee "$RUNNER_TEMP/firebase-preview.log"
           python3 - <<'PY'
