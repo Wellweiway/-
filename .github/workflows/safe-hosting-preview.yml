@@ -1,0 +1,111 @@
+name: safe-hosting-preview
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    branches: [develop-us-market]
+    paths:
+      - "index.html"
+      - "costs.js"
+      - "holdings-risk.js"
+      - "research-scoring.js"
+      - "technical-indicators.js"
+      - "manifest.json"
+      - "icon-*.png"
+      - "data/latest/**"
+      - "data/series/closes.json"
+      - "data/meta.json"
+      - "data/status.json"
+      - "scripts/build_preview.py"
+      - "tests/test_preview_build.py"
+      - "firebase.preview.json"
+      - ".github/workflows/safe-hosting-preview.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: safe-hosting-preview-pr-\${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-preview:
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Build Firebase-disconnected preview
+        run: |
+          python3 tests/test_preview_build.py
+          python3 scripts/build_preview.py
+
+      - name: Check Firebase Hosting deploy credential
+        id: credentials
+        env:
+          FIREBASE_SERVICE_ACCOUNT: \${{ secrets.FIREBASE_SERVICE_ACCOUNT_TAIWAN_STOCK_RESEARCH_7D037 }}
+        run: |
+          if [ -z "$FIREBASE_SERVICE_ACCOUNT" ]; then
+            echo "available=false" >> "$GITHUB_OUTPUT"
+            {
+              echo "### Safe preview built but not deployed"
+              echo
+              echo "The static preview build and isolation tests passed, but repository secret FIREBASE_SERVICE_ACCOUNT_TAIWAN_STOCK_RESEARCH_7D037 is not configured."
+              echo "Add a service-account JSON key with Firebase Hosting Admin and Service Usage API Keys Viewer roles to enable preview-channel deployment."
+              echo "Firebase Authentication Admin is intentionally not requested: this preview removes Firebase Auth/Firestore scripts and must not touch production user data."
+            } >> "$GITHUB_STEP_SUMMARY"
+            echo "::warning::Safe preview is built, but Hosting deployment is skipped because its service-account secret is missing."
+            exit 0
+          fi
+          python3 - <<'PY'
+          import json
+          import os
+          credentials = json.loads(os.environ["FIREBASE_SERVICE_ACCOUNT"])
+          if credentials.get("type") != "service_account":
+              raise SystemExit("Firebase preview credential must be a service-account JSON key.")
+          if credentials.get("project_id") != "taiwan-stock-research-7d037":
+              raise SystemExit("Firebase preview service account belongs to the wrong project.")
+          PY
+          umask 077
+          printf '%s' "$FIREBASE_SERVICE_ACCOUNT" > "$RUNNER_TEMP/firebase-service-account.json"
+          echo "GOOGLE_APPLICATION_CREDENTIALS=$RUNNER_TEMP/firebase-service-account.json" >> "$GITHUB_ENV"
+          echo "available=true" >> "$GITHUB_OUTPUT"
+
+      - name: Install Firebase CLI
+        if: steps.credentials.outputs.available == 'true'
+        run: npm install --global firebase-tools@13.29.2
+
+      - name: Deploy isolated preview channel
+        if: steps.credentials.outputs.available == 'true'
+        env:
+          PREVIEW_CHANNEL: pr-\${{ github.event.pull_request.number }}
+        run: |
+          set -o pipefail
+          firebase hosting:channel:deploy "$PREVIEW_CHANNEL" \
+            --config firebase.preview.json \
+            --project taiwan-stock-research-7d037 \
+            --expires 7d \
+            --non-interactive 2>&1 | tee "$RUNNER_TEMP/firebase-preview.log"
+          python3 - <<'PY'
+          import os
+          import re
+          from pathlib import Path
+          log = Path(os.environ["RUNNER_TEMP"]) / "firebase-preview.log"
+          text = log.read_text(encoding="utf-8", errors="replace")
+          urls = re.findall(r"https://[A-Za-z0-9.-]+\.web\.app", text)
+          summary = Path(os.environ["GITHUB_STEP_SUMMARY"])
+          with summary.open("a", encoding="utf-8") as stream:
+              stream.write("### Safe Firebase Hosting preview\\n\\n")
+              if urls:
+                  stream.write(f"Preview URL: {urls[-1]}\\n\\n")
+              else:
+                  stream.write("Deployment command completed. Open this job's log to find the preview URL.\\n\\n")
+              stream.write("Firebase Auth and Firestore scripts are excluded from this preview.\\n")
+          PY
