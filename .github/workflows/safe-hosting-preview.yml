@@ -25,7 +25,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: safe-hosting-preview-pr-\${{ github.event.pull_request.number }}
+  group: safe-hosting-preview-pr-${{ github.event.pull_request.number }}
   cancel-in-progress: true
 
 jobs:
@@ -50,7 +50,7 @@ jobs:
       - name: Check Firebase Hosting deploy credential
         id: credentials
         env:
-          FIREBASE_SERVICE_ACCOUNT: \${{ secrets.FIREBASE_SERVICE_ACCOUNT_TAIWAN_STOCK_RESEARCH_7D037 }}
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_TAIWAN_STOCK_RESEARCH_7D037 }}
         run: |
           if [ -z "$FIREBASE_SERVICE_ACCOUNT" ]; then
             echo "available=false" >> "$GITHUB_OUTPUT"
@@ -85,7 +85,7 @@ jobs:
       - name: Deploy isolated preview channel
         if: steps.credentials.outputs.available == 'true'
         env:
-          PREVIEW_CHANNEL: pr-\${{ github.event.pull_request.number }}
+          PREVIEW_CHANNEL: pr-${{ github.event.pull_request.number }}
         run: |
           set -o pipefail
           firebase hosting:channel:deploy "$PREVIEW_CHANNEL" \
@@ -102,10 +102,10 @@ jobs:
           urls = re.findall(r"https://[A-Za-z0-9.-]+\.web\.app", text)
           summary = Path(os.environ["GITHUB_STEP_SUMMARY"])
           with summary.open("a", encoding="utf-8") as stream:
-              stream.write("### Safe Firebase Hosting preview\\n\\n")
+              stream.write("### Safe Firebase Hosting preview\n\n")
               if urls:
-                  stream.write(f"Preview URL: {urls[-1]}\\n\\n")
+                  stream.write(f"Preview URL: {urls[-1]}\n\n")
               else:
-                  stream.write("Deployment command completed. Open this job's log to find the preview URL.\\n\\n")
-              stream.write("Firebase Auth and Firestore scripts are excluded from this preview.\\n")
+                  stream.write("Deployment command completed. Open this job's log to find the preview URL.\n\n")
+              stream.write("Firebase Auth and Firestore scripts are excluded from this preview.\n")
           PY
