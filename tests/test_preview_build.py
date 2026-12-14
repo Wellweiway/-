@@ -24,6 +24,14 @@ def write(path: Path, content: str = "fixture") -> None:
 
 
 def main() -> None:
+    workflow = (ROOT / ".github" / "workflows" / "safe-hosting-preview.yml").read_text(encoding="utf-8")
+    assert "vars.FIREBASE_PREVIEW_PROJECT_ID" in workflow
+    assert "secrets.FIREBASE_PREVIEW_SERVICE_ACCOUNT" in workflow
+    assert 'if [ "$FIREBASE_PREVIEW_PROJECT_ID" = "taiwan-stock-research-7d037" ]' in workflow
+    assert 'credentials.get("project_id") != os.environ["FIREBASE_PREVIEW_PROJECT_ID"]' in workflow
+    assert 'firebase hosting:channel:deploy "$PREVIEW_CHANNEL"' in workflow
+    assert '--project "$FIREBASE_PREVIEW_PROJECT_ID"' in workflow
+
     hosting_config = json.loads((ROOT / "firebase.preview.json").read_text(encoding="utf-8"))
     hosting = hosting_config.get("hosting", {})
     assert hosting.get("public") == "preview-dist"
