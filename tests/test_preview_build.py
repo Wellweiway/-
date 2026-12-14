@@ -1,0 +1,104 @@
+#!/usr/bin/env python3
+"""Regression tests for the Firebase-disconnected preview builder."""
+
+from __future__ import annotations
+
+import json
+import sys
+import tempfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+
+from scripts.build_preview import (  # noqa: E402
+    PREVIEW_GUIDANCE,
+    SYNC_GUIDANCE,
+    build_preview,
+)
+
+
+def write(path: Path, content: str = "fixture") -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(content, encoding="utf-8")
+
+
+def main() -> None:
+    with tempfile.TemporaryDirectory() as temporary:
+        source = Path(temporary) / "source"
+        output = source / "preview-dist"
+
+        html = f"""<!doctype html>
+<html lang="zh-Hant">
+<head><title>Preview test</title></head>
+<body>
+<p>{SYNC_GUIDANCE}</p>
+<script src="costs.js"></script>
+<script src="holdings-risk.js"></script>
+<script src="research-scoring.js"></script>
+<script src="technical-indicators.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
+<script src="firebase-config.js"></script>
+<script src="firebase-sync.js"></script>
+</body></html>
+"""
+        write(source / "index.html", html)
+        for name in (
+            "costs.js",
+            "holdings-risk.js",
+            "research-scoring.js",
+            "technical-indicators.js",
+            "icon-180.png",
+            "icon-192.png",
+            "icon-512.png",
+            "data/meta.json",
+            "data/status.json",
+            "data/series/closes.json",
+        ):
+            write(source / name)
+
+        write(
+            source / "manifest.json",
+            json.dumps(
+                {
+                    "name": "台股研究",
+                    "short_name": "台股研究",
+                    "start_url": "./",
+                    "icons": [],
+                },
+                ensure_ascii=False,
+            ),
+        )
+        write(source / "data/latest/twse_price.json", '{"data": []}')
+        write(source / "data/history/should-not-copy.json", "{}")
+
+        result = build_preview(source, output)
+
+        preview_html = (output / "index.html").read_text(encoding="utf-8")
+        assert PREVIEW_GUIDANCE in preview_html
+        assert "safePreviewBanner" in preview_html
+        assert 'name="robots" content="noindex,nofollow"' in preview_html
+        assert "firebase-config.js" not in preview_html
+        assert "firebase-sync.js" not in preview_html
+        assert "firebasejs/" not in preview_html
+        assert not (output / "firebase-config.js").exists()
+        assert not (output / "firebase-sync.js").exists()
+        assert (output / "data/latest/twse_price.json").is_file()
+        assert (output / "data/series/closes.json").is_file()
+        assert not (output / "data/history").exists()
+
+        manifest = json.loads((output / "manifest.json").read_text(encoding="utf-8"))
+        assert manifest["short_name"] == "研究預覽"
+        assert manifest["name"] == "台股研究安全預覽版"
+        assert result["firebase_script_tags_removed"] == 5
+
+    print(
+        "PASS: safe preview strips Firebase Auth/Firestore, labels preview-only storage, "
+        "keeps app data assets, and excludes historical archive folders"
+    )
+
+
+if __name__ == "__main__":
+    main()
