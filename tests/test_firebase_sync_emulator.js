@@ -209,9 +209,69 @@ async function main() {
   assert.deepEqual((await ref.get()).data().payload, cloudC,
     "loading cloud must never write to or alter the cloud document");
 
+  // A newly created anonymous session must not upload pre-existing local
+  // holdings to Firestore before the user explicitly links a Google account.
+  const anonymousCredential = await realAuth.signInAnonymously();
+  const anonymousUser = anonymousCredential.user;
+  assert.equal(anonymousUser.isAnonymous, true);
+  const anonymousRef = db.collection("users").doc(anonymousUser.uid)
+    .collection("private").doc("appData");
+  const anonymousHeader = new FakeElement("header");
+  const anonymousStorage = new FakeStorage({
+    hd: JSON.stringify([{ code: "2330", shares: 12, avg: 880 }]),
+    wl: JSON.stringify(["2317"]),
+    tg: JSON.stringify({ "2330": 1050 })
+  });
+  const anonymousFakeAuth = {
+    currentUser: anonymousUser,
+    async setPersistence(value) { assert.equal(value, "local"); },
+    onAuthStateChanged(callback) {
+      queueMicrotask(() => callback(anonymousUser));
+      return () => {};
+    }
+  };
+  const anonymousAppFacade = {
+    auth: () => anonymousFakeAuth,
+    firestore: () => db
+  };
+  const anonymousFirebaseFacade = {
+    apps: [anonymousAppFacade],
+    app: () => anonymousAppFacade,
+    auth: {
+      Auth: { Persistence: { LOCAL: "local" } },
+      GoogleAuthProvider
+    },
+    firestore: { FieldValue: firebaseSdk.firestore.FieldValue }
+  };
+  const anonymousDocument = {
+    querySelector(selector) {
+      assert.equal(selector, "header");
+      return anonymousHeader;
+    },
+    createElement(tag) { return new FakeElement(tag); }
+  };
+  const anonymousContext = vm.createContext({
+    window: { firebaseConfig: { projectId: PROJECT_ID }, firebase: anonymousFirebaseFacade },
+    firebase: anonymousFirebaseFacade,
+    document: anonymousDocument,
+    localStorage: anonymousStorage,
+    confirm: () => true,
+    console: { error() {}, log() {} },
+    queueMicrotask,
+    Promise,
+    JSON,
+    Date
+  });
+  vm.runInContext(source, anonymousContext, { filename: "firebase-sync-anonymous.js" });
+  const anonymousMessage = anonymousHeader.children[0].children[0];
+  await delay(100);
+  assert.match(anonymousMessage.textContent, /匿名帳號尚無雲端備份/);
+  assert.equal((await anonymousRef.get()).exists, false,
+    "anonymous startup must not create appData or upload local holdings before Google linking");
+
   await realAuth.signOut();
   await app.delete();
-  console.log("PASS: actual firebase-sync.js + Firebase Auth/Firestore Emulator (conflict UI, transaction race protection, stale-load rejection, explicit fresh load)");
+  console.log("PASS: actual firebase-sync.js + Firebase Auth/Firestore Emulator (conflict UI, stale-write protection, explicit cloud choices, no anonymous auto-upload)");
 }
 
 main().catch(error => {
