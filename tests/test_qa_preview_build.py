@@ -102,6 +102,17 @@ def test_rejects_mismatched_auth_domain() -> None:
 
 
 def main() -> None:
+    workflow = (ROOT / ".github" / "workflows" / "qa-firebase-preview.yml").read_text(encoding="utf-8")
+    assert "vars.FIREBASE_PREVIEW_PROJECT_ID" in workflow
+    assert "vars.FIREBASE_PREVIEW_API_KEY" in workflow
+    assert "vars.FIREBASE_PREVIEW_AUTH_DOMAIN" in workflow
+    assert "vars.FIREBASE_PREVIEW_APP_ID" in workflow
+    assert "vars.FIREBASE_PREVIEW_MESSAGING_SENDER_ID" in workflow
+    assert "secrets.FIREBASE_PREVIEW_SERVICE_ACCOUNT" in workflow
+    assert 'if [ "$FIREBASE_PREVIEW_PROJECT_ID" = "taiwan-stock-research-7d037" ]' in workflow
+    assert 'firebase hosting:channel:deploy "$QA_CHANNEL"' in workflow
+    assert '--project "$FIREBASE_PREVIEW_PROJECT_ID"' in workflow
+
     config = {
         "apiKey": "qa-public-browser-key",
         "authDomain": "taiwan-stock-research-qa.firebaseapp.com",
