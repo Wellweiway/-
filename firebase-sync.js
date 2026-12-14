@@ -296,8 +296,17 @@
       return;
     }
 
-    // A new Google account has no appData document yet. Copy the current
-    // local payload only after the user explicitly initiated Google login.
+    // A fresh anonymous session must never upload local holdings merely
+    // because Auth silently created an anonymous UID during page startup.
+    // Wait until the user explicitly links or signs in with Google.
+    if (user.isAnonymous) {
+      ready = false;
+      say("匿名帳號尚無雲端備份；本機資料仍保留。連結 Google 帳號後才會建立首次雲端備份");
+      return;
+    }
+
+    // A Google account with no appData document can receive the local payload
+    // only after the user explicitly initiated Google login / account linking.
     try {
       await writeCloud(local, null, false, user, version);
       ensureCurrentSession(user, version);
