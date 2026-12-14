@@ -648,6 +648,33 @@ async function testCrossTabSignOutDisablesOldAccountActions() {
   assert.equal(h.writes.length, 0);
 }
 
+async function testAnonymousStartupDoesNotUploadBeforeGoogleLink() {
+  const local = {
+    hd: [{ code: "2330", shares: 12, avg: 880 }],
+    wl: ["2317"],
+    tg: { "2330": 1050 }
+  };
+  const anonymous = { uid: "fresh-anonymous-user", isAnonymous: true };
+  const h = makeHarness({ local, cloudByUid: {}, initialUser: anonymous });
+  await h.ready();
+
+  assert.equal(h.writes.length, 0,
+    "creating an anonymous session on page load must not upload local holdings");
+  assert.equal(h.cloud.has("fresh-anonymous-user"), false,
+    "an anonymous account without a cloud document must remain local-only");
+  assert.match(h.message.textContent, /匿名帳號尚無雲端備份/);
+  assert.ok(h.findButton(h.authArea, "使用 Google 帳號保護／同步資料"));
+
+  const link = h.findButton(h.authArea, "使用 Google 帳號保護／同步資料");
+  await link.click();
+
+  assert.equal(anonymous.isAnonymous, false);
+  assert.equal(h.writes.length, 1,
+    "the explicit Google-link action may create the first cloud backup");
+  assert.deepEqual(h.cloud.get("fresh-anonymous-user"), local);
+  assert.match(h.message.textContent, /Google 已連結成功/);
+}
+
 async function testSuccessfulGoogleLinkPreservesAnonymousUid() {
   const local = {
     hd: [{ code: "2330", shares: 10, avg: 900 }],
@@ -778,6 +805,7 @@ async function testExistingGoogleAccountSwitchCreatesPreLoginBackup() {
   await testPendingOldAccountWriteAbortsWhenSessionChanges();
   await testCrossTabAccountSwitchUsesTheNewUid();
   await testCrossTabSignOutDisablesOldAccountActions();
+  await testAnonymousStartupDoesNotUploadBeforeGoogleLink();
   await testSuccessfulGoogleLinkPreservesAnonymousUid();
   await testStaleGooglePopupResultCannotReactivateOldAccount();
   await testExistingGoogleAccountSwitchCreatesPreLoginBackup();
