@@ -21,6 +21,8 @@ def check_inline_javascript() -> None:
     html = (ROOT / "index.html").read_text(encoding="utf-8")
     if r"</script>\n<script" in html:
         fail("HTML script tags contain a literal escaped newline instead of a real line break")
+    if "持股只存在這支手機的瀏覽器,不會上傳" in html:
+        fail("App storage guidance is stale and contradicts the Firebase sync feature")
     markup = html.split('<script src="costs.js">', 1)[0]
     ids = re.findall(r'id="([^"]+)"', markup)
     seen, duplicates = set(), set()
@@ -74,7 +76,7 @@ def check_inline_javascript() -> None:
     if result.returncode:
         fail("Official-data ingestion tests failed:\\n" + result.stderr + result.stdout)
     print(result.stdout.strip())
-    for required in ("research-scoring.js", "technical-indicators.js", "TechnicalIndicators.wilderRsi14", "HoldingsRisk.marketValue", "cell('市值',f(o.marketValue))", "HoldingsRisk.concentrationReduction", "HoldingsRisk.positionSizing", "const hasUnpricedHolding=h.some", "!(S[x.code].close>0)", "ruleTP(o.x.avg,s.etf,cfg(s.etf))", "const tag=s.close>=tg", "合併多筆庫存後占", "ResearchScoring.isComplete(s)", "function priceChart(s)", "MA5", "MA20", "RSI14", "function marketPulse()", "function peerTable(s)", "function researchSummary(s)", "function researchPrompt(s)", "copyResearchPrompt(c)", "syncConflictBackup:", "if(!hasUnpricedHolding&&th>0&&p.pct>th)", "暫停高風險占比判斷及減碼股數試算", "review.push", "加碼/重新試算", "twse_index_taiex", "twse_institutional", "tpex_institutional", "function stockInstitutional(s)", "function institutionalDetail(s)", "個股三大法人買賣超", "三大法人買賣超股數", "TotalDifference", "外陸資買賣超股數(不含外資自營商)", "Index/History/SOX", "DGS10", "data/series/closes.json", "preGoogleLoginBackup", "stockAppState.preGoogleLoginBackup.v1"):
+    for required in ("research-scoring.js", "technical-indicators.js", "TechnicalIndicators.wilderRsi14", "HoldingsRisk.marketValue", "cell('市值',f(o.marketValue))", "HoldingsRisk.concentrationReduction", "HoldingsRisk.positionSizing", "const hasUnpricedHolding=h.some", "!(S[x.code].close>0)", "ruleTP(o.x.avg,s.etf,cfg(s.etf))", "const tag=s.close>=tg", "合併多筆庫存後占", "ResearchScoring.isComplete(s)", "function priceChart(s)", "MA5", "MA20", "RSI14", "function marketPulse()", "function peerTable(s)", "function researchSummary(s)", "function researchPrompt(s)", "copyResearchPrompt(c)", "syncConflictBackup:", "if(!hasUnpricedHolding&&th>0&&p.pct>th)", "暫停高風險占比判斷及減碼股數試算", "review.push", "加碼/重新試算", "twse_index_taiex", "twse_institutional", "tpex_institutional", "function stockInstitutional(s)", "function institutionalDetail(s)", "個股三大法人買賣超", "三大法人買賣超股數", "TotalDifference", "外陸資買賣超股數(不含外資自營商)", "Index/History/SOX", "DGS10", "data/series/closes.json", "preGoogleLoginBackup", "stockAppState.preGoogleLoginBackup.v1", "登入 Google 後可按「重新比較雲端資料」手動備份／同步"):
         if required not in html:
             fail(f"Expected app feature marker is missing: {required}")
     sync = (ROOT / "firebase-sync.js").read_text(encoding="utf-8")
