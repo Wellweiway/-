@@ -211,6 +211,7 @@ async function main() {
 
   // A newly created anonymous session must not upload pre-existing local
   // holdings to Firestore before the user explicitly links a Google account.
+  await realAuth.signOut();
   const anonymousCredential = await realAuth.signInAnonymously();
   const anonymousUser = anonymousCredential.user;
   assert.equal(anonymousUser.isAnonymous, true);
