@@ -100,6 +100,7 @@ jobs:
           PY
           umask 077
           printf '%s' "$FIREBASE_SERVICE_ACCOUNT" > "$RUNNER_TEMP/firebase-service-account.json"
+          echo "FIREBASE_PREVIEW_PROJECT_ID=$FIREBASE_PREVIEW_PROJECT_ID" >> "$GITHUB_ENV"
           echo "GOOGLE_APPLICATION_CREDENTIALS=$RUNNER_TEMP/firebase-service-account.json" >> "$GITHUB_ENV"
           echo "available=true" >> "$GITHUB_OUTPUT"
 
