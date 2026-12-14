@@ -19,6 +19,8 @@ def fail(message: str) -> None:
 
 def check_inline_javascript() -> None:
     html = (ROOT / "index.html").read_text(encoding="utf-8")
+    if r"</script>\n<script" in html:
+        fail("HTML script tags contain a literal escaped newline instead of a real line break")
     markup = html.split('<script src="costs.js">', 1)[0]
     ids = re.findall(r'id="([^"]+)"', markup)
     seen, duplicates = set(), set()
