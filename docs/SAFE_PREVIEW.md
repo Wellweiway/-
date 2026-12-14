@@ -14,6 +14,14 @@ PR 預覽只發布靜態畫面與公開行情資料。建置程式會：
 
 Firebase 官方說明：一般 Hosting preview URL 的網站仍會與 Firebase 專案的真實後端資源互動。因此這個預覽建置會移除 Firebase SDK，且部署到另一個專案，雙層隔離正式 Auth／Firestore 與 Hosting。參考：<https://firebase.google.com/docs/hosting/test-preview-deploy>
 
+## 公開網址與資料範圍
+
+Firebase Hosting Preview Channel 是公開網址；知道網址的人都可能開啟。即使已設定 `noindex,nofollow` 和 `robots.txt`，也不代表有登入保護或存取控制。預覽只包含公開行情與研究頁面的靜態資源，不得放入持股、自選股、個人資訊、Firebase 設定、API Key 或任何私密資料。Firebase 官方亦明確說明 Preview URL 是公開的：<https://firebase.google.com/docs/hosting/test-preview-deploy>。
+
+GitHub Actions Artifact 也只放同一份安全預覽輸出，保留 7 天；不要把 Service Account JSON 或其他憑證放進 Artifact。
+
+Firebase Hosting Admin 在所屬專案內具有完整 Hosting 讀寫權限，可能修改該預覽專案自己的 Live Channel。Firebase 目前也不支援用自訂 IAM 角色限制 Hosting 資源。因此該 Service Account 必須只屬於隔離預覽專案，絕對不要加到正式專案。正式網站與正式 Firebase 後端不應與預覽專案共用任何部署憑證。
+
 ## 啟用預覽 Channel（只需設定一次）
 
 目前 Workflow 已成功建置預覽 ZIP，但不會在未設定獨立預覽專案時部署。
