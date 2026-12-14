@@ -80,6 +80,10 @@ def check_inline_javascript() -> None:
     if result.returncode:
         fail("Safe preview build tests failed:\\n" + result.stderr + result.stdout)
     print(result.stdout.strip())
+    result = subprocess.run([sys.executable, str(ROOT / "tests" / "test_qa_preview_build.py")], capture_output=True, text=True)
+    if result.returncode:
+        fail("QA preview build tests failed:\\n" + result.stderr + result.stdout)
+    print(result.stdout.strip())
     for required in ("research-scoring.js", "technical-indicators.js", "TechnicalIndicators.wilderRsi14", "HoldingsRisk.marketValue", "cell('市值',f(o.marketValue))", "HoldingsRisk.concentrationReduction", "HoldingsRisk.positionSizing", "const hasUnpricedHolding=h.some", "!(S[x.code].close>0)", "ruleTP(o.x.avg,s.etf,cfg(s.etf))", "const tag=s.close>=tg", "合併多筆庫存後占", "ResearchScoring.isComplete(s)", "function priceChart(s)", "MA5", "MA20", "RSI14", "function marketPulse()", "function peerTable(s)", "function researchSummary(s)", "function researchPrompt(s)", "copyResearchPrompt(c)", "syncConflictBackup:", "if(!hasUnpricedHolding&&th>0&&p.pct>th)", "暫停高風險占比判斷及減碼股數試算", "review.push", "加碼/重新試算", "twse_index_taiex", "twse_institutional", "tpex_institutional", "function stockInstitutional(s)", "function institutionalDetail(s)", "個股三大法人買賣超", "三大法人買賣超股數", "TotalDifference", "外陸資買賣超股數(不含外資自營商)", "Index/History/SOX", "DGS10", "data/series/closes.json", "preGoogleLoginBackup", "stockAppState.preGoogleLoginBackup.v1", "登入 Google 後可按「重新比較雲端資料」手動備份／同步"):
         if required not in html:
             fail(f"Expected app feature marker is missing: {required}")
