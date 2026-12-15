@@ -12,4 +12,9 @@ assert.equal(classifyTimestamp("2026-12-15T04:00:30Z", now, 120000), "fresh", "a
 assert.equal(classifyTimestamp("2026-12-15T03:59:00Z", now, -1), "unknown");
 assert.match(formatTimestamp("2026-12-15T03:59:00Z"), /2026/);
 assert.equal(formatTimestamp(null), "尚無成功抓取時間");
+assert.equal(PortfolioDataStatus.classifyDate("2026-12-15", now, 5), "fresh");
+assert.equal(PortfolioDataStatus.classifyDate("2026-12-01", now, 5), "stale");
+assert.equal(PortfolioDataStatus.classifyDate("2026-12-16", now, 5), "unknown");
+assert.equal(PortfolioDataStatus.classifyDate("2026-02-30", now, 5), "unknown");
+assert.equal(PortfolioDataStatus.latestDate(["2026-12-01", "2026-12-10", "invalid"]), "2026-12-10");
 console.log("PASS: portfolio data timestamp parsing and freshness classification");
