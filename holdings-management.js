@@ -18,5 +18,12 @@ function updateHolding(holdings, index, shares, average) {
   return { ok: true, holdings: next };
 }
 
-const HoldingsManagement = { updateHolding };
+function removeHolding(holdings, index) {
+  if (!Array.isArray(holdings) || !Number.isInteger(index) || index < 0 || index >= holdings.length) {
+    return { ok: false, reason: "找不到要刪除的持股資料" };
+  }
+  return { ok: true, holdings: holdings.filter((item, i) => i !== index) };
+}
+
+const HoldingsManagement = { updateHolding, removeHolding };
 if (typeof module !== "undefined") module.exports = HoldingsManagement;
