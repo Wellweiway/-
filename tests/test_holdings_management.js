@@ -1,6 +1,6 @@
 "use strict";
 const assert = require("node:assert/strict");
-const { updateHolding } = require("../holdings-management.js");
+const { updateHolding, removeHolding } = require("../holdings-management.js");
 
 const original = [
   { code: "2330", sh: 100, avg: 900, note: "keep" },
@@ -24,4 +24,11 @@ for (const [index, shares, average, reason] of [
   assert.match(result.reason, reason);
 }
 assert.equal(updateHolding(null, 0, 1, 1).ok, false);
-console.log("PASS: edit holding quantity/cost, validation, immutable updates, and invalid indexes");
+
+const removed = removeHolding(original, 0);
+assert.equal(removed.ok, true);
+assert.deepEqual(removed.holdings, [original[1]]);
+assert.equal(original.length, 2);
+assert.equal(removeHolding(original, 9).ok, false);
+assert.equal(removeHolding(null, 0).ok, false);
+console.log("PASS: edit/delete holdings, validation, immutable updates, and invalid indexes");
