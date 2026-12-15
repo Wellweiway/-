@@ -23,5 +23,36 @@ function formatTimestamp(value) {
   return new Date(timestamp).toLocaleString("zh-TW", { hour12: false });
 }
 
-const PortfolioDataStatus = { parseTimestamp, classifyTimestamp, formatTimestamp };
+function classifyDate(value, now, maxAgeDays) {
+  if (typeof value !== "string" || !/^\\d{4}-\\d{2}-\\d{2}$/.test(value)) return "unknown";
+  const [year, month, day] = value.split("-").map(Number);
+  const target = Date.UTC(year, month - 1, day);
+  const targetCheck = new Date(target);
+  if (targetCheck.getUTCFullYear() !== year ||
+      targetCheck.getUTCMonth() !== month - 1 ||
+      targetCheck.getUTCDate() !== day) return "unknown";
+
+  const current = Number.isFinite(Number(now)) ? Number(now) : Date.now();
+  // Convert the current instant to a Taiwan calendar date (UTC+8) before
+  // comparing against the YYYY-MM-DD dates supplied by TWSE / TPEx.
+  const taiwanNow = new Date(current + 8 * 60 * 60 * 1000);
+  const today = Date.UTC(
+    taiwanNow.getUTCFullYear(),
+    taiwanNow.getUTCMonth(),
+    taiwanNow.getUTCDate()
+  );
+  const ageDays = Math.floor((today - target) / 86400000);
+  const limit = Number(maxAgeDays);
+  if (!Number.isFinite(limit) || limit < 0 || ageDays < 0) return "unknown";
+  return ageDays <= limit ? "fresh" : "stale";
+}
+
+function latestDate(values) {
+  const valid = (Array.isArray(values) ? values : [])
+    .filter(value => classifyDate(value, Date.now(), 36500) !== "unknown")
+    .sort();
+  return valid.length ? valid[valid.length - 1] : null;
+}
+
+const PortfolioDataStatus = { parseTimestamp, classifyTimestamp, formatTimestamp, classifyDate, latestDate };
 if (typeof module !== "undefined") module.exports = PortfolioDataStatus;
