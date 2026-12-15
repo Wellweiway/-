@@ -43,16 +43,15 @@ function parseOcrHoldings(text, stocks) {
     // Remove the known stock name before reading numeric columns; some ETF names
     // contain digits (for example, Taiwan 50) that are not share quantities.
     const knownName = String(stockMap[code].name || "").trim();
-    const numericLine = knownName ? line.replace(knownName, " ") : line;
+    const numericLine = (knownName ? line.replace(knownName, " ") : line).split(code).join(" ");
     const numberPattern = /\d[\d,]*(?:\.\d+)?/g;
     const numbers = [];
     let match;
     while ((match = numberPattern.exec(numericLine))) {
-      if (match.index === codeStart && match.index + match[0].length === codeEnd) continue;
       const value = Number(match[0].replace(/,/g, ""));
       if (Number.isFinite(value)) numbers.push({ value, start: match.index, end: match.index + match[0].length, raw: match[0] });
     }
-    const afterCode = numbers.filter(item => item.start >= codeEnd);
+    const afterCode = numbers;
     const quantityIndex = afterCode.findIndex(item => Number.isInteger(item.value) && item.value > 0 && item.value <= 100000000);
     if (quantityIndex < 0 || !afterCode[quantityIndex + 1]) {
       skipped.push({ line: index + 1, text: line, reason: "未能同時辨識股數與均價" });
