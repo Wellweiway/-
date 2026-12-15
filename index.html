@@ -179,7 +179,7 @@ $('code').oninput=()=>{const m=find($('code').value);$('sug').innerHTML=m.map(s=
 function chooseS(c){$('code').value=c+' '+S[c].name;$('sug').innerHTML='';$('buy').value=''}
 function resolve(){const v=$('code').value.trim(),c=v.split(/\s+/)[0];if(S[c])return S[c];const m=find(v);return m.length==1?m[0]:(m.find(s=>s.name===v)||null)}
 function pick(c){$('code').value=c;$('buy').value='';tab('c');$('go').click();scrollTo(0,0)}
-function status(){$('st').innerHTML=FILES.map(n=>{const d=D[n];return d?`<div style="padding:7px 0;border-bottom:1px solid var(--bd)"><b>${n}</b><br>資料日期:${d.meta.data_date||'來源無日期'}・${d.meta.kept_count} 筆・抓取 ${d.meta.fetched_at.slice(0,16).replace('T',' ')}</div>`:`<div class="bad" style="padding:7px 0"><b>${n}</b> 載入失敗,不使用</div>`}).join('')}
+function status(){$('st').innerHTML=FILES.map(n=>{const d=D[n];return d?`<div style="padding:7px 0;border-bottom:1px solid var(--bd)"><b>${n}</b><br>資料日期:${d.meta.data_date||'來源無日期'}・${d.meta.kept_count} 筆・抓取 ${(d.meta.fetched_at||'未知').slice(0,16).replace('T',' ')}</div>`:`<div class="bad" style="padding:7px 0"><b>${n}</b> 載入失敗,不使用</div>`}).join('')}
 function marketPulse(){
  const box=$('marketPulse');if(!box)return;
  const ix=D.twse_index_taiex&&Array.isArray(D.twse_index_taiex.records)?D.twse_index_taiex.records:[];
