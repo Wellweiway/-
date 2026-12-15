@@ -60,6 +60,7 @@ def main() -> None:
 <script src="holdings-risk.js"></script>
 <script src="research-scoring.js"></script>
 <script src="technical-indicators.js"></script>
+<script src="portfolio-data-status.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
@@ -73,6 +74,7 @@ def main() -> None:
             "holdings-risk.js",
             "research-scoring.js",
             "technical-indicators.js",
+        "portfolio-data-status.js",
             "icon-180.png",
             "icon-192.png",
             "icon-512.png",
@@ -110,6 +112,7 @@ def main() -> None:
         assert not (output / "firebase-sync.js").exists()
         assert (output / "data/latest/twse_price.json").is_file()
         assert (output / "data/series/closes.json").is_file()
+        assert (output / "portfolio-data-status.js").is_file()
         assert not (output / "data/history").exists()
 
         manifest = json.loads((output / "manifest.json").read_text(encoding="utf-8"))
