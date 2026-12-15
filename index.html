@@ -427,11 +427,11 @@ function editHold(i){
  $('holdEditTitle').textContent='修改持股：'+(s?s.name:item.code)+'（'+item.code+'）';
  $('holdEditShares').value=item.sh;
  $('holdEditAverage').value=item.avg;
- $('holdEditModal').hidden=false;
+ $('holdEditModal').hidden=false;$('holdEditModal').style.display='flex';
  $('holdEditShares').focus();
 }
 function closeHoldEditor(){
- $('holdEditModal').hidden=true;
+ $('holdEditModal').hidden=true;$('holdEditModal').style.display='none';
  editingHoldIndex=null;
 }
 function saveHoldEdit(){
@@ -672,7 +672,7 @@ document.addEventListener('visibilitychange',()=>{
 <script src="firebase-config.js"></script>
 <script src="firebase-sync.js"></script>
 
-<div id="holdEditModal" hidden role="dialog" aria-modal="true" aria-labelledby="holdEditTitle" onclick="closeHoldEditor()" style="position:fixed;inset:0;z-index:10000;background:rgba(0,0,0,.62);padding:20px;align-items:center;justify-content:center">
+<div id="holdEditModal" hidden role="dialog" aria-modal="true" aria-labelledby="holdEditTitle" onclick="closeHoldEditor()" style="display:none;position:fixed;inset:0;z-index:10000;background:rgba(0,0,0,.62);padding:20px;align-items:center;justify-content:center">
  <div class="card" onclick="event.stopPropagation()" style="width:100%;max-width:420px;margin:0">
   <h2 id="holdEditTitle">修改持股</h2>
   <label for="holdEditShares">目前總股數</label><input id="holdEditShares" type="number" min="1" step="1" inputmode="numeric" style="width:100%">
