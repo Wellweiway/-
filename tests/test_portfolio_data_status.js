@@ -1,0 +1,14 @@
+"use strict";
+const assert = require("node:assert/strict");
+const { parseTimestamp, classifyTimestamp, formatTimestamp } = require("../portfolio-data-status.js");
+const now = Date.parse("2026-12-15T04:00:00Z");
+assert.equal(parseTimestamp("2026-12-15T03:59:00Z"), now - 60000);
+assert.equal(parseTimestamp("not-a-date"), null);
+assert.equal(classifyTimestamp("2026-12-15T03:59:00Z", now, 120000), "fresh");
+assert.equal(classifyTimestamp("2026-12-15T03:00:00Z", now, 120000), "stale");
+assert.equal(classifyTimestamp(null, now, 120000), "unknown");
+assert.equal(classifyTimestamp("2026-12-15T04:02:00Z", now, 120000), "unknown");
+assert.equal(classifyTimestamp("2026-12-15T03:59:00Z", now, -1), "unknown");
+assert.match(formatTimestamp("2026-12-15T03:59:00Z"), /2026/);
+assert.equal(formatTimestamp(null), "尚無成功抓取時間");
+console.log("PASS: portfolio data timestamp parsing and freshness classification");
