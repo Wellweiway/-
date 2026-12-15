@@ -12,7 +12,9 @@ function classifyTimestamp(value, now, maxAgeMs) {
   const current = Number.isFinite(Number(now)) ? Number(now) : Date.now();
   const ageLimit = Number(maxAgeMs);
   if (!Number.isFinite(ageLimit) || ageLimit < 0) return "unknown";
-  return current - timestamp <= ageLimit && timestamp <= current + 60000 ? "fresh" : "stale";
+  // A timestamp materially in the future is invalid source metadata, not stale data.
+  if (timestamp > current + 60000) return "unknown";
+  return current - timestamp <= ageLimit ? "fresh" : "stale";
 }
 
 function formatTimestamp(value) {
