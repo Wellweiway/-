@@ -104,6 +104,7 @@ details{margin-top:6px}summary{color:var(--ac);font-size:13px}
 <script src="holdings-risk.js"></script>
 <script src="portfolio-data-status.js"></script>
 <script src="holdings-image-import.js"></script>
+<script src="holdings-management.js"></script>
 <script src="research-scoring.js"></script>
 <script src="technical-indicators.js"></script>
 <script>
@@ -418,6 +419,27 @@ $('hsv').onclick=()=>{const v=$('hs').value.trim(),c=v.split(/\s+/)[0],m=find(v)
  if(!s||!(n>0)||!(a>0)||n!=Math.floor(n))return alert('請輸入有效的股票、整數股數與成交均價');
  const h=LS.get('hd');h.push({code:s.code,sh:n,avg:a});if(LS.set('hd',h)){$('hs').value=$('hn').value=$('ha').value='';rh()}};
 function del(i){const h=LS.get('hd');h.splice(i,1);LS.set('hd',h);rh()}
+let editingHoldIndex=null;
+function editHold(i){
+ const h=LS.get('hd'),item=h[i],s=item&&S[item.code];
+ if(!item)return alert('找不到這筆持股，請重新整理後再試。');
+ editingHoldIndex=i;
+ $('holdEditTitle').textContent='修改持股：'+(s?s.name:item.code)+'（'+item.code+'）';
+ $('holdEditShares').value=item.sh;
+ $('holdEditAverage').value=item.avg;
+ $('holdEditModal').hidden=false;
+ $('holdEditShares').focus();
+}
+function closeHoldEditor(){
+ $('holdEditModal').hidden=true;
+ editingHoldIndex=null;
+}
+function saveHoldEdit(){
+ const h=LS.get('hd');
+ const result=HoldingsManagement.updateHolding(h,editingHoldIndex,$('holdEditShares').value,$('holdEditAverage').value);
+ if(!result.ok)return alert(result.reason);
+ if(LS.set('hd',result.holdings)){closeHoldEditor();rh()}
+}
 let cur={mv:0,wy:null};
 function renderPortfolioDataStatus(){
  const box=$('portfolioSyncStatus');if(!box)return;
@@ -481,7 +503,7 @@ function rh(){DATA_REFRESH.lastAnalysisAt=new Date().toISOString();renderPortfol
  const cell=(l,v,k)=>`<div><span>${l}</span><b class="${k||''}">${v}</b></div>`;
  html+=`<div class="hold"><div class="row"><div><b class="nm">${s.name}</b><div class="mu">${s.code}・${f(o.x.sh)} 股</div><div><span class="pill">現股</span>${s.al.map(x=>`<span class="pill bad">⚠${x}</span>`).join('')}${tag}</div></div><div style="text-align:right"><div class="px2 ${cc(s.chg)}">${f(s.close,2)} <span class="pc">${p==null?'':(p>0?'+':'')+f(p,2)+'%'}</span></div><div class="pl ${cc(t.pnl)}">${t.pnl>0?'+':''}${f(t.pnl)} <span class="pc">(${f(t.ret*100,2)}%)</span></div></div></div>
  <div class="hb">${cell('均價',f(o.x.avg,2))}${cell('市值',f(o.marketValue))}${cell('占比',f(o.sh,1)+'%')}${cell(ut?'目標(自訂)':'目標(規則)',f(tg,2))}${cell(us?'停損(自訂)':'停損(規則)',f(sp,2))}${cell('成本',f(t.bc))}${cell('預估報酬·達標',(a>0?'+':'')+f(a,1)+'%','up')}${cell('預估報酬·停損',f(b,1)+'%','dn')}<div><span>預估達標日期</span><b>無法預估</b><span>檢視日 ${rvd()}</span></div></div>
- ${fvh(s)}${trh(s)}<div class="acts"><a class="lk" style="margin-left:0" onclick="setTP('${s.code}')">自訂目標/停損</a><a class="lk" onclick="pick('${s.code}')">加碼/重新試算</a><a class="lk" onclick="del(${o.i})">刪除這筆</a></div></div>`});
+ ${fvh(s)}${trh(s)}<div class="acts"><a class="lk" style="margin-left:0" onclick="setTP('${s.code}')">自訂目標/停損</a><a class="lk" onclick="pick('${s.code}')">加碼/重新試算</a><a class="lk" onclick="editHold(${o.i})">修改股數/均價</a><a class="lk" onclick="del(${o.i})">刪除這筆</a></div></div>`});
  const e=(id,v,k)=>{$(id).textContent=v;if(k!=null)$(id).className='big2 '+k};
  e('d1',L.length?(d1>0?'+':'')+f(d1):'—',cc(d1));$('d1p').textContent=L.length&&mv-d1>0?f(d1/(mv-d1)*100,2)+'%(收盤價較昨收)':'';
  e('d2',L.length?(tn>0?'+':'')+f(tn):'—',cc(tn));$('d2p').textContent=L.length&&tc>0?f(tn/tc*100,2)+'%':'';
@@ -650,5 +672,14 @@ document.addEventListener('visibilitychange',()=>{
 <script src="firebase-config.js"></script>
 <script src="firebase-sync.js"></script>
 
+<div id="holdEditModal" hidden role="dialog" aria-modal="true" aria-labelledby="holdEditTitle" onclick="closeHoldEditor()" style="position:fixed;inset:0;z-index:10000;background:rgba(0,0,0,.62);padding:20px;align-items:center;justify-content:center">
+ <div class="card" onclick="event.stopPropagation()" style="width:100%;max-width:420px;margin:0">
+  <h2 id="holdEditTitle">修改持股</h2>
+  <label for="holdEditShares">目前總股數</label><input id="holdEditShares" type="number" min="1" step="1" inputmode="numeric" style="width:100%">
+  <label for="holdEditAverage">成交均價（元）</label><input id="holdEditAverage" type="number" min="0.0001" step="any" inputmode="decimal" style="width:100%">
+  <div class="g" style="margin-top:14px"><button class="btn sm" type="button" onclick="closeHoldEditor()">取消</button><button class="btn sm" type="button" onclick="saveHoldEdit()">儲存修改</button></div>
+  <div class="mu" style="margin-top:8px">修改只會更新這筆持股的股數與成交均價，不會改動其他股票或目標／停損設定。</div>
+ </div>
+</div>
 </body>
 </html>
