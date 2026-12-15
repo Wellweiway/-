@@ -32,6 +32,7 @@ REQUIRED_FILES = (
     "technical-indicators.js",
     "portfolio-data-status.js",
     "holdings-image-import.js",
+    "holdings-management.js",
     "manifest.json",
     "icon-180.png",
     "icon-192.png",
