@@ -52,6 +52,7 @@ def fixture() -> Path:
         "technical-indicators.js",
         "portfolio-data-status.js",
         "holdings-image-import.js",
+        "holdings-management.js",
         "firebase-sync.js",
         "icon-180.png",
         "icon-192.png",
@@ -146,6 +147,7 @@ def main() -> None:
         assert (output / "data/series/closes.json").is_file()
         assert (output / "portfolio-data-status.js").is_file()
         assert (output / "holdings-image-import.js").is_file()
+        assert (output / "holdings-management.js").is_file()
         assert not (output / "data/history").exists()
         assert result["project_id"] == "taiwan-stock-research-qa"
 
