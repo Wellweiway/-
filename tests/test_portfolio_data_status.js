@@ -1,6 +1,7 @@
 "use strict";
 const assert = require("node:assert/strict");
-const { parseTimestamp, classifyTimestamp, formatTimestamp } = require("../portfolio-data-status.js");
+const PortfolioDataStatus = require("../portfolio-data-status.js");
+const { parseTimestamp, classifyTimestamp, formatTimestamp } = PortfolioDataStatus;
 const now = Date.parse("2026-12-15T04:00:00Z");
 assert.equal(parseTimestamp("2026-12-15T03:59:00Z"), now - 60000);
 assert.equal(parseTimestamp("not-a-date"), null);
