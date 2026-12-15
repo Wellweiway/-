@@ -96,9 +96,24 @@ const $=id=>document.getElementById(id),N=x=>{const v=parseFloat(String(x==null?
 const f=(x,d=0)=>x==null?'資料不足':x.toLocaleString('zh-TW',{maximumFractionDigits:d,minimumFractionDigits:d});
 const FILES=['twse_price','tpex_price','twse_etf_price','twse_fund_list','twse_valuation','tpex_valuation','twse_revenue','tpex_revenue','twse_income','tpex_income','twse_index_taiex','twse_institutional','tpex_institutional','twse_punish','twse_notice','tpex_disposal','tpex_warning'];
 const D={},S={};
-async function load(n){try{const r=await fetch('data/latest/'+n+'.json',{cache:'no-store'});if(!r.ok)throw 0;D[n]=await r.json()}catch(e){D[n]=null}}
+const DATA_REFRESH={busy:false,lastAttemptAt:null,lastCompletedAt:null,lastSuccessAt:null,lastAnalysisAt:null,failedFiles:[],seriesFailed:false};
+async function load(n){
+ try{
+  const r=await fetch('data/latest/'+n+'.json',{cache:'no-store'});
+  if(!r.ok)throw new Error('HTTP '+r.status);
+  const payload=await r.json();
+  if(!payload||!payload.meta||!Array.isArray(payload.records))throw new Error('資料格式不完整');
+  D[n]=payload;
+  return true;
+ }catch(e){
+  // Keep the last known-good snapshot. A failed request must never erase it.
+  if(!Object.prototype.hasOwnProperty.call(D,n))D[n]=null;
+  return false;
+ }
+}
 const get=(c,mk,nm)=>S[c]||(S[c]={code:c,name:nm,mk:mk,al:[]});
 function build(){
+ Object.keys(S).forEach(code=>delete S[code]);
  for(const [n,mk,ck,nk,pk,vk] of [['twse_price','上市','Code','Name','ClosingPrice','TradeVolume'],['tpex_price','上櫃','SecuritiesCompanyCode','CompanyName','Close','TradingShares'],['twse_etf_price','上市ETF','Code','Name','ClosingPrice','TradeVolume']])
   for(const r of (D[n]?D[n].records:[])){const s=get(r[ck],mk,r[nk]);if(mk=='上市ETF')s.etf=1;s.close=N(r[pk]);s.op=N(r.OpeningPrice!=null?r.OpeningPrice:r.Open);s.hi=N(r.HighestPrice!=null?r.HighestPrice:r.High);s.lo=N(r.LowestPrice!=null?r.LowestPrice:r.Low);s.chg=N(r.Change);s.vol=N(r[vk]);s.pd=D[n].meta.data_date}
  for(const r of (D.twse_fund_list?D.twse_fund_list.records:[])){const s=S[r['基金代號']];if(s){s.ftype=r['基金類型'];s.idx=r['標的指數/追蹤指數名稱']}}
@@ -246,7 +261,19 @@ function peerTable(s){
 }
 
 let SER=null;
-async function loadSeries(){try{const r=await fetch('data/series/closes.json',{cache:'no-store'});if(!r.ok)throw 0;SER=await r.json()}catch(e){SER=null}}
+async function loadSeries(){
+ try{
+  const r=await fetch('data/series/closes.json',{cache:'no-store'});
+  if(!r.ok)throw new Error('HTTP '+r.status);
+  const payload=await r.json();
+  if(!payload||!payload.meta||!Array.isArray(payload.meta.dates)||!payload.closes)throw new Error('歷史序列格式不完整');
+  SER=payload;
+  return true;
+ }catch(e){
+  // Preserve the last usable chart series if a refresh temporarily fails.
+  return false;
+ }
+}
 const sg2=x=>(x>=0?'+':'')+f(x,1)+'%';
 function trend(s){if(!SER)return{r:'走勢資料載入失敗'};const a=SER.closes[s.code];if(!a)return{r:'這檔沒有歷史收盤資料'};
  const D=SER.meta.dates,pts=[];a.forEach((v,i)=>{if(v!=null)pts.push([D[i],v])});
@@ -379,18 +406,36 @@ function del(i){const h=LS.get('hd');h.splice(i,1);LS.set('hd',h);rh()}
 let cur={mv:0,wy:null};
 function renderPortfolioDataStatus(){
  const box=$('portfolioSyncStatus');if(!box)return;
- const priceData=D.twse_price||D.tpex_price;
- const dataDate=priceData&&priceData.meta&&priceData.meta.data_date||null;
- const fetchedAt=priceData&&priceData.meta&&priceData.meta.fetched_at||null;
- const fetchedLabel=PortfolioDataStatus.formatTimestamp(fetchedAt);
- const dateLabel=dataDate||'尚無可用資料日期';
+ const feeds=[D.twse_price,D.tpex_price].filter(Boolean);
+ const dataDate=PortfolioDataStatus.latestDate(feeds.map(d=>d.meta&&d.meta.data_date));
+ const fetchedAt=feeds.map(d=>d.meta&&d.meta.fetched_at).filter(Boolean)
+  .sort((a,b)=>(PortfolioDataStatus.parseTimestamp(a)||0)-(PortfolioDataStatus.parseTimestamp(b)||0)).pop()||null;
+ const freshness=PortfolioDataStatus.classifyDate(dataDate,Date.now(),5);
+ const freshnessText=freshness==='fresh'?'資料日期在近 5 個日曆日內':freshness==='stale'?'資料日期超過 5 日，請留意是否過期':'無法判定資料新鮮度';
+ const freshnessClass=freshness==='fresh'?'ok':'bad';
+ const failed=DATA_REFRESH.failedFiles||[];
+ const priceFailed=failed.filter(n=>n==='twse_price'||n==='tpex_price');
+ const refreshText=DATA_REFRESH.busy?'正在重新抓取資料…':
+  !DATA_REFRESH.lastCompletedAt?'尚未執行更新':
+  priceFailed.length?'主要行情來源更新失敗，已保留上次成功資料':
+  failed.length?'行情已更新，部分其他資料來源失敗':
+  '最近一次行情更新完成';
+ const failureText=failed.length?'<div class="mu bad" style="margin-top:5px">失敗來源：'+failed.join('、')+'。未覆蓋先前成功資料。</div>':'';
+ const buttonText=DATA_REFRESH.busy?'更新中…':'重新抓取官方日資料並重算風險';
  box.innerHTML='<h2>庫存與行情資料狀態</h2>'+
-  '<div class="mu"><b>券商帳戶：</b><span class="w">尚未連接</span>。目前持股由你在本 App 手動維護，並非從華南 e 指沖自動同步。</div>'+
-  '<div class="mu" style="margin-top:6px"><b>庫存資料：</b>本機手動持股；沒有券商快照時間，因此不標示為即時庫存。</div>'+
-  '<div class="mu" style="margin-top:6px"><b>市場行情：</b>官方日收盤資料，資料日期 '+dateLabel+'；資料抓取時間 '+fetchedLabel+'。這不是盤中即時報價。</div>'+
-  '<div class="mu" style="margin-top:8px">未來取得券商正式唯讀介面後，會分別顯示券商庫存同步時間與行情資料時間；任一資料過期或同步失敗時都會明確警示，不會用舊庫存冒充即時資料。</div>';
+  '<div class="mu"><b>券商帳戶：</b><span class="w">尚未連接</span>。目前持股由此頁手動維護，並非從華南 e 指沖自動同步。</div>'+
+  '<div class="mu" style="margin-top:6px"><b>庫存資料：</b>手動持股；沒有券商快照時間，因此不標示為即時庫存。</div>'+
+  '<div class="mu" style="margin-top:6px"><b>市場行情：</b>官方日收盤資料，資料日期 '+(dataDate||'尚無可用資料日期')+'；來源檔抓取時間 '+PortfolioDataStatus.formatTimestamp(fetchedAt)+'。'+
+  '<span class="'+freshnessClass+'"> '+freshnessText+'</span>。不是盤中即時報價。</div>'+
+  '<div class="mu" style="margin-top:6px"><b>最近更新：</b>'+refreshText+
+  '；本 App 最近請求 '+PortfolioDataStatus.formatTimestamp(DATA_REFRESH.lastAttemptAt)+
+  '；最近完整成功 '+PortfolioDataStatus.formatTimestamp(DATA_REFRESH.lastSuccessAt)+'。</div>'+
+  '<div class="mu" style="margin-top:6px"><b>最近風險重算：</b>'+PortfolioDataStatus.formatTimestamp(DATA_REFRESH.lastAnalysisAt)+'</div>'+
+  failureText+
+  '<button class="btn sm" type="button" '+(DATA_REFRESH.busy?'disabled':'')+' onclick="refreshResearchData()">'+buttonText+'</button>'+
+  '<div class="mu" style="margin-top:6px">切回 App 前景且距上次更新超過 5 分鐘時，會嘗試重新抓取公開日資料；更新完成後會重新計算持股市值、損益、集中度與風險提醒。iOS 背景不保證持續執行。未來若接入券商正式唯讀介面，仍會另外顯示券商庫存時間。</div>';
 }
-function rh(){renderPortfolioDataStatus();const h=LS.get('hd'),p=cfg(0).p,L=[];let mv=0,tc=0,tn=0,d1=0,html='',ws=0,wv=0,bad=[],review=[];
+function rh(){DATA_REFRESH.lastAnalysisAt=new Date().toISOString();renderPortfolioDataStatus();const h=LS.get('hd'),p=cfg(0).p,L=[];let mv=0,tc=0,tn=0,d1=0,html='',ws=0,wv=0,bad=[],review=[];
  h.forEach((x,i)=>{const s=S[x.code];if(!s||!(s.close>0)){html+=`<div class="card warn">${x.code} 目前沒有行情,無法估值 <button class="btn sm" onclick="del(${i})">刪除</button></div>`;return}
   const pp={...p,tax:(s.etf?0.1:0.3)/100},t=Costs.trade(x.avg,s.close,x.sh,pp),marketValue=HoldingsRisk.marketValue(s.close,x.sh);
   if(marketValue==null)return;
@@ -445,7 +490,37 @@ $('bi').onclick=()=>{let o;try{o=JSON.parse($('bt').value)}catch(e){return alert
 function tab(t){document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.t==t));document.querySelectorAll('section').forEach(s=>s.classList.toggle('on',s.id==t))}
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>tab(b.dataset.t));
 $('pref').onchange=()=>{$('risk').value=$('pref').value};
-(async()=>{await Promise.all(FILES.map(load).concat([loadSeries()]));build();peerStats();status();marketPulse();rw();rh();if(!D.twse_price&&!D.tpex_price)$('st').insertAdjacentHTML('afterbegin','<div class="bad">行情資料載入失敗,無法查詢與排名。</div>')})();
+async function refreshResearchData(){
+ if(DATA_REFRESH.busy)return false;
+ DATA_REFRESH.busy=true;
+ DATA_REFRESH.lastAttemptAt=new Date().toISOString();
+ renderPortfolioDataStatus();
+ const results=await Promise.all(FILES.map(async name=>({name,ok:await load(name)})));
+ const seriesOk=await loadSeries();
+ DATA_REFRESH.failedFiles=results.filter(x=>!x.ok).map(x=>x.name);
+ DATA_REFRESH.seriesFailed=!seriesOk;
+ DATA_REFRESH.lastCompletedAt=new Date().toISOString();
+ const twseOk=results.find(x=>x.name==='twse_price')?.ok===true;
+ const tpexOk=results.find(x=>x.name==='tpex_price')?.ok===true;
+ if(twseOk&&tpexOk)DATA_REFRESH.lastSuccessAt=DATA_REFRESH.lastCompletedAt;
+ // Rebuild all stock objects from the latest known-good source snapshots,
+ // then recompute the whole portfolio from unchanged share counts and costs.
+ if(D.twse_price||D.tpex_price){
+  build();peerStats();status();marketPulse();rw();rh();
+ }else{
+  status();marketPulse();rw();rh();
+  $('st').insertAdjacentHTML('afterbegin','<div class="bad">上市與上櫃行情來源均無可用資料；沒有覆蓋既有持股。</div>');
+ }
+ DATA_REFRESH.busy=false;
+ renderPortfolioDataStatus();
+ return DATA_REFRESH.failedFiles.length===0&&!DATA_REFRESH.seriesFailed;
+}
+document.addEventListener('visibilitychange',()=>{
+ if(document.visibilityState!=='visible')return;
+ const last=PortfolioDataStatus.parseTimestamp(DATA_REFRESH.lastAttemptAt)||0;
+ if(Date.now()-last>=5*60*1000)refreshResearchData();
+});
+(async()=>{await refreshResearchData()})();
 
 
 </script>
