@@ -71,6 +71,7 @@ details{margin-top:6px}summary{color:var(--ac);font-size:13px}
 <section id="w" class="on"><div class="card"><h2>台股市場概況</h2><div id="marketPulse" class="mu">載入市場資料…</div></div><div class="card"><h2>美股／全球市場來源</h2><div class="mu">此處提供官方或指數管理人來源連結；目前不將有再散布限制的美股指數資料直接複製到公開資料庫。請確認頁面資料日期與延遲。</div><div class="g" style="margin-top:8px"><a class="sg" style="display:block;color:var(--ac);text-decoration:none" href="https://indexes.nasdaq.com/Index/History/SOX" target="_blank" rel="noopener">SOX 費城半導體指數（Nasdaq）</a><a class="sg" style="display:block;color:var(--ac);text-decoration:none" href="https://fred.stlouisfed.org/series/NASDAQCOM" target="_blank" rel="noopener">NASDAQ Composite</a><a class="sg" style="display:block;color:var(--ac);text-decoration:none" href="https://fred.stlouisfed.org/series/NASDAQ100" target="_blank" rel="noopener">NASDAQ-100</a><a class="sg" style="display:block;color:var(--ac);text-decoration:none" href="https://fred.stlouisfed.org/series/SP500" target="_blank" rel="noopener">S&amp;P 500</a><a class="sg" style="display:block;color:var(--ac);text-decoration:none" href="https://fred.stlouisfed.org/series/VIXCLS" target="_blank" rel="noopener">VIX 波動率指數</a><a class="sg" style="display:block;color:var(--ac);text-decoration:none" href="https://fred.stlouisfed.org/series/DGS10" target="_blank" rel="noopener">美國 10 年期公債殖利率</a><a class="sg" style="display:block;color:var(--ac);text-decoration:none" href="https://cpx.cbc.gov.tw/API/DataAPI/Get?FileName=BP01D01en" target="_blank" rel="noopener">中央銀行 USD/TWD 匯率資料</a><a class="sg" style="display:block;color:var(--ac);text-decoration:none" href="https://investor.tsmc.com/english/shareholder-services/stock-quotes" target="_blank" rel="noopener">TSM ADR（台積電投資人網站）</a><a class="sg" style="display:block;color:var(--ac);text-decoration:none" href="https://www.nasdaq.com/market-activity/stocks/nvda" target="_blank" rel="noopener">NVDA</a><a class="sg" style="display:block;color:var(--ac);text-decoration:none" href="https://www.nasdaq.com/market-activity/stocks/avgo" target="_blank" rel="noopener">AVGO</a><a class="sg" style="display:block;color:var(--ac);text-decoration:none" href="https://www.nasdaq.com/market-activity/stocks/amd" target="_blank" rel="noopener">AMD</a><a class="sg" style="display:block;color:var(--ac);text-decoration:none" href="https://www.nasdaq.com/market-activity/stocks/mu" target="_blank" rel="noopener">MU</a></div><div class="mu" style="margin-top:8px">NASDAQ／S&amp;P 指數資料可能有著作權與再散布限制；本頁只連結來源，不宣稱提供即時報價。</div></div><div class="card"><h2>搜尋股票 / ETF</h2><input id="s" placeholder="輸入代號或名稱(例:2330、台積電、0050)" autocomplete="off"></div><div id="res"></div>
 <div class="card"><h2>我的自選</h2><div id="wl" class="mu"></div></div></section>
 <section id="h"><div class="card"><div class="g"><div><div class="mu">最近一日損益</div><div id="d1" class="big2">—</div><div id="d1p" class="mu"></div></div><div><div class="mu">累積損益(估淨額)</div><div id="d2" class="big2">—</div><div id="d2p" class="mu"></div></div><div><div class="mu">持股市值</div><div id="tv" class="big2">—</div></div><div><div class="mu">成本</div><div id="tc" class="big2">—</div></div></div><div id="tp" class="mu" style="margin-top:8px"></div></div>
+<div class="card" id="portfolioSyncStatus"><h2>庫存與行情資料狀態</h2><div class="mu">狀態載入中…</div></div>
 <div id="hl"></div>
 <details class="card"><summary>＋ 新增持股</summary><label>股票(代號或名稱)</label><input id="hs" autocomplete="off" placeholder="請輸入個股名稱或代碼"><div id="hsug"></div>
 <label>種類</label><div class="mu">● 現股 (融資、融券:尚未支援)</div>
@@ -87,6 +88,7 @@ details{margin-top:6px}summary{color:var(--ac);font-size:13px}
 <nav><button class="on" data-t="w"><b>⭐</b>自選</button><button data-t="h"><b>💼</b>持股</button><button data-t="c"><b>🗻</b>分析</button><button data-t="r"><b>🌸</b>前20名</button><button data-t="d"><b>📜</b>資料</button></nav>
 <script src="costs.js"></script>
 <script src="holdings-risk.js"></script>
+<script src="portfolio-data-status.js"></script>
 <script src="research-scoring.js"></script>
 <script src="technical-indicators.js"></script>
 <script>
@@ -375,7 +377,20 @@ $('hsv').onclick=()=>{const v=$('hs').value.trim(),c=v.split(/\s+/)[0],m=find(v)
  const h=LS.get('hd');h.push({code:s.code,sh:n,avg:a});if(LS.set('hd',h)){$('hs').value=$('hn').value=$('ha').value='';rh()}};
 function del(i){const h=LS.get('hd');h.splice(i,1);LS.set('hd',h);rh()}
 let cur={mv:0,wy:null};
-function rh(){const h=LS.get('hd'),p=cfg(0).p,L=[];let mv=0,tc=0,tn=0,d1=0,html='',ws=0,wv=0,bad=[],review=[];
+function renderPortfolioDataStatus(){
+ const box=$('portfolioSyncStatus');if(!box)return;
+ const priceData=D.twse_price||D.tpex_price;
+ const dataDate=priceData&&priceData.meta&&priceData.meta.data_date||null;
+ const fetchedAt=priceData&&priceData.meta&&priceData.meta.fetched_at||null;
+ const fetchedLabel=PortfolioDataStatus.formatTimestamp(fetchedAt);
+ const dateLabel=dataDate||'尚無可用資料日期';
+ box.innerHTML='<h2>庫存與行情資料狀態</h2>'+
+  '<div class="mu"><b>券商帳戶：</b><span class="w">尚未連接</span>。目前持股由你在本 App 手動維護，並非從華南 e 指沖自動同步。</div>'+
+  '<div class="mu" style="margin-top:6px"><b>庫存資料：</b>本機手動持股；沒有券商快照時間，因此不標示為即時庫存。</div>'+
+  '<div class="mu" style="margin-top:6px"><b>市場行情：</b>官方日收盤資料，資料日期 '+dateLabel+'；資料抓取時間 '+fetchedLabel+'。這不是盤中即時報價。</div>'+
+  '<div class="mu" style="margin-top:8px">未來取得券商正式唯讀介面後，會分別顯示券商庫存同步時間與行情資料時間；任一資料過期或同步失敗時都會明確警示，不會用舊庫存冒充即時資料。</div>';
+}
+function rh(){renderPortfolioDataStatus();const h=LS.get('hd'),p=cfg(0).p,L=[];let mv=0,tc=0,tn=0,d1=0,html='',ws=0,wv=0,bad=[],review=[];
  h.forEach((x,i)=>{const s=S[x.code];if(!s||!(s.close>0)){html+=`<div class="card warn">${x.code} 目前沒有行情,無法估值 <button class="btn sm" onclick="del(${i})">刪除</button></div>`;return}
   const pp={...p,tax:(s.etf?0.1:0.3)/100},t=Costs.trade(x.avg,s.close,x.sh,pp),marketValue=HoldingsRisk.marketValue(s.close,x.sh);
   if(marketValue==null)return;
