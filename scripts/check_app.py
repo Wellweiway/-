@@ -48,7 +48,7 @@ def check_inline_javascript() -> None:
             result = subprocess.run(["node", "--check", str(path)], capture_output=True, text=True)
             if result.returncode:
                 fail(f"Inline JavaScript block {i} has a syntax error:\\n{result.stderr}")
-    for script in ("costs.js", "research-scoring.js", "technical-indicators.js", "holdings-risk.js", "firebase-sync.js", "firebase-config.js"):
+    for script in ("costs.js", "research-scoring.js", "technical-indicators.js", "holdings-risk.js", "portfolio-data-status.js", "firebase-sync.js", "firebase-config.js"):
         result = subprocess.run(["node", "--check", str(ROOT / script)], capture_output=True, text=True)
         if result.returncode:
             fail(f"{script} has a syntax error:\\n" + result.stderr)
@@ -71,6 +71,10 @@ def check_inline_javascript() -> None:
     result = subprocess.run(["node", str(ROOT / "tests" / "test_firebase_sync.js")], capture_output=True, text=True)
     if result.returncode:
         fail("Firebase account-safety tests failed:\\n" + result.stderr)
+    print(result.stdout.strip())
+    result = subprocess.run(["node", str(ROOT / "tests" / "test_portfolio_data_status.js")], capture_output=True, text=True)
+    if result.returncode:
+        fail("Portfolio data freshness tests failed:\\n" + result.stderr + result.stdout)
     print(result.stdout.strip())
     result = subprocess.run([sys.executable, str(ROOT / "tests" / "test_fetch_daily.py")], capture_output=True, text=True)
     if result.returncode:
