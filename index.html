@@ -418,7 +418,15 @@ $('hs').oninput=()=>{const m=find($('hs').value);$('hsug').innerHTML=m.map(s=>`<
 $('hsv').onclick=()=>{const v=$('hs').value.trim(),c=v.split(/\s+/)[0],m=find(v),s=S[c]||(m.length==1?m[0]:null),n=N($('hn').value),a=N($('ha').value);
  if(!s||!(n>0)||!(a>0)||n!=Math.floor(n))return alert('請輸入有效的股票、整數股數與成交均價');
  const h=LS.get('hd');h.push({code:s.code,sh:n,avg:a});if(LS.set('hd',h)){$('hs').value=$('hn').value=$('ha').value='';rh()}};
-function del(i){const h=LS.get('hd');h.splice(i,1);LS.set('hd',h);rh()}
+function del(i){
+ const h=LS.get('hd'),item=h[i],stock=item&&S[item.code];
+ if(!item)return alert('找不到這筆持股，請重新整理後再試。');
+ const label=(stock?stock.name:item.code)+'（'+item.code+'）';
+ if(!confirm('確定刪除 '+label+' 的這筆持股？\n'+f(item.sh)+' 股，均價 '+f(item.avg,2)+' 元。\n刪除後不會計入持股損益與風險分析。'))return;
+ const result=HoldingsManagement.removeHolding(h,i);
+ if(!result.ok)return alert(result.reason);
+ if(LS.set('hd',result.holdings))rh();
+}
 let editingHoldIndex=null;
 function editHold(i){
  const h=LS.get('hd'),item=h[i],s=item&&S[item.code];
