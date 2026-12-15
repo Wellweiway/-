@@ -30,6 +30,7 @@ REQUIRED_FILES = (
     "holdings-risk.js",
     "research-scoring.js",
     "technical-indicators.js",
+    "portfolio-data-status.js",
     "manifest.json",
     "icon-180.png",
     "icon-192.png",
