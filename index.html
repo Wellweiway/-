@@ -77,7 +77,21 @@ details{margin-top:6px}summary{color:var(--ac);font-size:13px}
 <label>種類</label><div class="mu">● 現股 (融資、融券:尚未支援)</div>
 <div class="g"><div><label>總股數</label><input id="hn" type="number" inputmode="numeric"></div><div><label>成交均價(元)</label><input id="ha" type="number" inputmode="decimal"></div></div><button class="btn" id="hsv">儲存</button>
 <label style="margin-top:18px">批次新增(貼上文字)</label><textarea id="bb" rows="4" placeholder="每行一筆:代號或名稱 股數 均價&#10;例:6173 94 310.01" style="width:100%;border-radius:12px;padding:8px;background:var(--bg);color:var(--fg);border:1px solid var(--bd)"></textarea>
-<div class="g" style="margin-top:8px"><select id="bm"><option value="add">加入現有持股</option><option value="rep">取代全部持股</option></select><button class="btn sm" id="bgo" style="margin-top:0">匯入</button></div><div class="mu">可把券商庫存截圖傳給 Claude,請它整理成這種格式,核對後再貼進來。</div></details>
+<div class="g" style="margin-top:8px"><select id="bm"><option value="add">加入現有持股</option><option value="rep">取代全部持股</option></select><button class="btn sm" id="bgo" style="margin-top:0">匯入文字</button></div>
+<div style="margin-top:18px;padding-top:14px;border-top:1px solid var(--bd)">
+ <h3 style="margin:0 0 8px">從庫存圖片匯入</h3>
+ <div class="mu">選擇華南 e 指沖庫存截圖，使用瀏覽器本機 OCR 辨識；圖片不會上傳。第一次使用需下載 OCR 引擎與繁體中文辨識資料。</div>
+ <label for="hiFile">選擇庫存截圖</label><input id="hiFile" type="file" accept="image/*" style="width:100%">
+ <img id="hiPreview" alt="待辨識的庫存截圖" hidden style="display:none;max-width:100%;max-height:320px;object-fit:contain;margin-top:10px;border:1px solid var(--bd);border-radius:10px">
+ <button class="btn sm" id="hiRecognize" type="button" disabled>辨識圖片內容</button>
+ <div id="hiProgress" class="mu" role="status" aria-live="polite" style="margin-top:6px">請先選擇一張圖片。</div>
+ <label for="hiText" style="margin-top:12px">OCR 辨識文字（可自行修正）</label>
+ <textarea id="hiText" rows="5" placeholder="辨識結果會出現在這裡；如果文字有誤，可以先修改再重新解析。" style="width:100%;border-radius:12px;padding:8px;background:var(--bg);color:var(--fg);border:1px solid var(--bd)"></textarea>
+ <button class="btn sm" id="hiParse" type="button">解析辨識文字</button>
+ <div id="hiRows" style="margin-top:8px"></div>
+ <button class="btn" id="hiImport" type="button" disabled>確認並匯入辨識結果</button>
+ <div class="mu" style="margin-top:6px">辨識結果可能把股數、成本均價或股票代號看錯。請逐筆核對；未按「確認並匯入」前，不會修改你的持股。若圖片欄位排列特殊，請直接修正上方辨識文字或下方欄位。</div>
+</div></details>
 <details class="card"><summary>持股風險檢查</summary><label>單一股票占比提醒門檻 %(自訂,不是建議值)</label><input id="th" type="number" value="30" inputmode="decimal"><div id="riskAlerts" style="margin-top:8px"></div></details>
 <details class="card"><summary>股息目標計算</summary><div class="g"><div><label>每月想領(元)</label><input id="dm" type="number" value="50000" inputmode="decimal"></div><div><label>假設年殖利率 %(自訂)</label><input id="dy" type="number" step="any" inputmode="decimal" placeholder="例:5"></div></div><div id="dv" style="margin-top:8px"></div></details>
 <details class="card"><summary>備份與還原</summary><div class="mu">把自選、持股與目標價複製成文字,存進備忘錄;換手機或資料遺失時貼回來。</div><button class="btn sm" id="bx">產生備份文字</button><textarea id="bt" rows="5" style="width:100%;margin-top:8px;border-radius:12px;padding:8px;background:var(--bg);color:var(--fg);border:1px solid var(--bd)"></textarea><button class="btn sm" id="bi">用上方文字還原(會取代現有資料)</button></details>
@@ -89,6 +103,7 @@ details{margin-top:6px}summary{color:var(--ac);font-size:13px}
 <script src="costs.js"></script>
 <script src="holdings-risk.js"></script>
 <script src="portfolio-data-status.js"></script>
+<script src="holdings-image-import.js"></script>
 <script src="research-scoring.js"></script>
 <script src="technical-indicators.js"></script>
 <script>
@@ -482,6 +497,110 @@ function parseHold(txt){const out=[],err=[];txt.split(/\r?\n/).forEach((ln,i)=>{
 $('bgo').onclick=()=>{const r=parseHold($('bb').value);if(r.err.length)return alert('第 '+r.err.join('、')+' 行無法辨識(找不到股票、股數不是整數或價格有誤),未匯入任何資料');if(!r.out.length)return alert('沒有可匯入的內容');
  const rp=$('bm').value==='rep';if(!confirm((rp?'取代全部持股為 ':'加入 ')+r.out.length+' 筆:\n'+r.out.map(x=>x.code+' '+x.sh+'股 @'+x.avg).join('\n')))return;
  const h=rp?[]:LS.get('hd');if(LS.set('hd',h.concat(r.out))){$('bb').value='';rh()}};
+
+let hiPreviewUrl=null;
+let hiOcrBusy=false;
+function hiSetProgress(message){$('hiProgress').textContent=message}
+function hiLoadTesseract(){
+ if(window.Tesseract)return Promise.resolve(window.Tesseract);
+ if(window.hiTesseractPromise)return window.hiTesseractPromise;
+ window.hiTesseractPromise=new Promise((resolve,reject)=>{
+  const script=document.createElement('script');
+  script.src='https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js';
+  script.crossOrigin='anonymous';
+  script.onload=()=>window.Tesseract?resolve(window.Tesseract):reject(new Error('OCR 引擎載入後未能啟動'));
+  script.onerror=()=>reject(new Error('無法下載 OCR 引擎，請確認網路後重試'));
+  document.head.appendChild(script);
+ });
+ return window.hiTesseractPromise;
+}
+function hiRenderRows(rows,skipped){
+ const box=$('hiRows');box.replaceChildren();
+ const title=document.createElement('div');title.className='mu';title.textContent='辨識到 '+rows.length+' 筆可核對資料；請逐筆確認代號、股數及成交均價。';box.appendChild(title);
+ rows.forEach((row,index)=>{
+  const card=document.createElement('div');card.className='card';card.style.margin='8px 0';
+  const source=document.createElement('div');source.className='mu';source.textContent='原始辨識：'+row.sourceLine;card.appendChild(source);
+  const grid=document.createElement('div');grid.className='g';
+  const makeField=(label,value,cls,type)=>{
+   const wrap=document.createElement('div');const lab=document.createElement('label');lab.textContent=label;
+   const input=document.createElement('input');input.className=cls;input.type=type;input.value=value;input.style.width='100%';input.dataset.index=String(index);
+   if(type==='number'){input.step='any';input.inputMode='decimal'}
+   wrap.append(lab,input);grid.appendChild(wrap);
+  };
+  makeField('股票代號',row.code,'hi-code','text');
+  makeField('股數',row.shares,'hi-shares','number');
+  makeField('成交均價',row.average,'hi-average','number');
+  card.appendChild(grid);
+  const name=document.createElement('div');name.className='mu';name.textContent=row.name||'請確認股票代號是否正確';card.appendChild(name);
+  box.appendChild(card);
+ });
+ if(skipped.length){
+  const note=document.createElement('div');note.className='mu';note.style.marginTop='8px';
+  note.textContent='另有 '+skipped.length+' 行未能自動解析，已保留在上方辨識文字中；可修正文字後再按「解析辨識文字」。';
+  box.appendChild(note);
+ }
+ $('hiImport').disabled=rows.length===0;
+}
+function hiParseText(){
+ const result=HoldingsImageImport.parseOcrHoldings($('hiText').value,S);
+ hiRenderRows(result.rows,result.skipped);
+ if(!result.rows.length)hiSetProgress('沒有辨識到可匯入的持股。請確認辨識文字包含股票代號、股數及成交均價；也可以直接修改上方文字再解析。');
+ else hiSetProgress('解析完成。請核對下方每一筆資料，確認後才會寫入持股。'+(result.skipped.length?' 有 '+result.skipped.length+' 行未能解析。':''));
+}
+$('hiFile').onchange=()=>{
+ const file=$('hiFile').files&&$('hiFile').files[0];
+ $('hiRows').replaceChildren();$('hiText').value='';$('hiImport').disabled=true;$('hiRecognize').disabled=!file;
+ if(hiPreviewUrl)URL.revokeObjectURL(hiPreviewUrl);
+ hiPreviewUrl=null;
+ if(!file){$('hiPreview').hidden=true;$('hiPreview').style.display='none';hiSetProgress('請先選擇一張圖片。');return}
+ if(!file.type.startsWith('image/')){hiSetProgress('檔案不是圖片格式，請重新選擇。');$('hiRecognize').disabled=true;return}
+ hiPreviewUrl=URL.createObjectURL(file);$('hiPreview').src=hiPreviewUrl;$('hiPreview').hidden=false;$('hiPreview').style.display='block';
+ hiSetProgress('圖片已選取，按「辨識圖片內容」開始本機 OCR。');
+};
+$('hiRecognize').onclick=async()=>{
+ const file=$('hiFile').files&&$('hiFile').files[0];if(!file||hiOcrBusy)return;
+ hiOcrBusy=true;$('hiRecognize').disabled=true;$('hiImport').disabled=true;
+ let worker=null;
+ try{
+  hiSetProgress('正在載入 OCR 引擎與繁體中文辨識資料（第一次可能需要較久）…');
+  const Tesseract=await hiLoadTesseract();
+  worker=await Tesseract.createWorker('chi_tra+eng',1,{logger:message=>{
+   if(message.status==='recognizing text')hiSetProgress('正在辨識圖片：'+Math.round((message.progress||0)*100)+'%');
+   else if(message.status==='loading language traineddata')hiSetProgress('正在下載繁體中文辨識資料…');
+   else if(message.status==='loading tesseract core')hiSetProgress('正在載入辨識核心…');
+  }});
+  hiSetProgress('正在辨識圖片…');
+  const result=await worker.recognize(file);
+  $('hiText').value=result&&result.data&&result.data.text||'';
+  hiParseText();
+  if(!$('hiText').value.trim())hiSetProgress('OCR 沒有讀到文字。請換清晰、完整且未裁切的庫存截圖再試一次。');
+ }catch(error){
+  hiSetProgress('圖片辨識失敗：'+(error&&error.message?error.message:'未知錯誤')+'。你仍可在上方文字框手動貼上資料。');
+ }finally{
+  if(worker){try{await worker.terminate()}catch(e){}}
+  hiOcrBusy=false;$('hiRecognize').disabled=!($('hiFile').files&&$('hiFile').files[0]);
+ }
+};
+$('hiParse').onclick=hiParseText;
+$('hiImport').onclick=()=>{
+ const inputs=Array.from($('hiRows').querySelectorAll('.hi-code'));
+ const rows=inputs.map((input,index)=>{
+  const code=input.value.trim(),shares=N($('hiRows').querySelectorAll('.hi-shares')[index].value),average=N($('hiRows').querySelectorAll('.hi-average')[index].value);
+  return {code,shares,average};
+ });
+ if(!rows.length)return alert('目前沒有可匯入的辨識結果');
+ const invalid=rows.filter(row=>!S[row.code]||!(row.shares>0)||row.shares!==Math.floor(row.shares)||!(row.average>0));
+ if(invalid.length)return alert('有 '+invalid.length+' 筆資料不完整或股票代號不在目前清單中，請修正後再匯入。');
+ const rp=$('bm').value==='rep';
+ const summary=rows.map(row=>row.code+' '+row.shares+' 股 @ '+row.average).join('\n');
+ if(!confirm((rp?'即將取代全部持股：\n':'即將加入以下持股：\n')+summary+'\n\n請確認股數與成交均價均正確。'))return;
+ const current=rp?[]:LS.get('hd');
+ if(LS.set('hd',current.concat(rows.map(row=>({code:row.code,sh:row.shares,avg:row.average}))))){
+  $('hiFile').value='';$('hiText').value='';$('hiRows').replaceChildren();$('hiImport').disabled=true;$('hiRecognize').disabled=true;
+  if(hiPreviewUrl)URL.revokeObjectURL(hiPreviewUrl);hiPreviewUrl=null;$('hiPreview').src='';$('hiPreview').hidden=true;$('hiPreview').style.display='none';
+  hiSetProgress('已匯入 '+rows.length+' 筆持股。');rh();
+ }
+};
 $('th').oninput=rh;$('dm').oninput=rdv;$('dy').oninput=rdv;
 $('bx').onclick=()=>{$('bt').value=JSON.stringify({v:1,wl:LS.get('wl'),hd:LS.get('hd'),tg:LS.obj('tg'),syncConflictBackup:(()=>{try{return JSON.parse(localStorage.getItem('stockAppState.syncConflictBackup.v1')||'null')}catch(e){return null}})(),preGoogleLoginBackup:(()=>{try{return JSON.parse(localStorage.getItem('stockAppState.preGoogleLoginBackup.v1')||'null')}catch(e){return null}})()});$('bt').select();try{navigator.clipboard.writeText($('bt').value)}catch(e){}};
 const OKC=c=>typeof c==='string'&&/^[0-9A-Za-z]{2,8}$/.test(c);
