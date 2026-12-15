@@ -8,6 +8,7 @@ assert.equal(classifyTimestamp("2026-12-15T03:59:00Z", now, 120000), "fresh");
 assert.equal(classifyTimestamp("2026-12-15T03:00:00Z", now, 120000), "stale");
 assert.equal(classifyTimestamp(null, now, 120000), "unknown");
 assert.equal(classifyTimestamp("2026-12-15T04:02:00Z", now, 120000), "unknown");
+assert.equal(classifyTimestamp("2026-12-15T04:00:30Z", now, 120000), "fresh", "allow small clock skew");
 assert.equal(classifyTimestamp("2026-12-15T03:59:00Z", now, -1), "unknown");
 assert.match(formatTimestamp("2026-12-15T03:59:00Z"), /2026/);
 assert.equal(formatTimestamp(null), "尚無成功抓取時間");
