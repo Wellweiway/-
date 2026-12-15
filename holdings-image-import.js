@@ -40,10 +40,14 @@ function parseOcrHoldings(text, stocks) {
       return;
     }
 
+    // Remove the known stock name before reading numeric columns; some ETF names
+    // contain digits (for example, Taiwan 50) that are not share quantities.
+    const knownName = String(stockMap[code].name || "").trim();
+    const numericLine = knownName ? line.replace(knownName, " ") : line;
     const numberPattern = /\d[\d,]*(?:\.\d+)?/g;
     const numbers = [];
     let match;
-    while ((match = numberPattern.exec(line))) {
+    while ((match = numberPattern.exec(numericLine))) {
       if (match.index === codeStart && match.index + match[0].length === codeEnd) continue;
       const value = Number(match[0].replace(/,/g, ""));
       if (Number.isFinite(value)) numbers.push({ value, start: match.index, end: match.index + match[0].length, raw: match[0] });
