@@ -30,6 +30,7 @@ REQUIRED_FILES = (
     "holdings-risk.js",
     "research-scoring.js",
     "technical-indicators.js",
+    "r2-history.js",
     "portfolio-data-status.js",
     "holdings-image-import.js",
     "holdings-management.js",
