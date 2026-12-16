@@ -1,7 +1,7 @@
 "use strict";
 
 const assert = require("node:assert/strict");
-const { wilderRsi14, ema, macd } = require("../technical-indicators.js");
+const { wilderRsi14, ema, macd, mergePricePoints } = require("../technical-indicators.js");
 
 assert.equal(wilderRsi14(Array(14).fill(10)), null, "RSI14 needs 15 closes");
 assert.equal(wilderRsi14(Array(15).fill(10)), 50, "flat RSI should be neutral");
@@ -28,4 +28,23 @@ assert.ok(accelerating && accelerating.dif > accelerating.dea && accelerating.hi
 assert.equal(macd([1,2,3,4,NaN]), null);
 assert.equal(macd(Array(40).fill(1), 12, 26, 0), null);
 
-console.log("PASS: RSI14, EMA seed, and MACD(12,26,9) history requirements");
+
+const merged = mergePricePoints(
+  [
+    { data_date: "2024-01-03", close: 103 },
+    { data_date: "2024-01-02", close: 102 },
+    { data_date: "2024-01-04", close: null },
+    { data_date: "bad-date", close: 999 }
+  ],
+  [104, null, -5],
+  ["2024-01-03", "2024-01-05", "2024-01-06"]
+);
+assert.deepEqual(merged, [
+  { date: "2024-01-02", v: 102, source: "R2" },
+  { date: "2024-01-03", v: 104, source: "daily" }
+], "daily series should override duplicate R2 date; invalid/missing rows are skipped");
+assert.deepEqual(mergePricePoints([{data_date:"2024-01-01",close:10}],[11],[]),
+  [{date:"2024-01-01",v:10,source:"R2"}],
+  "mismatched daily arrays must not corrupt the archive series");
+
+console.log("PASS: RSI14, EMA, MACD, and R2/daily historical-series merge");
