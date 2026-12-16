@@ -1,13 +1,16 @@
 (function (root) {
   "use strict";
 
-  function wilderRsi14(values) {
-    if (!Array.isArray(values) || values.length < 15) return null;
+  function validNumbers(values) {
+    if (!Array.isArray(values)) return null;
     const numbers = values.map(Number);
-    if (numbers.some(value => !Number.isFinite(value))) return null;
+    return numbers.every(Number.isFinite) ? numbers : null;
+  }
 
-    let averageGain = 0;
-    let averageLoss = 0;
+  function wilderRsi14(values) {
+    const numbers = validNumbers(values);
+    if (!numbers || numbers.length < 15) return null;
+    let averageGain = 0, averageLoss = 0;
     for (let i = 1; i <= 14; i++) {
       const change = numbers[i] - numbers[i - 1];
       averageGain += Math.max(change, 0);
@@ -15,21 +18,56 @@
     }
     averageGain /= 14;
     averageLoss /= 14;
-
     for (let i = 15; i < numbers.length; i++) {
       const change = numbers[i] - numbers[i - 1];
-      const gain = Math.max(change, 0);
-      const loss = Math.max(-change, 0);
-      averageGain = (averageGain * 13 + gain) / 14;
-      averageLoss = (averageLoss * 13 + loss) / 14;
+      averageGain = (averageGain * 13 + Math.max(change, 0)) / 14;
+      averageLoss = (averageLoss * 13 + Math.max(-change, 0)) / 14;
     }
-
     if (averageLoss === 0) return averageGain === 0 ? 50 : 100;
-    const relativeStrength = averageGain / averageLoss;
-    return 100 - 100 / (1 + relativeStrength);
+    return 100 - 100 / (1 + averageGain / averageLoss);
   }
 
-  const api = { wilderRsi14 };
+  // EMA uses a simple-average seed and keeps the original index alignment.
+  function ema(values, period) {
+    if (!Array.isArray(values) || !Number.isInteger(period) || period < 1 || values.length < period) return [];
+    const numbers = validNumbers(values);
+    if (!numbers) return [];
+    const output = Array(numbers.length).fill(null);
+    let current = numbers.slice(0, period).reduce((sum, value) => sum + value, 0) / period;
+    output[period - 1] = current;
+    const alpha = 2 / (period + 1);
+    for (let i = period; i < numbers.length; i++) {
+      current = (numbers[i] - current) * alpha + current;
+      output[i] = current;
+    }
+    return output;
+  }
+
+  // Standard MACD(12,26,9). The first signal value needs 34 contiguous closes.
+  // Histogram uses the common doubled convention: 2 * (DIF - DEA).
+  function macd(values, fastPeriod = 12, slowPeriod = 26, signalPeriod = 9) {
+    const numbers = validNumbers(values);
+    if (!numbers || !Number.isInteger(fastPeriod) || !Number.isInteger(slowPeriod) ||
+        !Number.isInteger(signalPeriod) || fastPeriod < 1 ||
+        slowPeriod <= fastPeriod || signalPeriod < 1) return null;
+    const fast = ema(numbers, fastPeriod);
+    const slow = ema(numbers, slowPeriod);
+    const dif = [];
+    for (let i = slowPeriod - 1; i < numbers.length; i++) {
+      if (fast[i] != null && slow[i] != null) dif.push(fast[i] - slow[i]);
+    }
+    if (dif.length < signalPeriod) return null;
+    const deaSeries = ema(dif, signalPeriod);
+    const difValue = dif[dif.length - 1];
+    const deaValue = deaSeries[deaSeries.length - 1];
+    if (!Number.isFinite(difValue) || !Number.isFinite(deaValue)) return null;
+    return {
+      fastPeriod, slowPeriod, signalPeriod, observations: numbers.length,
+      dif: difValue, dea: deaValue, histogram: 2 * (difValue - deaValue)
+    };
+  }
+
+  const api = { wilderRsi14, ema, macd };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.TechnicalIndicators = api;
 })(typeof window !== "undefined" ? window : globalThis);
