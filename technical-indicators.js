@@ -50,7 +50,7 @@
     if (Array.isArray(monthlyBars)) {
       monthlyBars.forEach(bar => {
         if (!bar || typeof bar.data_date !== "string" ||
-            !/^\\d{4}-\\d{2}-\\d{2}$/.test(bar.data_date)) return;
+            !/^\d{4}-\d{2}-\d{2}$/.test(bar.data_date)) return;
         const value = Number(bar.close);
         if (!Number.isFinite(value) || value <= 0) return;
         merged.set(bar.data_date, { date: bar.data_date, v: value, source: "R2" });
@@ -61,7 +61,7 @@
       seriesValues.forEach((raw, index) => {
         const date = dates[index], value = Number(raw);
         if (raw == null || typeof date !== "string" ||
-            !/^\\d{4}-\\d{2}-\\d{2}$/.test(date) ||
+            !/^\d{4}-\d{2}-\d{2}$/.test(date) ||
             !Number.isFinite(value) || value <= 0) return;
         merged.set(date, { date, v: value, source: "daily" });
       });
