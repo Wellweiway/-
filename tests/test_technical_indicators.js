@@ -10,7 +10,7 @@ assert.equal(wilderRsi14(Array.from({ length: 15 }, (_, i) => 15 - i)), 0, "fall
 assert.ok(Math.abs(wilderRsi14([1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,14,13,12,11,10]) - 69.036153090974) < 1e-9);
 assert.equal(wilderRsi14([1,2,3,4,5,6,7,8,9,10,11,12,13,14,NaN]), null);
 
-assert.deepEqual(ema([1,2,3,4,5], 3), [null, null, 2, 3.5, 4.25], "EMA must use SMA seed");
+assert.deepEqual(ema([1,2,3,4,5], 3), [null, null, 2, 3, 4], "EMA must use SMA seed and alpha=2/(period+1)");
 assert.equal(macd(Array(33).fill(100)), null, "MACD(12,26,9) needs 34 contiguous closes");
 const flat = macd(Array(34).fill(100));
 assert.ok(flat);
