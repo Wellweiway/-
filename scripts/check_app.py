@@ -48,13 +48,17 @@ def check_inline_javascript() -> None:
             result = subprocess.run(["node", "--check", str(path)], capture_output=True, text=True)
             if result.returncode:
                 fail(f"Inline JavaScript block {i} has a syntax error:\\n{result.stderr}")
-    for script in ("costs.js", "research-scoring.js", "technical-indicators.js", "holdings-risk.js", "portfolio-data-status.js", "holdings-image-import.js", "holdings-management.js", "firebase-sync.js", "firebase-config.js"):
+    for script in ("costs.js", "research-scoring.js", "technical-indicators.js", "r2-history.js", "holdings-risk.js", "portfolio-data-status.js", "holdings-image-import.js", "holdings-management.js", "firebase-sync.js", "firebase-config.js"):
         result = subprocess.run(["node", "--check", str(ROOT / script)], capture_output=True, text=True)
         if result.returncode:
             fail(f"{script} has a syntax error:\\n" + result.stderr)
     result = subprocess.run(["node", str(ROOT / "tests" / "test_research_scoring.js")], capture_output=True, text=True)
     if result.returncode:
         fail("Fundamental ranking tests failed:\\n" + result.stderr + result.stdout)
+    print(result.stdout.strip())
+    result = subprocess.run(["node", str(ROOT / "scripts" / "test_r2_history.cjs")], capture_output=True, text=True)
+    if result.returncode:
+        fail("Five-year R2 history client tests failed:\\n" + result.stderr + result.stdout)
     print(result.stdout.strip())
     result = subprocess.run(["node", str(ROOT / "tests" / "test_technical_indicators.js")], capture_output=True, text=True)
     if result.returncode:
@@ -96,9 +100,11 @@ def check_inline_javascript() -> None:
     if result.returncode:
         fail("QA preview build tests failed:\\n" + result.stderr + result.stdout)
     print(result.stdout.strip())
-    for required in ("research-scoring.js", "technical-indicators.js", "TechnicalIndicators.wilderRsi14", "HoldingsRisk.marketValue", "cell('市值',f(o.marketValue))", "HoldingsRisk.concentrationReduction", "HoldingsRisk.positionSizing", "const hasUnpricedHolding=h.some", "!(S[x.code].close>0)", "ruleTP(o.x.avg,s.etf,cfg(s.etf))", "const tag=s.close>=tg", "合併多筆庫存後占", "ResearchScoring.isComplete(s)", "function priceChart(s)", "MA5", "MA20", "RSI14", "function marketPulse()", "function peerTable(s)", "function researchSummary(s)", "hiRecognize", "hiParseText", "Tesseract.createWorker", "chi_tra+eng", "HoldingsImageImport.parseOcrHoldings", "確認並匯入辨識結果", "修改股數/均價", "editHold", "saveHoldEdit", "HoldingsManagement.updateHolding", "確定刪除", "HoldingsManagement.removeHolding", "function researchPrompt(s)", "copyResearchPrompt(c)", "syncConflictBackup:", "if(!hasUnpricedHolding&&th>0&&p.pct>th)", "暫停高風險占比判斷及減碼股數試算", "review.push", "加碼/重新試算", "twse_index_taiex", "twse_institutional", "tpex_institutional", "function stockInstitutional(s)", "function institutionalDetail(s)", "個股三大法人買賣超", "三大法人買賣超股數", "TotalDifference", "外陸資買賣超股數(不含外資自營商)", "Index/History/SOX", "DGS10", "data/series/closes.json", "preGoogleLoginBackup", "stockAppState.preGoogleLoginBackup.v1", "登入 Google 後可按「重新比較雲端資料」手動備份／同步"):
+    for required in ("research-scoring.js", "technical-indicators.js", "r2-history.js", "R2History.createClient", "loadR2History", "technicalPoints(s)", "TechnicalIndicators.wilderRsi14", "TechnicalIndicators.macd", "raw.githubusercontent.com/Wellweiway/-/main/data", "載入五年歷史並重算技術指標", "HoldingsRisk.marketValue", "cell('市值',f(o.marketValue))", "HoldingsRisk.concentrationReduction", "HoldingsRisk.positionSizing", "const hasUnpricedHolding=h.some", "!(S[x.code].close>0)", "ruleTP(o.x.avg,s.etf,cfg(s.etf))", "const tag=s.close>=tg", "合併多筆庫存後占", "ResearchScoring.isComplete(s)", "function priceChart(s)", "MA5", "MA20", "RSI14", "function marketPulse()", "function peerTable(s)", "function researchSummary(s)", "hiRecognize", "hiParseText", "Tesseract.createWorker", "chi_tra+eng", "HoldingsImageImport.parseOcrHoldings", "確認並匯入辨識結果", "修改股數/均價", "editHold", "saveHoldEdit", "HoldingsManagement.updateHolding", "確定刪除", "HoldingsManagement.removeHolding", "function researchPrompt(s)", "copyResearchPrompt(c)", "syncConflictBackup:", "if(!hasUnpricedHolding&&th>0&&p.pct>th)", "暫停高風險占比判斷及減碼股數試算", "review.push", "加碼/重新試算", "twse_index_taiex", "twse_institutional", "tpex_institutional", "function stockInstitutional(s)", "function institutionalDetail(s)", "個股三大法人買賣超", "三大法人買賣超股數", "TotalDifference", "外陸資買賣超股數(不含外資自營商)", "Index/History/SOX", "DGS10", "data/series/closes.json", "preGoogleLoginBackup", "stockAppState.preGoogleLoginBackup.v1", "登入 Google 後可按「重新比較雲端資料」手動備份／同步"):
         if required not in html:
             fail(f"Expected app feature marker is missing: {required}")
+    if "約需 35 個交易日以上才算得出 MACD" in html:
+        fail("The outdated hard-coded 35-trading-day ranking gate must not return")
     sync = (ROOT / "firebase-sync.js").read_text(encoding="utf-8")
     for required in ("def fetch_twse_t86(fetch, fetch_date)", "TWSE T86 最近 8 個日曆日", "filt=False, min_rows=300"):
         if required not in (ROOT / "scripts" / "fetch_daily.py").read_text(encoding="utf-8"):
