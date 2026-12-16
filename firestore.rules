@@ -15,11 +15,11 @@ service cloud.firestore {
         && payload.keys().hasAll(['hd', 'wl', 'tg'])
         && payload.keys().hasOnly(['hd', 'wl', 'tg'])
         && payload.hd is list
-        && payload.hd.size() <= 2000
+        && payload.hd.size() <= 5000
         && payload.wl is list
-        && payload.wl.size() <= 2000
+        && payload.wl.size() <= 5000
         && payload.tg is map
-        && payload.tg.keys().size() <= 2000;
+        && payload.tg.keys().size() <= 5000;
     }
 
     match /users/{userId}/private/{documentId} {

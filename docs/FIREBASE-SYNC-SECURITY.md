@@ -1,0 +1,38 @@
+# Firebase cloud-sync security boundary
+
+## Cloud document
+
+The app stores exactly one client-facing sync document per authenticated account:
+
+`users/{auth.uid}/private/appData`
+
+The Firestore rules deny reads and writes to other users' paths and to other documents in the `private` collection. A user cannot create a second document under that path to bypass the app's one-document reconciliation model.
+
+## Allowed document shape
+
+The document contains only:
+
+- `payload`: a map with exactly `hd`, `wl`, and `tg`.
+- `updatedAt`: a server timestamp that must equal the current Firestore request time.
+
+The rules require `hd` and `wl` to be lists and `tg` to be a map. Each collection is capped at 5,000 entries. This cap is above the number of symbols in the app's current Taiwan-market data set while still putting a boundary on unbounded client writes. Firestore's own document-size limit remains in effect.
+
+The browser app applies stricter per-record checks before reading, comparing, or writing: valid stock codes, positive integer share counts, positive finite average costs, and valid optional target/stop values. Firestore rules enforce the outer schema and account boundary; they do not attempt to iterate and validate every nested list item.
+
+## Deletion policy
+
+Client-side deletion of `appData` is denied. The app has no cloud-delete feature, and a routine sync, conflict resolution, or restore must not silently remove the account's only cloud backup.
+
+## Client synchronization safeguards
+
+- Anonymous startup never uploads local holdings just because Firebase Auth created an anonymous UID.
+- First upload is only allowed through an explicit Google-link/sign-in flow.
+- Local and cloud differences pause for an explicit user choice.
+- Conflict backups are saved before either side is replaced.
+- Cloud writes use a Firestore transaction that checks the cloud snapshot and re-reads localStorage before writing.
+- A cross-tab localStorage event pauses stale sync UI; conflict actions re-check local data before acting.
+- Loading cloud data verifies the cloud version and uses rollback-protected local multi-key writes.
+
+## Verification
+
+The Firebase Emulator workflow uses the same `firestore.rules` file. Tests cover own-account access, cross-account denial, malformed payload rejection, unsupported document IDs, client-delete denial, concurrent cloud modification, and the actual browser sync module.

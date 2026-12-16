@@ -154,7 +154,7 @@ def check_firestore_emulator_rules() -> None:
         "payload.hd is list",
         "payload.wl is list",
         "payload.tg is map",
-        "payload.hd.size() <= 2000",
+        "payload.hd.size() <= 5000",
     ):
         if required not in rules:
             fail(f"Production Firestore rules are missing required access/schema safeguard: {required}")
