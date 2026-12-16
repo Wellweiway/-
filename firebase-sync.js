@@ -263,6 +263,17 @@
       ensureCurrentSession(user, version);
       const exists = !!snapshot.exists;
       const current = exists ? snapshot.data().payload : null;
+      let latestLocal;
+      try {
+        latestLocal = readLocal();
+      } catch (localError) {
+        throw localError;
+      }
+      if (!samePayload(latestLocal, payload)) {
+        const localChanged = new Error("本機資料在雲端交易開始前又被修改；為避免寫入舊快照，這次同步已取消");
+        localChanged.code = "sync/local-changed";
+        throw localChanged;
+      }
       if (exists !== !!expectedExists ||
           (exists && (!valid(current) || !samePayload(current, expectedCloud)))) {
         const conflict = new Error("雲端資料在比較後又被其他裝置更新；為避免覆蓋，這次寫入已取消");
@@ -321,14 +332,11 @@
       } catch (e) {
         if (!sessionIsCurrent(user, version)) return;
         console.error(e);
-        if (e && e.code === "sync/cloud-changed") {
-          say("偵測到另一台裝置已更新雲端；本次覆寫已取消，正在重新讀取最新版本…", true);
-          try {
-            await reconcileUserData(auth.currentUser, version);
-          } catch (refreshError) {
-            console.error(refreshError);
-            say("雲端版本已變更且重新讀取失敗；本機資料與衝突快照仍保留，請重新比較", true);
-          }
+        if (e && (e.code === "sync/cloud-changed" || e.code === "sync/local-changed")) {
+          say(e.code === "sync/local-changed"
+            ? "本機資料在交易開始前又被修改；舊快照未寫入雲端，正在重新比較…"
+            : "偵測到另一台裝置已更新雲端；本次覆寫已取消，正在重新讀取最新版本…", true);
+          await reconcileAfterLocalChange(user, version);
           return;
         }
         say("更新雲端失敗；本機資料與衝突快照仍保留", true);
@@ -456,6 +464,10 @@
         // Another device may have created the first document after our read.
         // Re-read it and present the normal conflict UI instead of failing
         // silently or attempting a blind second write.
+        await reconcileUserData(user, version);
+        return;
+      }
+      if (e && e.code === "sync/local-changed") {
         await reconcileUserData(user, version);
         return;
       }

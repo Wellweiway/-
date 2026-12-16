@@ -1050,6 +1050,52 @@ async function testCrossTabStorageEventPausesOldSyncControls() {
   assert.deepEqual(JSON.parse(h.storage.getItem("hd")), newerLocal.hd);
 }
 
+
+async function testPendingTransactionAbortsWhenLocalDataChanges() {
+  const local = {
+    hd: [{ code: "2330", sh: 10, avg: 900 }],
+    wl: ["2317"],
+    tg: { "2330": { t: 1000, s: 900 } }
+  };
+  const newerLocal = {
+    hd: [{ code: "2330", sh: 77, avg: 725 }],
+    wl: ["2603"],
+    tg: { "2330": { t: 1280, s: 1120 } }
+  };
+  const cloud = {
+    hd: [{ code: "2330", sh: 20, avg: 800 }],
+    wl: ["2454"],
+    tg: { "2330": { t: 1100, s: 950 } }
+  };
+  const user = { uid: "google-user", isAnonymous: false };
+  let h;
+  h = makeHarness({
+    local,
+    cloudByUid: { "google-user": cloud },
+    initialUser: user,
+    beforeTransaction() {
+      // Simulate a second tab changing the local portfolio while this tab's
+      // Firestore transaction is waiting to start.
+      h.storage.setItem("hd", JSON.stringify(newerLocal.hd));
+      h.storage.setItem("wl", JSON.stringify(newerLocal.wl));
+      h.storage.setItem("tg", JSON.stringify(newerLocal.tg));
+    }
+  });
+  await h.ready();
+
+  const keepLocal = h.findButton(h.message, "保留本機並更新雲端");
+  assert.ok(keepLocal);
+  await keepLocal.click();
+
+  assert.equal(h.writes.length, 0,
+    "the transaction must re-check localStorage before writing a stale payload");
+  assert.deepEqual(h.cloud.get("google-user"), cloud);
+  assert.deepEqual(JSON.parse(h.storage.getItem("hd")), newerLocal.hd);
+  assert.deepEqual(JSON.parse(h.storage.getItem("wl")), newerLocal.wl);
+  assert.deepEqual(JSON.parse(h.storage.getItem("tg")), newerLocal.tg);
+  assert.match(h.message.textContent, /本機與雲端資料不同/);
+}
+
 (async () => {
   await testConflictDoesNotSilentlyOverwrite();
   await testConflictBackupFailurePreventsCloudWrite();
@@ -1075,6 +1121,7 @@ async function testCrossTabStorageEventPausesOldSyncControls() {
   await testKeepLocalRejectsLocalChangesAfterConflictComparison();
   await testLoadCloudRejectsLocalChangesAfterConflictComparison();
   await testCrossTabStorageEventPausesOldSyncControls();
+  await testPendingTransactionAbortsWhenLocalDataChanges();
 
   // Retain lightweight source guards for destructive operations and required flow.
   assert.doesNotMatch(source, /\.delete\s*\(/);
