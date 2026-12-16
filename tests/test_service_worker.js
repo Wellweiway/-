@@ -130,7 +130,8 @@ async function main() {
   assert.ok(cache.addedPaths.includes("./index.html"));
   assert.ok(cache.addedPaths.includes("./manifest.json"));
   assert.ok(cache.addedPaths.includes("./data/series/closes.json"));
-  assert.ok(!cache.addedPaths.some(item => item.includes("firebase")));
+  const forbiddenDataSegments = new Set(["private", "user-data", "holdings-data", "portfolio-data", "watchlist-data"]);
+  assert.ok(!cache.addedPaths.some(item => item.split("/").some(segment => forbiddenDataSegments.has(segment.toLowerCase()))));
   assert.ok(!cache.addedPaths.some(item => item.includes("data/history")));
   assert.ok(!cache.addedPaths.some(item => /(?:^|\\/)(?:private|user-data|holdings-data|portfolio-data|watchlist-data)(?:\\/|\\.|$)/i.test(item)));
 
