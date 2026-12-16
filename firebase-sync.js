@@ -65,21 +65,55 @@
     }
   }
 
-  function readLocal() {
-    return {
-      hd: JSON.parse(localStorage.getItem("hd") || "[]"),
-      wl: JSON.parse(localStorage.getItem("wl") || "[]"),
-      tg: JSON.parse(localStorage.getItem("tg") || "{}")
-    };
+  function validCode(value) {
+    return typeof value === "string" && /^[0-9A-Za-z]{2,8}$/.test(value);
+  }
+
+  function validPositiveNumber(value) {
+    return typeof value === "number" && Number.isFinite(value) && value > 0;
+  }
+
+  function validHolding(item) {
+    return !!item && typeof item === "object" && !Array.isArray(item) &&
+      validCode(item.code) &&
+      Number.isInteger(item.sh) && item.sh > 0 &&
+      validPositiveNumber(item.avg);
+  }
+
+  function validTarget(target) {
+    return !!target && typeof target === "object" && !Array.isArray(target) &&
+      (target.t == null || validPositiveNumber(target.t)) &&
+      (target.s == null || validPositiveNumber(target.s));
   }
 
   function valid(p) {
     return !!p &&
-      Array.isArray(p.hd) &&
-      Array.isArray(p.wl) &&
-      p.tg &&
-      typeof p.tg === "object" &&
-      !Array.isArray(p.tg);
+      Array.isArray(p.hd) && p.hd.every(validHolding) &&
+      Array.isArray(p.wl) && p.wl.every(validCode) &&
+      p.tg && typeof p.tg === "object" && !Array.isArray(p.tg) &&
+      Object.keys(p.tg).every(code => validCode(code) && validTarget(p.tg[code]));
+  }
+
+  function readLocal() {
+    const payload = {};
+    for (const [key, fallback] of [["hd", []], ["wl", []], ["tg", {}]]) {
+      const raw = localStorage.getItem(key);
+      try {
+        payload[key] = raw == null ? fallback : JSON.parse(raw);
+      } catch (cause) {
+        const error = new Error("本機 " + key + " 資料不是有效 JSON");
+        error.code = "sync/local-data-invalid";
+        error.storageKey = key;
+        error.cause = cause;
+        throw error;
+      }
+    }
+    if (!valid(payload)) {
+      const error = new Error("本機持股、自選或目標價資料格式不正確");
+      error.code = "sync/local-data-invalid";
+      throw error;
+    }
+    return payload;
   }
 
   function hasData(p) {
@@ -139,11 +173,44 @@
   }
 
   function applyPayload(payload) {
+    if (!valid(payload)) {
+      const invalid = new Error("雲端資料未通過格式檢查；已取消套用");
+      invalid.code = "sync/cloud-data-invalid";
+      throw invalid;
+    }
+
+    const previous = {};
+    keys.forEach(key => { previous[key] = localStorage.getItem(key); });
+    const written = [];
     applying = true;
     try {
       keys.forEach(key => {
         localStorage.setItem(key, JSON.stringify(payload[key]));
+        written.push(key);
       });
+    } catch (cause) {
+      let rollbackFailed = false;
+      for (let i = written.length - 1; i >= 0; i -= 1) {
+        const key = written[i];
+        try {
+          if (previous[key] == null) {
+            if (typeof localStorage.removeItem === "function") localStorage.removeItem(key);
+            else localStorage.setItem(key, "");
+          } else {
+            localStorage.setItem(key, previous[key]);
+          }
+        } catch (rollbackError) {
+          rollbackFailed = true;
+          console.error("Local payload rollback failed for " + key + ":", rollbackError);
+        }
+      }
+      const error = new Error(rollbackFailed
+        ? "套用雲端資料失敗，部分本機資料回復也失敗"
+        : "套用雲端資料失敗；已回復套用前的本機資料");
+      error.code = "sync/local-apply-failed";
+      error.cause = cause;
+      error.rollbackFailed = rollbackFailed;
+      throw error;
     } finally {
       applying = false;
     }
@@ -251,7 +318,15 @@
         return;
       }
       ensureCurrentSession(user, version);
-      applyPayload(cloud);
+      try {
+        applyPayload(cloud);
+      } catch (error) {
+        console.error("Explicit cloud payload apply failed:", error);
+        say(error && error.code === "sync/local-apply-failed"
+          ? "載入雲端失敗；" + (error.rollbackFailed ? "本機資料回復也遇到問題，請立即匯出備份並勿再切換資料" : "本機資料已回復") + "。雲端資料未變更"
+          : "雲端資料未能安全套用；本機資料未變更", true);
+        return;
+      }
       ready = true;
       say("已載入雲端資料；原本機資料與雲端快照已備份");
       updateApp();
@@ -280,9 +355,21 @@
         return;
       }
       if (!hasData(local)) {
-        applyPayload(cloud);
+        if (!saveConflictBackup(local, cloud)) {
+          say("載入雲端前無法備份本機快照；已取消套用，請先確認瀏覽器儲存空間", true);
+          return;
+        }
+        try {
+          applyPayload(cloud);
+        } catch (error) {
+          console.error("Initial cloud payload apply failed:", error);
+          say(error && error.code === "sync/local-apply-failed"
+            ? "載入雲端失敗；" + (error.rollbackFailed ? "本機資料回復也遇到問題，請立即匯出備份並勿再切換資料" : "本機資料已回復") + "。雲端資料未變更"
+            : "雲端資料未能安全套用；本機資料未變更", true);
+          return;
+        }
         ready = true;
-        say("已載入此帳號的雲端資料");
+        say("已載入此帳號的雲端資料；載入前本機快照已備份");
         updateApp();
         return;
       }
@@ -342,7 +429,13 @@
     } catch (e) {
       if (!sessionIsCurrent(user, version)) return;
       console.error("Firebase data reconciliation error:", e);
-      say("讀取雲端失敗：" + (e.code || e.message || String(e)), true);
+      if (e && e.code === "sync/local-data-invalid") {
+        say("本機持股／自選／目標價資料格式異常（" + (e.storageKey || "資料內容") + "）；已暫停雲端同步，沒有覆寫本機或雲端資料。請先使用 App 備份功能保存資料", true);
+      } else if (e && e.code === "sync/local-apply-failed") {
+        say("套用雲端資料失敗；" + (e.rollbackFailed ? "本機回復不完整，請立即匯出備份" : "本機資料已回復") + "。雲端資料未變更", true);
+      } else {
+        say("讀取雲端失敗：" + (e.code || e.message || String(e)), true);
+      }
     }
   }
 

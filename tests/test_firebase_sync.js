@@ -38,6 +38,7 @@ class FakeStorage {
   }
   getItem(key) { return this.values.has(key) ? this.values.get(key) : null; }
   setItem(key, value) { this.values.set(String(key), String(value)); }
+  removeItem(key) { this.values.delete(String(key)); }
 }
 
 const clone = value => JSON.parse(JSON.stringify(value));
@@ -228,12 +229,12 @@ function makeHarness({ local, cloudByUid, initialUser, googleUser, linkError, be
 
 async function testConflictDoesNotSilentlyOverwrite() {
   const local = {
-    hd: [{ code: "2330", shares: 10, avg: 900 }],
+    hd: [{ code: "2330", sh: 10, avg: 900 }],
     wl: ["2317"],
     tg: { "2330": 1000 }
   };
   const cloudPayload = {
-    hd: [{ code: "2330", shares: 20, avg: 800 }],
+    hd: [{ code: "2330", sh: 20, avg: 800 }],
     wl: ["2454"],
     tg: { "2330": 1100 }
   };
@@ -256,12 +257,12 @@ async function testConflictDoesNotSilentlyOverwrite() {
 
 async function testConflictBackupFailurePreventsCloudWrite() {
   const local = {
-    hd: [{ code: "2330", shares: 10, avg: 900 }],
+    hd: [{ code: "2330", sh: 10, avg: 900 }],
     wl: ["2317"],
     tg: { "2330": 1000 }
   };
   const cloudPayload = {
-    hd: [{ code: "2330", shares: 20, avg: 800 }],
+    hd: [{ code: "2330", sh: 20, avg: 800 }],
     wl: ["2454"],
     tg: { "2330": 1100 }
   };
@@ -287,12 +288,12 @@ async function testConflictBackupFailurePreventsCloudWrite() {
 
 async function testExplicitKeepLocalBacksUpBothSidesBeforeWrite() {
   const local = {
-    hd: [{ code: "2330", shares: 10, avg: 900 }],
+    hd: [{ code: "2330", sh: 10, avg: 900 }],
     wl: ["2317"],
     tg: { "2330": 1000 }
   };
   const cloudPayload = {
-    hd: [{ code: "2330", shares: 20, avg: 800 }],
+    hd: [{ code: "2330", sh: 20, avg: 800 }],
     wl: ["2454"],
     tg: { "2330": 1100 }
   };
@@ -314,17 +315,17 @@ async function testExplicitKeepLocalBacksUpBothSidesBeforeWrite() {
 
 async function testConcurrentCloudUpdateIsNeverOverwritten() {
   const local = {
-    hd: [{ code: "2330", shares: 10, avg: 900 }],
+    hd: [{ code: "2330", sh: 10, avg: 900 }],
     wl: ["2317"],
     tg: { "2330": 1000 }
   };
   const comparedCloud = {
-    hd: [{ code: "2330", shares: 20, avg: 800 }],
+    hd: [{ code: "2330", sh: 20, avg: 800 }],
     wl: ["2454"],
     tg: { "2330": 1100 }
   };
   const newerCloud = {
-    hd: [{ code: "2330", shares: 35, avg: 750 }],
+    hd: [{ code: "2330", sh: 35, avg: 750 }],
     wl: ["2603"],
     tg: { "2330": 1200 }
   };
@@ -361,12 +362,12 @@ async function testConcurrentCloudUpdateIsNeverOverwritten() {
 
 async function testExplicitLoadCloudBacksUpBeforeReplacingLocal() {
   const local = {
-    hd: [{ code: "2330", shares: 10, avg: 900 }],
+    hd: [{ code: "2330", sh: 10, avg: 900 }],
     wl: ["2317"],
     tg: { "2330": 1000 }
   };
   const cloudPayload = {
-    hd: [{ code: "2330", shares: 20, avg: 800 }],
+    hd: [{ code: "2330", sh: 20, avg: 800 }],
     wl: ["2454"],
     tg: { "2330": 1100 }
   };
@@ -389,12 +390,12 @@ async function testExplicitLoadCloudBacksUpBeforeReplacingLocal() {
 
 async function testSimultaneousFirstCloudCreationBecomesConflict() {
   const local = {
-    hd: [{ code: "2330", shares: 10, avg: 900 }],
+    hd: [{ code: "2330", sh: 10, avg: 900 }],
     wl: ["2317"],
     tg: { "2330": 1000 }
   };
   const firstCloud = {
-    hd: [{ code: "2330", shares: 18, avg: 850 }],
+    hd: [{ code: "2330", sh: 18, avg: 850 }],
     wl: ["2454"],
     tg: { "2330": 1080 }
   };
@@ -425,17 +426,17 @@ async function testSimultaneousFirstCloudCreationBecomesConflict() {
 
 async function testLoadCloudRefreshesSnapshotBeforeReplacingLocal() {
   const local = {
-    hd: [{ code: "2330", shares: 10, avg: 900 }],
+    hd: [{ code: "2330", sh: 10, avg: 900 }],
     wl: ["2317"],
     tg: { "2330": 1000 }
   };
   const comparedCloud = {
-    hd: [{ code: "2330", shares: 20, avg: 800 }],
+    hd: [{ code: "2330", sh: 20, avg: 800 }],
     wl: ["2454"],
     tg: { "2330": 1100 }
   };
   const newerCloud = {
-    hd: [{ code: "2330", shares: 30, avg: 760 }],
+    hd: [{ code: "2330", sh: 30, avg: 760 }],
     wl: ["2603"],
     tg: { "2330": 1180 }
   };
@@ -460,7 +461,7 @@ async function testLoadCloudRefreshesSnapshotBeforeReplacingLocal() {
 
 async function testLocalEditsRequireExplicitCloudComparison() {
   const local = {
-    hd: [{ code: "2330", shares: 10, avg: 900 }],
+    hd: [{ code: "2330", sh: 10, avg: 900 }],
     wl: ["2317"],
     tg: { "2330": 1000 }
   };
@@ -468,7 +469,7 @@ async function testLocalEditsRequireExplicitCloudComparison() {
   const h = makeHarness({ local, cloudByUid: { "google-user": local }, initialUser: user });
   await h.ready();
 
-  const changedHoldings = [{ code: "2330", shares: 99, avg: 700 }];
+  const changedHoldings = [{ code: "2330", sh: 99, avg: 700 }];
   h.storage.setItem("hd", JSON.stringify(changedHoldings));
   await delay();
 
@@ -486,14 +487,14 @@ async function testLocalEditsRequireExplicitCloudComparison() {
 
 async function testStaleAccountReadCannotApplyAfterSwitch() {
   const local = {
-    hd: [{ code: "2330", shares: 10, avg: 900 }],
+    hd: [{ code: "2330", sh: 10, avg: 900 }],
     wl: ["2317"],
     tg: { "2330": 1000 }
   };
   const userA = { uid: "google-user-a", isAnonymous: false };
   const userB = { uid: "google-user-b", isAnonymous: false };
   const cloudB = {
-    hd: [{ code: "2330", shares: 60, avg: 680 }],
+    hd: [{ code: "2330", sh: 60, avg: 680 }],
     wl: ["2603"],
     tg: { "2330": 1350 }
   };
@@ -528,17 +529,17 @@ async function testStaleAccountReadCannotApplyAfterSwitch() {
 
 async function testPendingOldAccountWriteAbortsWhenSessionChanges() {
   const local = {
-    hd: [{ code: "2330", shares: 10, avg: 900 }],
+    hd: [{ code: "2330", sh: 10, avg: 900 }],
     wl: ["2317"],
     tg: { "2330": 1000 }
   };
   const cloudA = {
-    hd: [{ code: "2330", shares: 20, avg: 800 }],
+    hd: [{ code: "2330", sh: 20, avg: 800 }],
     wl: ["2454"],
     tg: { "2330": 1100 }
   };
   const cloudB = {
-    hd: [{ code: "2330", shares: 40, avg: 720 }],
+    hd: [{ code: "2330", sh: 40, avg: 720 }],
     wl: ["2881"],
     tg: { "2330": 1250 }
   };
@@ -585,12 +586,12 @@ async function testPendingOldAccountWriteAbortsWhenSessionChanges() {
 
 async function testCrossTabAccountSwitchUsesTheNewUid() {
   const local = {
-    hd: [{ code: "2330", shares: 10, avg: 900 }],
+    hd: [{ code: "2330", sh: 10, avg: 900 }],
     wl: ["2317"],
     tg: { "2330": 1000 }
   };
   const otherAccountCloud = {
-    hd: [{ code: "2330", shares: 50, avg: 700 }],
+    hd: [{ code: "2330", sh: 50, avg: 700 }],
     wl: ["2603"],
     tg: { "2330": 1300 }
   };
@@ -626,7 +627,7 @@ async function testCrossTabAccountSwitchUsesTheNewUid() {
 
 async function testCrossTabSignOutDisablesOldAccountActions() {
   const local = {
-    hd: [{ code: "2330", shares: 10, avg: 900 }],
+    hd: [{ code: "2330", sh: 10, avg: 900 }],
     wl: ["2317"],
     tg: { "2330": 1000 }
   };
@@ -650,7 +651,7 @@ async function testCrossTabSignOutDisablesOldAccountActions() {
 
 async function testAnonymousStartupDoesNotUploadBeforeGoogleLink() {
   const local = {
-    hd: [{ code: "2330", shares: 12, avg: 880 }],
+    hd: [{ code: "2330", sh: 12, avg: 880 }],
     wl: ["2317"],
     tg: { "2330": 1050 }
   };
@@ -677,7 +678,7 @@ async function testAnonymousStartupDoesNotUploadBeforeGoogleLink() {
 
 async function testSuccessfulGoogleLinkPreservesAnonymousUid() {
   const local = {
-    hd: [{ code: "2330", shares: 10, avg: 900 }],
+    hd: [{ code: "2330", sh: 10, avg: 900 }],
     wl: ["2317"],
     tg: { "2330": 1000 }
   };
@@ -707,14 +708,14 @@ async function testSuccessfulGoogleLinkPreservesAnonymousUid() {
 
 async function testStaleGooglePopupResultCannotReactivateOldAccount() {
   const local = {
-    hd: [{ code: "2330", shares: 10, avg: 900 }],
+    hd: [{ code: "2330", sh: 10, avg: 900 }],
     wl: ["2317"],
     tg: { "2330": 1000 }
   };
   const anonymous = { uid: "anonymous-user", isAnonymous: true };
   const google = { uid: "google-user", isAnonymous: false };
   const cloud = {
-    hd: [{ code: "2330", shares: 30, avg: 760 }],
+    hd: [{ code: "2330", sh: 30, avg: 760 }],
     wl: ["2603"],
     tg: { "2330": 1180 }
   };
@@ -756,7 +757,7 @@ async function testStaleGooglePopupResultCannotReactivateOldAccount() {
 
 async function testExistingGoogleAccountSwitchCreatesPreLoginBackup() {
   const local = {
-    hd: [{ code: "2330", shares: 10, avg: 900 }],
+    hd: [{ code: "2330", sh: 10, avg: 900 }],
     wl: ["2317"],
     tg: { "2330": 1000 }
   };
@@ -792,6 +793,85 @@ async function testExistingGoogleAccountSwitchCreatesPreLoginBackup() {
   assert.deepEqual(JSON.parse(h.storage.getItem("hd")), local.hd);
 }
 
+
+async function testMalformedLocalJsonFailsClosed() {
+  const local = {
+    hd: [{ code: "2330", sh: 10, avg: 900 }],
+    wl: ["2317"],
+    tg: { "2330": { t: 1000, s: 900 } }
+  };
+  const user = { uid: "google-user", isAnonymous: false };
+  const h = makeHarness({ local, cloudByUid: { "google-user": local }, initialUser: user });
+  h.storage.setItem("hd", "{broken-json");
+  await h.ready();
+
+  assert.equal(h.writes.length, 0);
+  assert.deepEqual(h.cloud.get("google-user"), local);
+  assert.equal(h.storage.getItem("hd"), "{broken-json",
+    "corrupt local data must be preserved for recovery, not silently replaced");
+  assert.match(h.message.textContent, /本機持股／自選／目標價資料格式異常/);
+}
+
+async function testInvalidCloudNestedRecordsFailClosed() {
+  const local = {
+    hd: [{ code: "2330", sh: 10, avg: 900 }],
+    wl: ["2317"],
+    tg: { "2330": { t: 1000, s: 900 } }
+  };
+  const malformedCloud = {
+    hd: [{ code: "2330", sh: -10, avg: 800 }],
+    wl: ["not a stock code"],
+    tg: { "2330": { t: "not-a-price", s: -1 } }
+  };
+  const user = { uid: "google-user", isAnonymous: false };
+  const h = makeHarness({ local, cloudByUid: { "google-user": malformedCloud }, initialUser: user });
+  await h.ready();
+
+  assert.match(h.message.textContent, /雲端資料格式不符/);
+  assert.equal(h.writes.length, 0);
+  assert.deepEqual(h.cloud.get("google-user"), malformedCloud);
+  assert.deepEqual(JSON.parse(h.storage.getItem("hd")), local.hd);
+  assert.deepEqual(JSON.parse(h.storage.getItem("wl")), local.wl);
+  assert.deepEqual(JSON.parse(h.storage.getItem("tg")), local.tg);
+  assert.equal(h.findButton(h.message, "載入雲端（先備份本機）"), null);
+}
+
+async function testCloudApplyFailureRollsBackEarlierLocalKeys() {
+  const local = {
+    hd: [{ code: "2330", sh: 10, avg: 900 }],
+    wl: ["2317"],
+    tg: { "2330": { t: 1000, s: 900 } }
+  };
+  const cloudPayload = {
+    hd: [{ code: "2330", sh: 25, avg: 780 }],
+    wl: ["2454"],
+    tg: { "2330": { t: 1200, s: 1050 } }
+  };
+  const user = { uid: "google-user", isAnonymous: false };
+  const h = makeHarness({
+    local,
+    cloudByUid: { "google-user": cloudPayload },
+    initialUser: user,
+    failStorageKey: "wl"
+  });
+  await h.ready();
+
+  const loadCloud = h.findButton(h.message, "載入雲端（先備份本機）");
+  assert.ok(loadCloud);
+  await loadCloud.click();
+
+  assert.deepEqual(JSON.parse(h.storage.getItem("hd")), local.hd,
+    "the first key written before quota failure must be rolled back");
+  assert.deepEqual(JSON.parse(h.storage.getItem("wl")), local.wl,
+    "the key that failed must retain its original value");
+  assert.deepEqual(JSON.parse(h.storage.getItem("tg")), local.tg);
+  assert.deepEqual(h.cloud.get("google-user"), cloudPayload,
+    "a local storage failure must never modify cloud data");
+  assert.ok(h.storage.getItem("stockAppState.syncConflictBackup.v1"),
+    "the safety snapshot must exist before attempting local replacement");
+  assert.match(h.message.textContent, /本機資料已回復/);
+}
+
 (async () => {
   await testConflictDoesNotSilentlyOverwrite();
   await testConflictBackupFailurePreventsCloudWrite();
@@ -809,13 +889,16 @@ async function testExistingGoogleAccountSwitchCreatesPreLoginBackup() {
   await testSuccessfulGoogleLinkPreservesAnonymousUid();
   await testStaleGooglePopupResultCannotReactivateOldAccount();
   await testExistingGoogleAccountSwitchCreatesPreLoginBackup();
+  await testMalformedLocalJsonFailsClosed();
+  await testInvalidCloudNestedRecordsFailClosed();
+  await testCloudApplyFailureRollsBackEarlierLocalKeys();
 
   // Retain lightweight source guards for destructive operations and required flow.
   assert.doesNotMatch(source, /\.delete\s*\(/);
   assert.match(source, /auth\.setPersistence\(firebase\.auth\.Auth\.Persistence\.LOCAL\)/);
   assert.match(html, /stockAppState\.preGoogleLoginBackup\.v1/);
 
-  console.log("PASS: Firebase sync behavior (conflict pause, explicit keep-local, explicit load-cloud, Google account switch backup)");
+  console.log("PASS: Firebase sync behavior (account safety, strict payload validation, corrupt-local protection, atomic local apply/rollback)");
 })().catch(error => {
   console.error(error);
   process.exitCode = 1;
