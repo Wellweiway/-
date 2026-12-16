@@ -101,6 +101,7 @@ details{margin-top:6px}summary{color:var(--ac);font-size:13px}
 </main>
 <nav><button class="on" data-t="w"><b>⭐</b>自選</button><button data-t="h"><b>💼</b>持股</button><button data-t="c"><b>🗻</b>分析</button><button data-t="r"><b>🌸</b>前20名</button><button data-t="d"><b>📜</b>資料</button></nav>
 <script src="costs.js"></script>
+<script src="r2-history.js"></script>
 <script src="holdings-risk.js"></script>
 <script src="portfolio-data-status.js"></script>
 <script src="holdings-image-import.js"></script>
@@ -111,21 +112,27 @@ details{margin-top:6px}summary{color:var(--ac);font-size:13px}
 const $=id=>document.getElementById(id),N=x=>{const v=parseFloat(String(x==null?'':x).replace(/,/g,''));return isNaN(v)?null:v};
 const f=(x,d=0)=>x==null?'資料不足':x.toLocaleString('zh-TW',{maximumFractionDigits:d,minimumFractionDigits:d});
 const FILES=['twse_price','tpex_price','twse_etf_price','twse_fund_list','twse_valuation','tpex_valuation','twse_revenue','tpex_revenue','twse_income','tpex_income','twse_index_taiex','twse_institutional','tpex_institutional','twse_punish','twse_notice','tpex_disposal','tpex_warning'];
-const D={},S={};
+const D={},S={},DATA_SOURCE={},R2_HISTORY={};
+const REMOTE_DATA_BASE='https://raw.githubusercontent.com/Wellweiway/-/main/data';
 const DATA_REFRESH={busy:false,lastAttemptAt:null,lastCompletedAt:null,lastSuccessAt:null,lastAnalysisAt:null,failedFiles:[],seriesFailed:false};
 async function load(n){
- try{
-  const r=await fetch('data/latest/'+n+'.json',{cache:'no-store'});
-  if(!r.ok)throw new Error('HTTP '+r.status);
-  const payload=await r.json();
-  if(!payload||!payload.meta||!Array.isArray(payload.records))throw new Error('資料格式不完整');
-  D[n]=payload;
-  return true;
- }catch(e){
-  // Keep the last known-good snapshot. A failed request must never erase it.
-  if(!Object.prototype.hasOwnProperty.call(D,n))D[n]=null;
-  return false;
+ const candidates=[
+  {url:REMOTE_DATA_BASE+'/latest/'+encodeURIComponent(n)+'.json',source:'main 最新公開資料'},
+  {url:'data/latest/'+encodeURIComponent(n)+'.json',source:'目前分支快照'}
+ ];
+ let lastError=null;
+ for(const candidate of candidates){
+  try{
+   const r=await fetch(candidate.url,{cache:'no-store'});
+   if(!r.ok)throw new Error('HTTP '+r.status);
+   const payload=await r.json();
+   if(!payload||!payload.meta||!Array.isArray(payload.records))throw new Error('資料格式不完整');
+   D[n]=payload;DATA_SOURCE[n]=candidate.source;return true;
+  }catch(error){lastError=error}
  }
+ if(!Object.prototype.hasOwnProperty.call(D,n))D[n]=null;
+ DATA_SOURCE[n]='載入失敗（'+(lastError&&lastError.message?lastError.message:'未知錯誤')+'）';
+ return false;
 }
 const get=(c,mk,nm)=>S[c]||(S[c]={code:c,name:nm,mk:mk,al:[]});
 function build(){
@@ -278,17 +285,53 @@ function peerTable(s){
 
 let SER=null;
 async function loadSeries(){
- try{
-  const r=await fetch('data/series/closes.json',{cache:'no-store'});
-  if(!r.ok)throw new Error('HTTP '+r.status);
-  const payload=await r.json();
-  if(!payload||!payload.meta||!Array.isArray(payload.meta.dates)||!payload.closes)throw new Error('歷史序列格式不完整');
-  SER=payload;
-  return true;
- }catch(e){
-  // Preserve the last usable chart series if a refresh temporarily fails.
-  return false;
+ const candidates=[
+  {url:REMOTE_DATA_BASE+'/series/closes.json',source:'main 最新歷史序列'},
+  {url:'data/series/closes.json',source:'目前分支歷史序列'}
+ ];
+ let lastError=null;
+ for(const candidate of candidates){
+  try{
+   const r=await fetch(candidate.url,{cache:'no-store'});
+   if(!r.ok)throw new Error('HTTP '+r.status);
+   const payload=await r.json();
+   if(!payload||!payload.meta||!Array.isArray(payload.meta.dates)||!payload.closes)throw new Error('歷史序列格式不完整');
+   SER=payload;DATA_SOURCE.series=candidate.source;return true;
+  }catch(error){lastError=error}
  }
+ DATA_SOURCE.series='載入失敗（'+(lastError&&lastError.message?lastError.message:'未知錯誤')+'）';
+ return false;
+}
+const R2HistoryClient=R2History.createClient();
+function technicalPoints(s){
+ const merged=new Map(),market=s.mk==='上櫃'?'TPEx':'TWSE';
+ const historical=R2_HISTORY[market+':'+s.code];
+ if(historical&&Array.isArray(historical.bars))historical.bars.forEach(bar=>{
+  if(bar&&typeof bar.data_date==='string'&&Number.isFinite(Number(bar.close))&&Number(bar.close)>0)
+   merged.set(bar.data_date,{date:bar.data_date,v:Number(bar.close),source:'R2'});
+ });
+ const series=SER&&SER.closes&&SER.closes[s.code],dates=SER&&SER.meta&&SER.meta.dates;
+ if(Array.isArray(series)&&Array.isArray(dates))series.forEach((value,index)=>{
+  const price=Number(value),date=dates[index];
+  if(date&&value!=null&&Number.isFinite(price)&&price>0)merged.set(date,{date,v:price,source:'daily'});
+ });
+ return Array.from(merged.values()).sort((a,b)=>a.date.localeCompare(b.date));
+}
+function loadR2History(code,mk){
+ const box=$('r2h-'+code);if(!box)return;
+ const market=mk==='上櫃'?'TPEx':'TWSE';
+ box.textContent='讀取五年官方歷史資料中；只下載這一檔股票的月資料…';
+ R2HistoryClient.loadStockHistory(code,market).then(result=>{
+  R2_HISTORY[market+':'+code]=result;
+  box.innerHTML=R2History.renderHistoryHtml(result);
+  const stock=S[code],chart=$('priceChart-'+code),summary=$('researchSummary-'+code);
+  if(stock&&chart)chart.outerHTML=priceChart(stock);
+  if(stock&&summary)summary.outerHTML=researchSummary(stock);
+ }).catch(error=>{
+  box.textContent=error&&error.code==='HISTORY_NETWORK_OR_CORS'
+   ?'R2 跨網域讀取未成功。此網站網域尚未通過 R2 CORS；短期歷史行情仍可使用，但五年指標尚未載入。'
+   :(error&&error.message?error.message:'五年歷史資料讀取失敗。');
+ });
 }
 const sg2=x=>(x>=0?'+':'')+f(x,1)+'%';
 function trend(s){if(!SER)return{r:'走勢資料載入失敗'};const a=SER.closes[s.code];if(!a)return{r:'這檔沒有歷史收盤資料'};
@@ -299,11 +342,9 @@ function trend(s){if(!SER)return{r:'走勢資料載入失敗'};const a=SER.close
 function trh(s){const t=trend(s);if(t.r)return `<div class="mu" style="margin-top:6px">5日均價:${t.r}</div>`;const md=x=>x.slice(5).replace('-','/');
  return `<div class="mu" style="margin-top:6px">5日均價 <b>${f(t.ma,2)}</b>(${md(t.from)}~${md(t.to)} 的 5 筆收盤),最新收盤距均價 ${sg2(t.gap)}${t.chg==null?'':`・近 5 筆漲跌 <b class="${cc(t.chg)}">${sg2(t.chg)}</b>(${md(t.b)}→${md(t.to)})`}。收盤價未還原除權息,區間內有除息的股票或 ETF,漲跌會被低估。</div>`}
 function priceChart(s){
- if(!SER||!SER.meta||!Array.isArray(SER.meta.dates)||!SER.closes)return '<div class="mu" style="margin-top:10px">收盤走勢圖:歷史序列尚未載入。</div>';
- const arr=SER.closes[s.code];if(!Array.isArray(arr))return '<div class="mu" style="margin-top:10px">收盤走勢圖:目前沒有這檔的歷史收盤資料。</div>';
- const pts=[];arr.forEach((v,i)=>{if(v!=null&&Number.isFinite(Number(v))&&Number(v)>0)pts.push({date:SER.meta.dates[i],v:Number(v)})});
- const data=pts.slice(-30);if(data.length<2)return '<div class="mu" style="margin-top:10px">收盤走勢圖:歷史資料不足 2 筆。</div>';
- const W=320,H=150,L=42,R=8,T=10,B=25,iw=W-L-R,ih=H-T-B;
+ const pts=technicalPoints(s);
+ if(pts.length<2)return '<div id="priceChart-'+s.code+'" class="mu" style="margin-top:10px">收盤走勢圖:目前可用歷史收盤不足 2 筆。</div>';
+ const data=pts.slice(-30),W=320,H=150,L=42,R=8,T=10,B=25,iw=W-L-R,ih=H-T-B;
  const vals=data.map(p=>p.v),min=Math.min(...vals),max=Math.max(...vals),span=max-min||Math.max(max*.03,1),lo=min-span*.08,hi=max+span*.08;
  const x=i=>L+i*iw/(data.length-1),y=v=>T+(hi-v)*ih/(hi-lo);
  const pricePath=data.map((p,i)=>(i?'L':'M')+x(i).toFixed(2)+' '+y(p.v).toFixed(2)).join(' ');
@@ -314,15 +355,17 @@ function priceChart(s){
  const startDate=data[0].date.slice(5),endDate=data[data.length-1].date.slice(5);
  const tail5=data.slice(-5),last5=tail5.length===5?tail5.reduce((a,p)=>a+p.v,0)/5:null;
  const tail20=data.slice(-20),last20=tail20.length===20?tail20.reduce((a,p)=>a+p.v,0)/20:null;
- const rsi=TechnicalIndicators.wilderRsi14(pts.map(p=>p.v));
+ const closes=pts.map(p=>p.v),rsi=TechnicalIndicators.wilderRsi14(closes),macd=TechnicalIndicators.macd(closes);
  const indicator=(name,val)=>'<div style="min-width:0"><div class="mu">'+name+'</div><b style="font-size:14px">'+(val==null?'資料不足':f(val,2))+'</b></div>';
- return '<div style="margin-top:12px;padding:8px 4px;border:1px solid var(--bd);border-radius:12px"><div class="row" style="padding:0 8px"><b style="font-size:13px">收盤走勢・最近 '+data.length+' 筆</b><span class="mu">'+startDate+'～'+endDate+'</span></div><svg viewBox="0 0 '+W+' '+H+'" role="img" aria-label="'+s.code+' 最近 '+data.length+' 筆收盤價與移動平均線" style="display:block;width:100%;height:auto;overflow:visible"><title>收盤價、MA5 與 MA20</title>'+grid+'<path d="'+pricePath+'" fill="none" stroke="var(--ac2)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>'+(ma5.length?'<path d="'+path(ma5)+'" fill="none" stroke="var(--ac)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>':'')+(ma20.length?'<path d="'+path(ma20)+'" fill="none" stroke="var(--ok)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>':'')+'<text x="'+L+'" y="'+(H-6)+'" font-size="10" fill="var(--mu)">'+startDate+'</text><text x="'+(W-R)+'" y="'+(H-6)+'" text-anchor="end" font-size="10" fill="var(--mu)">'+endDate+'</text></svg><div class="mu" style="padding:0 8px"><span style="color:var(--ac2)">━</span> 收盤價　<span style="color:var(--ac)">━</span> MA5　<span style="color:var(--ok)">━</span> MA20</div><div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;padding:10px 8px 4px">'+indicator('MA5',last5)+indicator('MA20',last20)+indicator('RSI14',rsi)+'</div><div class="mu" style="padding:4px 8px">RSI14 使用 Wilder 平滑計算；70/30 是常見觀察區間，並非單獨買賣訊號。均線與 RSI 使用未還原收盤價，資料天數仍有限。</div></div>';
+ const macdNote=macd
+  ?'MACD(12,26,9) 已依 '+macd.observations+' 筆有效收盤計算；DIF、DEA 與柱狀值是技術觀察，不是單獨買賣訊號。'
+  :'MACD(12,26,9) 尚不可用：需要至少 34 筆有效收盤觀測值；目前 '+pts.length+' 筆。';
+ return '<div id="priceChart-'+s.code+'" style="margin-top:12px;padding:8px 4px;border:1px solid var(--bd);border-radius:12px"><div class="row" style="padding:0 8px"><b style="font-size:13px">收盤走勢・最近 '+data.length+' 筆</b><span class="mu">'+startDate+'～'+endDate+'</span></div><svg viewBox="0 0 '+W+' '+H+'" role="img" aria-label="'+s.code+' 最近 '+data.length+' 筆收盤價與移動平均線" style="display:block;width:100%;height:auto;overflow:visible"><title>收盤價、MA5 與 MA20</title>'+grid+'<path d="'+pricePath+'" fill="none" stroke="var(--ac2)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>'+(ma5.length?'<path d="'+path(ma5)+'" fill="none" stroke="var(--ac)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>':'')+(ma20.length?'<path d="'+path(ma20)+'" fill="none" stroke="var(--ok)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>':'')+'<text x="'+L+'" y="'+(H-6)+'" font-size="10" fill="var(--mu)">'+startDate+'</text><text x="'+(W-R)+'" y="'+(H-6)+'" text-anchor="end" font-size="10" fill="var(--mu)">'+endDate+'</text></svg><div class="mu" style="padding:0 8px"><span style="color:var(--ac2)">━</span> 收盤價　<span style="color:var(--ac)">━</span> MA5　<span style="color:var(--ok)">━</span> MA20</div><div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;padding:10px 8px 4px">'+indicator('MA5',last5)+indicator('MA20',last20)+indicator('RSI14',rsi)+indicator('MACD DIF',macd&&macd.dif)+indicator('MACD DEA',macd&&macd.dea)+indicator('MACD 柱狀',macd&&macd.histogram)+'</div><div class="mu" style="padding:4px 8px">RSI14 使用 Wilder 平滑；70/30 是常見觀察區間。'+macdNote+'價格均為未還原收盤價。</div></div>';
 }
 function researchSummary(s){
- const notes=[],series=SER&&SER.closes&&SER.closes[s.code],dates=SER&&SER.meta&&SER.meta.dates;
- const pts=[];if(Array.isArray(series)&&Array.isArray(dates))series.forEach((v,i)=>{if(v!=null&&Number.isFinite(Number(v))&&Number(v)>0)pts.push({date:dates[i],v:Number(v)})});
+ const notes=[],pts=technicalPoints(s);
  const histDate=pts.length?pts[pts.length-1].date:null,histClose=pts.length?pts[pts.length-1].v:null,compareClose=histClose!=null?histClose:s.close;
- if(s.pd&&histDate&&s.pd!==histDate)notes.push('最新行情日期 '+s.pd+' 與歷史序列末日 '+histDate+' 不一致；技術比較以下方歷史序列末筆收盤為準。');
+ if(s.pd&&histDate&&s.pd!==histDate)notes.push('最新行情日期 '+s.pd+' 與技術歷史末日 '+histDate+' 不一致；指標依歷史序列末筆收盤計算。');
  if(pts.length>=5&&compareClose!=null){const a5=pts.slice(-5),ma5=a5.reduce((a,p)=>a+p.v,0)/5;notes.push('歷史序列末筆收盤 '+f(compareClose,2)+' 元，'+(compareClose>=ma5?'高於':'低於')+' MA5 '+f(ma5,2)+' 元。')}
  else notes.push('歷史收盤不足 5 筆，或收盤價缺漏，無法判讀 MA5。');
  if(pts.length>=20&&compareClose!=null){const a20=pts.slice(-20),ma20=a20.reduce((a,p)=>a+p.v,0)/20;notes.push((compareClose>=ma20?'高於':'低於')+' MA20 '+f(ma20,2)+' 元。')}
@@ -330,13 +373,16 @@ function researchSummary(s){
  const rsi=TechnicalIndicators.wilderRsi14(pts.map(p=>p.v));
  if(rsi!=null)notes.push('RSI14 '+f(rsi,1)+'（Wilder 平滑；70/30 僅為常見觀察區間）。');
  else notes.push('歷史收盤不足 15 筆，RSI14 尚不可用。');
+ const macd=TechnicalIndicators.macd(pts.map(p=>p.v));
+ if(macd)notes.push('MACD(12,26,9)：DIF '+f(macd.dif,3)+'、DEA '+f(macd.dea,3)+'、柱狀 '+f(macd.histogram,3)+'；使用 '+macd.observations+' 筆有效收盤。');
+ else notes.push('MACD(12,26,9) 尚不可用：至少需要 34 筆有效收盤，目前 '+pts.length+' 筆；載入五年歷史後可重新計算。');
  const g=PEG[s.mk+'|'+s.ind];
  if(s.pe>0&&g&&g.n>=5&&g.med>0){const d=(s.pe/g.med-1)*100;notes.push('本股 PE '+f(s.pe,1)+'，同業中位數 '+f(g.med,1)+'；相差 '+(d>0?'+':'')+f(d,1)+'%。')}
  if(s.pb>0&&g&&g.pbmed>0){const d=(s.pb/g.pbmed-1)*100;notes.push('本股 PB '+f(s.pb,2)+'，同業中位數 '+f(g.pbmed,2)+'；相差 '+(d>0?'+':'')+f(d,1)+'%。')}
  if(s.ry!=null)notes.push('營收年增 '+f(s.ry,1)+'%（資料年月 '+(s.rm||'未提供')+'）。');
  if(s.eps!=null)notes.push('EPS '+f(s.eps,2)+'（'+(s.ep||'期間未提供')+'；原資料欄位可能為累計值）。');
  if(s.al&&s.al.length)notes.push('官方資料標示：'+s.al.join('、')+'，需留意相關交易限制。');
- return '<div style="margin-top:12px;padding:10px;border:1px solid var(--bd);border-radius:12px"><b style="font-size:14px">研究摘要（依現有資料自動整理）</b><ul style="margin:6px 0 0;padding-left:20px">'+notes.map(x=>'<li style="margin:4px 0">'+x+'</li>').join('')+'</ul><div class="mu" style="margin-top:8px">此摘要為規則式資料整理，不是 AI 預測或買賣建議；資料期間不一致、未還原除權息與歷史缺漏可能影響判讀。</div></div>';
+ return '<div id="researchSummary-'+s.code+'" style="margin-top:12px;padding:10px;border:1px solid var(--bd);border-radius:12px"><b style="font-size:14px">研究摘要（依現有資料自動整理）</b><ul style="margin:6px 0 0;padding-left:20px">'+notes.map(x=>'<li style="margin:4px 0">'+x+'</li>').join('')+'</ul><div class="mu" style="margin-top:8px">此摘要為規則式資料整理，不是 AI 預測或買賣建議；資料期間不一致、未還原除權息與歷史缺漏可能影響判讀。</div></div>';
 }
 function researchPrompt(s){
  const inst=stockInstitutional(s);
