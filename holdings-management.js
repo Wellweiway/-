@@ -25,5 +25,52 @@ function removeHolding(holdings, index) {
   return { ok: true, holdings: holdings.filter((item, i) => i !== index) };
 }
 
-const HoldingsManagement = { updateHolding, removeHolding };
+function writeStorageAtomically(storage, values) {
+  if (!storage || typeof storage.getItem !== "function" ||
+      typeof storage.setItem !== "function" || !values ||
+      typeof values !== "object" || Array.isArray(values)) {
+    return { ok: false, reason: "無法使用本機儲存空間" };
+  }
+
+  const keys = Object.keys(values);
+  const previous = {};
+  const written = [];
+  keys.forEach(key => { previous[key] = storage.getItem(key); });
+
+  try {
+    keys.forEach(key => {
+      storage.setItem(key, JSON.stringify(values[key]));
+      written.push(key);
+    });
+    return { ok: true };
+  } catch (cause) {
+    let rollbackFailed = false;
+    for (let i = written.length - 1; i >= 0; i -= 1) {
+      const key = written[i];
+      try {
+        if (previous[key] == null) {
+          if (typeof storage.removeItem !== "function") {
+            rollbackFailed = true;
+          } else {
+            storage.removeItem(key);
+          }
+        } else {
+          storage.setItem(key, previous[key]);
+        }
+      } catch (rollbackError) {
+        rollbackFailed = true;
+      }
+    }
+    return {
+      ok: false,
+      reason: rollbackFailed
+        ? "儲存失敗，而且部分原始資料回復失敗"
+        : "儲存失敗；已回復寫入前的資料",
+      rollbackFailed,
+      cause
+    };
+  }
+}
+
+const HoldingsManagement = { updateHolding, removeHolding, writeStorageAtomically };
 if (typeof module !== "undefined") module.exports = HoldingsManagement;

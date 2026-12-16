@@ -764,7 +764,39 @@ $('th').oninput=rh;$('dm').oninput=rdv;$('dy').oninput=rdv;
 $('bx').onclick=()=>{$('bt').value=JSON.stringify({v:1,wl:LS.get('wl'),hd:LS.get('hd'),tg:LS.obj('tg'),syncConflictBackup:(()=>{try{return JSON.parse(localStorage.getItem('stockAppState.syncConflictBackup.v1')||'null')}catch(e){return null}})(),preGoogleLoginBackup:(()=>{try{return JSON.parse(localStorage.getItem('stockAppState.preGoogleLoginBackup.v1')||'null')}catch(e){return null}})()});$('bt').select();try{navigator.clipboard.writeText($('bt').value)}catch(e){}};
 const OKC=c=>typeof c==='string'&&/^[0-9A-Za-z]{2,8}$/.test(c);
 function chk(o){return !!o&&o.v===1&&Array.isArray(o.wl)&&Array.isArray(o.hd)&&o.wl.every(OKC)&&o.hd.every(x=>x&&OKC(x.code)&&+x.sh>0&&+x.sh==Math.floor(+x.sh)&&+x.avg>0)&&(o.tg===undefined||(o.tg!==null&&typeof o.tg==='object'&&!Array.isArray(o.tg)&&Object.keys(o.tg).every(k=>{const x=o.tg[k];return OKC(k)&&x&&(x.t==null||+x.t>0)&&(x.s==null||+x.s>0)})))}
-$('bi').onclick=()=>{let o;try{o=JSON.parse($('bt').value)}catch(e){return alert('格式不正確,無法還原')}if(!chk(o))return alert('內容不是有效的備份,無法還原');if(!confirm('這會取代目前的自選與持股,確定嗎?'))return;LS.set('wl',o.wl);LS.set('hd',o.hd.map(x=>({code:x.code,sh:+x.sh,avg:+x.avg})));const nt={};Object.keys(o.tg||{}).forEach(k=>{nt[k]={t:o.tg[k].t==null?null:+o.tg[k].t,s:o.tg[k].s==null?null:+o.tg[k].s}});LS.set('tg',nt);const sb=o.syncConflictBackup;if(sb&&sb.local&&sb.cloud&&Array.isArray(sb.local.hd)&&Array.isArray(sb.local.wl)&&sb.local.tg&&typeof sb.local.tg==='object'&&!Array.isArray(sb.local.tg)&&Array.isArray(sb.cloud.hd)&&Array.isArray(sb.cloud.wl)&&sb.cloud.tg&&typeof sb.cloud.tg==='object'&&!Array.isArray(sb.cloud.tg))localStorage.setItem('stockAppState.syncConflictBackup.v1',JSON.stringify(sb));const gb=o.preGoogleLoginBackup;if(gb&&gb.local&&Array.isArray(gb.local.hd)&&Array.isArray(gb.local.wl)&&gb.local.tg&&typeof gb.local.tg==='object'&&!Array.isArray(gb.local.tg))localStorage.setItem('stockAppState.preGoogleLoginBackup.v1',JSON.stringify(gb));rw();rh();alert('已還原')};
+$('bi').onclick=()=>{
+ let o;
+ try{o=JSON.parse($('bt').value)}catch(e){return alert('格式不正確,無法還原')}
+ if(!chk(o))return alert('內容不是有效的備份,無法還原');
+ if(!confirm('這會取代目前的自選與持股,確定嗎?'))return;
+ const restoredHoldings=o.hd.map(x=>({code:x.code,sh:+x.sh,avg:+x.avg}));
+ const restoredTargets={};
+ Object.keys(o.tg||{}).forEach(k=>{
+  restoredTargets[k]={t:o.tg[k].t==null?null:+o.tg[k].t,s:o.tg[k].s==null?null:+o.tg[k].s};
+ });
+ const values={wl:o.wl,hd:restoredHoldings,tg:restoredTargets};
+ const conflict=o.syncConflictBackup;
+ if(conflict&&conflict.local&&conflict.cloud&&
+    Array.isArray(conflict.local.hd)&&Array.isArray(conflict.local.wl)&&
+    conflict.local.tg&&typeof conflict.local.tg==='object'&&!Array.isArray(conflict.local.tg)&&
+    Array.isArray(conflict.cloud.hd)&&Array.isArray(conflict.cloud.wl)&&
+    conflict.cloud.tg&&typeof conflict.cloud.tg==='object'&&!Array.isArray(conflict.cloud.tg)){
+  values['stockAppState.syncConflictBackup.v1']=conflict;
+ }
+ const account=o.preGoogleLoginBackup;
+ if(account&&account.local&&Array.isArray(account.local.hd)&&
+    Array.isArray(account.local.wl)&&account.local.tg&&
+    typeof account.local.tg==='object'&&!Array.isArray(account.local.tg)){
+  values['stockAppState.preGoogleLoginBackup.v1']=account;
+ }
+ const result=HoldingsManagement.writeStorageAtomically(localStorage,values);
+ if(!result.ok){
+  return alert(result.rollbackFailed
+   ?'還原失敗，而且原始資料回復也不完整。請勿重新載入或繼續編輯，先檢查並匯出目前資料。'
+   :'還原失敗；原本自選、持股與目標價均已保留。請確認瀏覽器儲存空間後重試。');
+ }
+ rw();rh();alert('已還原');
+};
 function tab(t){document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.t==t));document.querySelectorAll('section').forEach(s=>s.classList.toggle('on',s.id==t))}
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>tab(b.dataset.t));
 $('pref').onchange=()=>{$('risk').value=$('pref').value};

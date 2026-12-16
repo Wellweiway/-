@@ -1,6 +1,6 @@
 "use strict";
 const assert = require("node:assert/strict");
-const { updateHolding, removeHolding } = require("../holdings-management.js");
+const { updateHolding, removeHolding, writeStorageAtomically } = require("../holdings-management.js");
 
 const original = [
   { code: "2330", sh: 100, avg: 900, note: "keep" },
@@ -31,4 +31,61 @@ assert.deepEqual(removed.holdings, [original[1]]);
 assert.equal(original.length, 2);
 assert.equal(removeHolding(original, 9).ok, false);
 assert.equal(removeHolding(null, 0).ok, false);
-console.log("PASS: edit/delete holdings, validation, immutable updates, and invalid indexes");
+
+class FakeStorage {
+  constructor(values = {}) { this.values = new Map(Object.entries(values)); }
+  getItem(key) { return this.values.has(key) ? this.values.get(key) : null; }
+  setItem(key, value) { this.values.set(String(key), String(value)); }
+  removeItem(key) { this.values.delete(String(key)); }
+}
+
+const oldState = {
+  hd: JSON.stringify([{ code: "2330", sh: 100, avg: 900 }]),
+  wl: JSON.stringify(["2317"]),
+  tg: JSON.stringify({ "2330": { t: 1000, s: 900 } })
+};
+const nextState = {
+  hd: [{ code: "2330", sh: 200, avg: 950 }],
+  wl: ["2454"],
+  tg: { "2330": { t: 1200, s: 1050 } }
+};
+const failingStorage = new FakeStorage(oldState);
+const originalSetItem = failingStorage.setItem.bind(failingStorage);
+failingStorage.setItem = (key, value) => {
+  if (key === "wl") throw new Error("simulated quota failure");
+  originalSetItem(key, value);
+};
+const failedRestore = writeStorageAtomically(failingStorage, nextState);
+assert.equal(failedRestore.ok, false);
+assert.equal(failedRestore.rollbackFailed, false);
+assert.deepEqual(Object.fromEntries(failingStorage.values), oldState,
+  "a failed multi-key restore must leave all original keys untouched");
+
+const missingKeyStorage = new FakeStorage({ hd: oldState.hd });
+const failedAfterCreatingKey = writeStorageAtomically(missingKeyStorage, {
+  hd: nextState.hd,
+  wl: nextState.wl,
+  tg: nextState.tg
+});
+assert.equal(failedAfterCreatingKey.ok, true);
+assert.deepEqual(JSON.parse(missingKeyStorage.getItem("hd")), nextState.hd);
+assert.deepEqual(JSON.parse(missingKeyStorage.getItem("wl")), nextState.wl);
+assert.deepEqual(JSON.parse(missingKeyStorage.getItem("tg")), nextState.tg);
+
+const storageWithNewKeyFailure = new FakeStorage({ hd: oldState.hd });
+const originalSetItemWithFailure = storageWithNewKeyFailure.setItem.bind(storageWithNewKeyFailure);
+storageWithNewKeyFailure.setItem = (key, value) => {
+  if (key === "tg") throw new Error("simulated quota failure");
+  originalSetItemWithFailure(key, value);
+};
+const failedRestoreWithMissingOriginalKey = writeStorageAtomically(storageWithNewKeyFailure, {
+  hd: nextState.hd,
+  wl: nextState.wl,
+  tg: nextState.tg
+});
+assert.equal(failedRestoreWithMissingOriginalKey.ok, false);
+assert.equal(storageWithNewKeyFailure.getItem("wl"), null,
+  "a key created before failure must be removed again when no original value existed");
+assert.equal(storageWithNewKeyFailure.getItem("hd"), oldState.hd);
+
+console.log("PASS: edit/delete holdings, validation, immutable updates, and atomic multi-key storage restore");
