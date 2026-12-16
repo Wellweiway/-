@@ -2,6 +2,38 @@ const assert = require("node:assert/strict");
 const { createClient } = require("../r2-history.js");
 const { macd } = require("../technical-indicators.js");
 
+async function checkLatestMainData() {
+  const base = "https://raw.githubusercontent.com/Wellweiway/-/main/data";
+  const origin = "https://preview-check.invalid";
+  for (const name of ["twse_price", "tpex_price"]) {
+    const response = await fetch(base + "/latest/" + name + ".json", {
+      headers: { Origin: origin },
+      cache: "no-store"
+    });
+    assert.ok(response.ok, name + " latest main data should be reachable");
+    const allowOrigin = response.headers.get("access-control-allow-origin");
+    assert.ok(allowOrigin === "*" || allowOrigin === origin,
+      name + " raw GitHub endpoint must allow browser cross-origin reads");
+    const payload = await response.json();
+    assert.ok(payload.meta && payload.meta.data_date > "2026-11-30",
+      name + " must no longer serve the November 23 stale snapshot");
+    console.log("MAIN_LATEST_FEED_OK " + name + " " + payload.meta.data_date);
+  }
+  const seriesResponse = await fetch(base + "/series/closes.json", {
+    headers: { Origin: origin },
+    cache: "no-store"
+  });
+  assert.ok(seriesResponse.ok, "main daily close series should be reachable");
+  const seriesAllow = seriesResponse.headers.get("access-control-allow-origin");
+  assert.ok(seriesAllow === "*" || seriesAllow === origin,
+    "main daily close series must allow browser cross-origin reads");
+  const series = await seriesResponse.json();
+  assert.ok(series.meta && Array.isArray(series.meta.dates) &&
+    series.meta.dates[series.meta.dates.length - 1] > "2026-11-30",
+    "main daily close series must be newer than the old stale snapshot");
+  console.log("MAIN_LATEST_SERIES_OK " + series.meta.dates[series.meta.dates.length - 1]);
+}
+
 async function check(code, market) {
   const smokeOrigin = "http://127.0.0.1:5000";
   const client = createClient({
@@ -48,6 +80,7 @@ async function check(code, market) {
 }
 
 async function main() {
+  await checkLatestMainData();
   await check("2330", "TWSE");
   await check("6488", "TPEx");
   console.log("LIVE_R2_FULL_FIVE_YEAR_TWSE_AND_TPEX_OK");
