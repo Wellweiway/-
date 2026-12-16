@@ -116,6 +116,22 @@ async function main() {
     updatedAt: firebase.firestore.FieldValue.serverTimestamp()
   }), /permission|PERMISSION_DENIED/i,
   "Firestore rules must reject malformed appData payload structure");
+  await assert.rejects(() => ref.set({
+    payload: NEWER,
+    updatedAt: firebase.firestore.FieldValue.serverTimestamp(),
+    extraField: "not-allowed"
+  }), /permission|PERMISSION_DENIED/i,
+  "Firestore rules must reject unrecognized top-level fields");
+  await assert.rejects(() => ref.set({
+    payload: NEWER,
+    updatedAt: new Date()
+  }), /permission|PERMISSION_DENIED/i,
+  "Firestore rules must require a server-generated update timestamp");
+  await assert.rejects(() => unexpectedRef.set({
+    payload: LOCAL,
+    updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+  }), /permission|PERMISSION_DENIED/i,
+  "Firestore rules must reject creation of unrecognized private documents");
   await assert.rejects(() => ref.delete(), /permission|PERMISSION_DENIED/i,
     "client-side deletion of the user's cloud backup must be denied");
   snapshot = await ref.get();
