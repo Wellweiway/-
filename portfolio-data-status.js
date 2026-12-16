@@ -47,6 +47,11 @@ function classifyDate(value, now, maxAgeDays) {
   return ageDays <= limit ? "fresh" : "stale";
 }
 
+function isFreshEnoughForRisk(value, now, maxAgeDays) {
+  const limit = maxAgeDays == null ? 5 : maxAgeDays;
+  return classifyDate(value, now, limit) === "fresh";
+}
+
 function latestDate(values) {
   const valid = (Array.isArray(values) ? values : [])
     .filter(value => classifyDate(value, Date.now(), 36500) !== "unknown")
@@ -54,5 +59,5 @@ function latestDate(values) {
   return valid.length ? valid[valid.length - 1] : null;
 }
 
-const PortfolioDataStatus = { parseTimestamp, classifyTimestamp, formatTimestamp, classifyDate, latestDate };
+const PortfolioDataStatus = { parseTimestamp, classifyTimestamp, formatTimestamp, classifyDate, isFreshEnoughForRisk, latestDate };
 if (typeof module !== "undefined") module.exports = PortfolioDataStatus;
