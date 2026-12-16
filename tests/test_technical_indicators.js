@@ -18,8 +18,13 @@ assert.equal(flat.dif, 0);
 assert.equal(flat.dea, 0);
 assert.equal(flat.histogram, 0);
 assert.equal(flat.observations, 34);
-const rising = macd(Array.from({ length: 60 }, (_, i) => 100 + i));
-assert.ok(rising && rising.dif > 0 && rising.dea > 0 && rising.histogram > 0);
+const steadyRise = macd(Array.from({ length: 60 }, (_, i) => 100 + i));
+assert.ok(steadyRise && steadyRise.dif > 0 && steadyRise.dea > 0);
+assert.ok(Math.abs(steadyRise.histogram) < 1e-9,
+  "a constant-rate rise should converge to a zero MACD histogram");
+const accelerating = macd(Array.from({ length: 60 }, (_, i) => 100 + i * i));
+assert.ok(accelerating && accelerating.dif > accelerating.dea && accelerating.histogram > 0,
+  "accelerating upward momentum should produce a positive histogram");
 assert.equal(macd([1,2,3,4,NaN]), null);
 assert.equal(macd(Array(40).fill(1), 12, 26, 0), null);
 
