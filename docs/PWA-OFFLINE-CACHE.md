@@ -2,11 +2,14 @@
 
 The app registers `sw.js` on HTTPS (and localhost development) so an installed Home Screen app can reopen its static shell while offline.
 
-## Cached content
+## Separate cache stores
 
-- App shell, manifest, icons, and local JavaScript modules required to render the app.
-- Successful public market JSON snapshots from the public GitHub data endpoint, stored under same-origin cache keys for offline fallback.
-- Public metadata and the bundled close-series snapshot.
+- `taiwan-stock-app-shell-v2`: app shell, manifest, icons, and local JavaScript modules required to render the app.
+- `taiwan-stock-public-data-v1`: successfully fetched public market JSON snapshots, including the latest daily files and close-series snapshot.
+
+The public-data cache is intentionally separate from the static shell. The app first requests the current public GitHub snapshot; after a successful response, the page stores it under a same-origin key in the public-data cache. If that request later fails, the local fallback path is served from the last successful public-data cache before the bundled copy is considered. This prevents an older bundled snapshot from overwriting a newer snapshot already saved on the device.
+
+When an offline cached snapshot is used, the response contains `X-App-Data-Cache: offline`; when the last successful cache is used while the device still reports online, it contains `X-App-Data-Cache: cached`. The app labels both states so the source is not mistaken for a live fetch. On worker upgrades, public snapshots are migrated out of older shell caches before those caches are removed; an existing dedicated public snapshot always takes priority over an older migrated entry.
 
 ## Excluded content
 
@@ -14,6 +17,4 @@ The app registers `sw.js` on HTTPS (and localhost development) so an installed H
 - Firebase SDK/configuration and authenticated Firestore requests.
 - The five-year R2 archive under `data/history/` and the separate R2 public endpoint.
 
-When an offline snapshot is used, the service worker adds `X-App-Data-Cache: offline`. The app labels that source as `本機離線快取` and displays an offline warning. The quote-date freshness guard continues to suppress stop/target triggers and concentration-reduction estimates that rely on stale data.
-
-The service worker uses network-first behavior. The newest app files and public snapshots are used while online; cache is a fallback only. Reconnecting triggers a fresh public-data update. iOS may suspend background tasks, so refresh occurs when the app is reopened rather than continuously in the background.
+The service worker uses network-first behavior for the app shell and cache-first fallback for the same-origin public-data path used only after the primary remote fetch fails. Reconnecting triggers a fresh public-data update. iOS may suspend background tasks, so refresh occurs when the app is reopened rather than continuously in the background.

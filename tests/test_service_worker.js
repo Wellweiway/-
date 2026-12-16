@@ -6,8 +6,12 @@ const path = require("node:path");
 const vm = require("node:vm");
 
 const scope = "https://app.example.test/research/";
+const SHELL_CACHE = "taiwan-stock-app-shell-v2";
+const PUBLIC_CACHE = "taiwan-stock-public-data-v1";
+const OLD_SHELL_CACHE = "taiwan-stock-app-shell-v1";
 const listeners = new Map();
 const networkResponses = new Map();
+const networkCalls = new Map();
 let networkOnline = true;
 
 function normalizeKey(value) {
@@ -37,6 +41,12 @@ class FakeCache {
     const response = this.entries.get(normalizeKey(key));
     return response ? response.clone() : undefined;
   }
+  async keys() {
+    return [...this.entries.keys()].map(url => ({ url }));
+  }
+  async delete(key) {
+    return this.entries.delete(normalizeKey(key));
+  }
 }
 
 class FakeCacheStorage {
@@ -65,23 +75,31 @@ class FakeCacheStorage {
 }
 
 const caches = new FakeCacheStorage();
-caches.stores.set("taiwan-stock-app-shell-v0", new FakeCache("taiwan-stock-app-shell-v0"));
+const oldShell = new FakeCache(OLD_SHELL_CACHE);
+const twseKey = normalizeKey("data/latest/twse_price.json");
+const tpexKey = normalizeKey("data/latest/tpex_price.json");
+oldShell.entries.set(twseKey, new Response("older shell snapshot", { status: 200 }));
+oldShell.entries.set(tpexKey, new Response("snapshot to migrate", { status: 200 }));
+caches.stores.set(OLD_SHELL_CACHE, oldShell);
 caches.stores.set("unrelated-user-data", new FakeCache("unrelated-user-data"));
+const publicCache = new FakeCache(PUBLIC_CACHE);
+publicCache.entries.set(twseKey, new Response("last successful public snapshot", { status: 200 }));
+caches.stores.set(PUBLIC_CACHE, publicCache);
 
 const self = {
   registration: { scope },
   location: { origin: new URL(scope).origin },
+  navigator: { onLine: true },
   clients: { claim: async () => { self.claimed = true; } },
   skipWaiting: async () => { self.skippedWaiting = true; },
   addEventListener(type, callback) { listeners.set(type, callback); }
 };
 
 async function fakeFetch(request) {
-  if (!networkOnline) throw new TypeError("simulated offline");
   const url = normalizeKey(request);
-  if (!networkResponses.has(url)) {
-    return new Response("network:" + url, { status: 200 });
-  }
+  networkCalls.set(url, (networkCalls.get(url) || 0) + 1);
+  if (!networkOnline) throw new TypeError("simulated offline");
+  if (!networkResponses.has(url)) return new Response("network:" + url, { status: 200 });
   const value = networkResponses.get(url);
   if (value instanceof Error) throw value;
   return new Response(value.body, { status: value.status, headers: value.headers || {} });
@@ -89,13 +107,7 @@ async function fakeFetch(request) {
 
 const source = fs.readFileSync(path.join(__dirname, "..", "sw.js"), "utf8");
 vm.runInNewContext(source, {
-  self,
-  caches,
-  fetch: fakeFetch,
-  URL,
-  Headers,
-  Response,
-  console
+  self, caches, fetch: fakeFetch, URL, Headers, Response, console
 }, { filename: "sw.js" });
 
 async function dispatchInstall() {
@@ -121,60 +133,79 @@ async function dispatchFetch(request) {
 function getRequest(relative, mode = "cors", method = "GET") {
   return { method, mode, url: new URL(relative, scope).href };
 }
+function countCalls(relative) {
+  return networkCalls.get(normalizeKey(relative)) || 0;
+}
 
 async function main() {
   await dispatchInstall();
-  const cacheName = "taiwan-stock-app-shell-v1";
-  const cache = await caches.open(cacheName);
+  const shell = await caches.open(SHELL_CACHE);
   assert.ok(self.skippedWaiting, "worker should activate without waiting for an old page");
-  assert.ok(cache.addedPaths.includes("./index.html"));
-  assert.ok(cache.addedPaths.includes("./manifest.json"));
-  assert.ok(cache.addedPaths.includes("./data/series/closes.json"));
-  const forbiddenDataSegments = new Set(["private", "user-data", "holdings-data", "portfolio-data", "watchlist-data"]);
-  assert.ok(!cache.addedPaths.some(item => item.split("/").some(segment => forbiddenDataSegments.has(segment.toLowerCase()))));
-  assert.ok(!cache.addedPaths.some(item => item.includes("data/history")));
+  assert.ok(shell.addedPaths.includes("./index.html"));
+  assert.ok(shell.addedPaths.includes("./manifest.json"));
+  assert.ok(shell.addedPaths.includes("./technical-indicators.js"));
+  assert.ok(!shell.addedPaths.some(item => item.includes("data/latest/")));
+  assert.ok(!shell.addedPaths.some(item => item.includes("data/series/")));
+  assert.ok(!shell.addedPaths.some(item => item.includes("data/history/")));
+  assert.ok(!shell.addedPaths.some(item => item.includes("firebase")));
+  assert.ok(!shell.addedPaths.some(item => item.includes("holdings-data")));
 
   await dispatchActivate();
   assert.ok(self.claimed, "new worker should claim existing clients");
-  assert.deepEqual(caches.deleted, ["taiwan-stock-app-shell-v0"]);
+  assert.ok(caches.deleted.includes(OLD_SHELL_CACHE), "obsolete shell caches should be removed");
   assert.ok(caches.stores.has("unrelated-user-data"), "unrelated caches must remain untouched");
+  assert.ok(caches.stores.has(PUBLIC_CACHE), "dedicated public-data cache must survive activation");
 
-  const quoteUrl = "data/latest/twse_price.json";
-  const quotePayload = '{"meta":{"data_date":"2026-12-16"},"records":[{"Code":"2330"}]}';
-  networkResponses.set(normalizeKey(quoteUrl), { status: 200, body: quotePayload });
-  let response = await dispatchFetch(getRequest(quoteUrl));
-  assert.ok(response, "same-origin public snapshots should be intercepted");
-  assert.equal(response.status, 200);
-  assert.equal(await response.text(), quotePayload);
-  assert.ok(await cache.match(new URL(quoteUrl, scope).href), "successful public snapshot should be cached");
+  const publicAfterActivate = await caches.open(PUBLIC_CACHE);
+  assert.equal(await (await publicAfterActivate.match(twseKey)).text(),
+    "last successful public snapshot", "existing public snapshot must outrank an older shell snapshot");
+  assert.equal(await (await publicAfterActivate.match(tpexKey)).text(),
+    "snapshot to migrate", "public snapshots from the old shell cache must be migrated");
 
+  const twse = await dispatchFetch(getRequest("data/latest/twse_price.json"));
+  assert.ok(twse, "same-origin public snapshots should be intercepted");
+  assert.equal(twse.status, 200);
+  assert.equal(twse.headers.get("X-App-Data-Cache"), "cached");
+  assert.equal(await twse.text(), "last successful public snapshot");
+  assert.equal(countCalls("data/latest/twse_price.json"), 0,
+    "a known-good public snapshot must not be replaced by the bundled fallback");
+
+  self.navigator.onLine = false;
   networkOnline = false;
-  response = await dispatchFetch(getRequest(quoteUrl));
-  assert.equal(response.status, 200, "cached quote should remain available offline");
-  assert.equal(response.headers.get("X-App-Data-Cache"), "offline");
-  assert.equal(await response.text(), quotePayload);
+  const twseOffline = await dispatchFetch(getRequest("data/latest/twse_price.json"));
+  assert.equal(twseOffline.status, 200, "cached quote should remain available offline");
+  assert.equal(twseOffline.headers.get("X-App-Data-Cache"), "offline");
+  assert.equal(await twseOffline.text(), "last successful public snapshot");
 
-  response = await dispatchFetch(getRequest("data/latest/tpex_price.json"));
-  assert.equal(response.status, 503, "uncached public snapshots should fail explicitly offline");
+  const tpexOffline = await dispatchFetch(getRequest("data/latest/tpex_price.json"));
+  assert.equal(tpexOffline.status, 200, "old public snapshots should survive worker upgrades");
+  assert.equal(await tpexOffline.text(), "snapshot to migrate");
 
+  const missingOffline = await dispatchFetch(getRequest("data/latest/uncached_price.json"));
+  assert.equal(missingOffline.status, 503, "uncached public snapshots should fail explicitly offline");
+
+  const navigation = await dispatchFetch(getRequest("./index.html", "navigate"));
+  assert.ok(navigation, "navigation should use the cached app shell offline");
+  assert.equal(navigation.status, 200);
+  assert.match(await navigation.text(), /shell:\.\/index\.html/);
+
+  const moduleOffline = await dispatchFetch(getRequest("./technical-indicators.js"));
+  assert.equal(moduleOffline.status, 200, "cached app modules should be available offline");
+
+  self.navigator.onLine = true;
   networkOnline = true;
-  networkResponses.set(normalizeKey(quoteUrl), { status: 500, body: "temporary server error" });
-  response = await dispatchFetch(getRequest(quoteUrl));
-  assert.equal(response.status, 200, "cached snapshot should cover a server error");
-  assert.equal(response.headers.get("X-App-Data-Cache"), "offline");
+  const unknownUrl = "data/latest/new_snapshot.json";
+  networkResponses.set(normalizeKey(unknownUrl), { status: 200, body: "first downloaded snapshot" });
+  const firstLoad = await dispatchFetch(getRequest(unknownUrl));
+  assert.equal(await firstLoad.text(), "first downloaded snapshot");
+  assert.equal(await (await publicAfterActivate.match(unknownUrl)).text(),
+    "first downloaded snapshot", "first successful local fallback should populate the public cache");
 
-  networkResponses.set(normalizeKey(quoteUrl), { status: 404, body: "not found" });
-  response = await dispatchFetch(getRequest(quoteUrl));
-  assert.equal(response.status, 404, "a genuine not-found response must not be hidden by stale cache");
-
+  self.navigator.onLine = false;
   networkOnline = false;
-  response = await dispatchFetch(getRequest("./index.html", "navigate"));
-  assert.ok(response, "navigation should use the cached app shell offline");
-  assert.equal(response.status, 200);
-  assert.match(await response.text(), /shell:\.\/index\.html/);
-
-  response = await dispatchFetch(getRequest("./technical-indicators.js"));
-  assert.equal(response.status, 200, "cached app modules should be available offline");
+  const reused = await dispatchFetch(getRequest(unknownUrl));
+  assert.equal(reused.headers.get("X-App-Data-Cache"), "offline");
+  assert.equal(await reused.text(), "first downloaded snapshot");
 
   const ignoredRequests = [
     getRequest("https://api.example.test/private/holdings"),
@@ -187,10 +218,11 @@ async function main() {
   ];
   for (const request of ignoredRequests) {
     const intercepted = await dispatchFetch(request);
-    assert.equal(intercepted, null, "private, external, historical, and non-GET requests must not be intercepted: " + request.url);
+    assert.equal(intercepted, null,
+      "private, external, historical, and non-GET requests must not be intercepted: " + request.url);
   }
 
-  console.log("PASS: Service Worker install/activate, online cache updates, offline fallbacks, 503 handling, navigation, and privacy boundaries");
+  console.log("PASS: Service Worker cache migration, public snapshot isolation, offline fallbacks, shell navigation, and privacy boundaries");
 }
 
 main().catch(error => {

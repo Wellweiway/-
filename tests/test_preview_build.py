@@ -27,7 +27,9 @@ def main() -> None:
     worker = (ROOT / "sw.js").read_text(encoding="utf-8")
     assert "data/latest/" in worker
     assert "X-App-Data-Cache" in worker
-    assert "taiwan-stock-app-shell-v1" in worker
+    assert "taiwan-stock-app-shell-v2" in worker
+    assert "taiwan-stock-public-data-v1" in worker
+    assert "cache-first" not in worker.lower() or "cachedPublicSnapshot" in worker
     assert "data/history/" not in worker
     assert "firebase-config.js" not in worker
     assert "firebase-sync.js" not in worker

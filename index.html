@@ -115,13 +115,17 @@ const FILES=['twse_price','tpex_price','twse_etf_price','twse_fund_list','twse_v
 const D={},S={},DATA_SOURCE={},R2_HISTORY={};
 const REMOTE_DATA_BASE='https://raw.githubusercontent.com/Wellweiway/-/main/data';
 const DATA_REFRESH={busy:false,lastAttemptAt:null,lastCompletedAt:null,lastSuccessAt:null,lastAnalysisAt:null,failedFiles:[],seriesFailed:false};
-const APP_SHELL_CACHE='taiwan-stock-app-shell-v1';
+const APP_PUBLIC_DATA_CACHE='taiwan-stock-public-data-v1';
 async function rememberPublicSnapshot(path,response){
  if(!('caches' in window)||!response||!response.ok)return;
  try{
-  const cache=await caches.open(APP_SHELL_CACHE);
+  const cache=await caches.open(APP_PUBLIC_DATA_CACHE);
   await cache.put(new URL(path,location.href).href,response.clone());
  }catch(error){console.warn('公開行情快照快取失敗',error)}
+}
+function publicSnapshotSourceNote(response){
+ const state=response&&response.headers&&response.headers.get('X-App-Data-Cache');
+ return state==='offline'?'（本機離線快取）':state==='cached'?'（本機最後成功快照）':'';
 }
 async function load(n){
  const candidates=[
@@ -137,8 +141,7 @@ async function load(n){
    const payload=await r.json();
    if(!payload||!payload.meta||!Array.isArray(payload.records))throw new Error('資料格式不完整');
    if(candidate.source==='main 最新公開資料')await rememberPublicSnapshot('data/latest/'+encodeURIComponent(n)+'.json',responseForCache);
-   const offlineCached=r.headers.get('X-App-Data-Cache')==='offline';
-   D[n]=payload;DATA_SOURCE[n]=candidate.source+(offlineCached?'（本機離線快取）':'');return true;
+   D[n]=payload;DATA_SOURCE[n]=candidate.source+publicSnapshotSourceNote(r);return true;
   }catch(error){lastError=error}
  }
  if(!Object.prototype.hasOwnProperty.call(D,n))D[n]=null;
@@ -309,8 +312,7 @@ async function loadSeries(){
    const payload=await r.json();
    if(!payload||!payload.meta||!Array.isArray(payload.meta.dates)||!payload.closes)throw new Error('歷史序列格式不完整');
    if(candidate.source==='main 最新歷史序列')await rememberPublicSnapshot('data/series/closes.json',responseForCache);
-   const offlineCached=r.headers.get('X-App-Data-Cache')==='offline';
-   SER=payload;DATA_SOURCE.series=candidate.source+(offlineCached?'（本機離線快取）':'');return true;
+   SER=payload;DATA_SOURCE.series=candidate.source+publicSnapshotSourceNote(r);return true;
   }catch(error){lastError=error}
  }
  DATA_SOURCE.series='載入失敗（'+(lastError&&lastError.message?lastError.message:'未知錯誤')+'）';
