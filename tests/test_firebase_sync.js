@@ -872,6 +872,59 @@ async function testCloudApplyFailureRollsBackEarlierLocalKeys() {
   assert.match(h.message.textContent, /本機資料已回復/);
 }
 
+
+async function testAutomaticCloudRestoreRollsBackOnLocalStorageFailure() {
+  const empty = { hd: [], wl: [], tg: {} };
+  const cloud = {
+    hd: [{ code: "2330", sh: 25, avg: 780 }],
+    wl: ["2454"],
+    tg: { "2330": { t: 1200, s: 1050 } }
+  };
+  const user = { uid: "google-user", isAnonymous: false };
+  const h = makeHarness({
+    local: empty,
+    cloudByUid: { "google-user": cloud },
+    initialUser: user,
+    failStorageKey: "wl"
+  });
+  await h.ready();
+
+  assert.deepEqual(JSON.parse(h.storage.getItem("hd")), empty.hd,
+    "automatic startup restore must roll back a key written before a later key failed");
+  assert.deepEqual(JSON.parse(h.storage.getItem("wl")), empty.wl);
+  assert.deepEqual(JSON.parse(h.storage.getItem("tg")), empty.tg);
+  assert.deepEqual(h.cloud.get("google-user"), cloud,
+    "a failed local restore must not change the remote document");
+  const backup = JSON.parse(h.storage.getItem("stockAppState.syncConflictBackup.v1"));
+  assert.deepEqual(backup.local, empty);
+  assert.deepEqual(backup.cloud, cloud,
+    "the pre-restore local/cloud snapshots must remain available");
+  assert.match(h.message.textContent, /本機資料已回復/);
+}
+
+async function testAutomaticCloudRestoreStopsWhenBackupCannotBeSaved() {
+  const empty = { hd: [], wl: [], tg: {} };
+  const cloud = {
+    hd: [{ code: "2330", sh: 25, avg: 780 }],
+    wl: ["2454"],
+    tg: { "2330": { t: 1200, s: 1050 } }
+  };
+  const user = { uid: "google-user", isAnonymous: false };
+  const h = makeHarness({
+    local: empty,
+    cloudByUid: { "google-user": cloud },
+    initialUser: user,
+    failStorageKey: "stockAppState.syncConflictBackup.v1"
+  });
+  await h.ready();
+
+  assert.deepEqual(JSON.parse(h.storage.getItem("hd")), empty.hd);
+  assert.deepEqual(JSON.parse(h.storage.getItem("wl")), empty.wl);
+  assert.deepEqual(JSON.parse(h.storage.getItem("tg")), empty.tg);
+  assert.deepEqual(h.cloud.get("google-user"), cloud);
+  assert.match(h.message.textContent, /無法備份本機快照；已取消套用/);
+}
+
 (async () => {
   await testConflictDoesNotSilentlyOverwrite();
   await testConflictBackupFailurePreventsCloudWrite();
@@ -892,13 +945,15 @@ async function testCloudApplyFailureRollsBackEarlierLocalKeys() {
   await testMalformedLocalJsonFailsClosed();
   await testInvalidCloudNestedRecordsFailClosed();
   await testCloudApplyFailureRollsBackEarlierLocalKeys();
+  await testAutomaticCloudRestoreRollsBackOnLocalStorageFailure();
+  await testAutomaticCloudRestoreStopsWhenBackupCannotBeSaved();
 
   // Retain lightweight source guards for destructive operations and required flow.
   assert.doesNotMatch(source, /\.delete\s*\(/);
   assert.match(source, /auth\.setPersistence\(firebase\.auth\.Auth\.Persistence\.LOCAL\)/);
   assert.match(html, /stockAppState\.preGoogleLoginBackup\.v1/);
 
-  console.log("PASS: Firebase sync behavior (account safety, strict payload validation, corrupt-local protection, atomic local apply/rollback)");
+  console.log("PASS: Firebase sync behavior (account safety, strict payload validation, corrupt-local protection, atomic explicit and automatic cloud restore rollback)");
 })().catch(error => {
   console.error(error);
   process.exitCode = 1;
