@@ -11,6 +11,7 @@ on:
       - "research-scoring.js"
       - "technical-indicators.js"
       - "manifest.json"
+      - "sw.js"
       - "icon-*.png"
       - "data/latest/**"
       - "data/series/closes.json"

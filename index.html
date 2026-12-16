@@ -115,6 +115,14 @@ const FILES=['twse_price','tpex_price','twse_etf_price','twse_fund_list','twse_v
 const D={},S={},DATA_SOURCE={},R2_HISTORY={};
 const REMOTE_DATA_BASE='https://raw.githubusercontent.com/Wellweiway/-/main/data';
 const DATA_REFRESH={busy:false,lastAttemptAt:null,lastCompletedAt:null,lastSuccessAt:null,lastAnalysisAt:null,failedFiles:[],seriesFailed:false};
+const APP_SHELL_CACHE='taiwan-stock-app-shell-v1';
+async function rememberPublicSnapshot(path,response){
+ if(!('caches' in window)||!response||!response.ok)return;
+ try{
+  const cache=await caches.open(APP_SHELL_CACHE);
+  await cache.put(new URL(path,location.href).href,response.clone());
+ }catch(error){console.warn('公開行情快照快取失敗',error)}
+}
 async function load(n){
  const candidates=[
   {url:REMOTE_DATA_BASE+'/latest/'+encodeURIComponent(n)+'.json',source:'main 最新公開資料'},
@@ -125,9 +133,12 @@ async function load(n){
   try{
    const r=await fetch(candidate.url,{cache:'no-store'});
    if(!r.ok)throw new Error('HTTP '+r.status);
+   const responseForCache=r.clone();
    const payload=await r.json();
    if(!payload||!payload.meta||!Array.isArray(payload.records))throw new Error('資料格式不完整');
-   D[n]=payload;DATA_SOURCE[n]=candidate.source;return true;
+   if(candidate.source==='main 最新公開資料')await rememberPublicSnapshot('data/latest/'+encodeURIComponent(n)+'.json',responseForCache);
+   const offlineCached=r.headers.get('X-App-Data-Cache')==='offline';
+   D[n]=payload;DATA_SOURCE[n]=candidate.source+(offlineCached?'（本機離線快取）':'');return true;
   }catch(error){lastError=error}
  }
  if(!Object.prototype.hasOwnProperty.call(D,n))D[n]=null;
@@ -294,9 +305,12 @@ async function loadSeries(){
   try{
    const r=await fetch(candidate.url,{cache:'no-store'});
    if(!r.ok)throw new Error('HTTP '+r.status);
+   const responseForCache=r.clone();
    const payload=await r.json();
    if(!payload||!payload.meta||!Array.isArray(payload.meta.dates)||!payload.closes)throw new Error('歷史序列格式不完整');
-   SER=payload;DATA_SOURCE.series=candidate.source;return true;
+   if(candidate.source==='main 最新歷史序列')await rememberPublicSnapshot('data/series/closes.json',responseForCache);
+   const offlineCached=r.headers.get('X-App-Data-Cache')==='offline';
+   SER=payload;DATA_SOURCE.series=candidate.source+(offlineCached?'（本機離線快取）':'');return true;
   }catch(error){lastError=error}
  }
  DATA_SOURCE.series='載入失敗（'+(lastError&&lastError.message?lastError.message:'未知錯誤')+'）';
@@ -538,7 +552,9 @@ function renderPortfolioDataStatus(){
  const seriesDate=SER&&SER.meta&&Array.isArray(SER.meta.dates)&&SER.meta.dates.length?SER.meta.dates[SER.meta.dates.length-1]:null;
  const failureText=failed.length?'<div class="mu bad" style="margin-top:5px">失敗來源：'+failed.join('、')+'。未覆蓋先前成功資料。</div>':'';
  const buttonText=DATA_REFRESH.busy?'更新中…':'重新抓取官方日資料並重算風險';
- box.innerHTML='<h2>庫存與行情資料狀態</h2>'+
+ const offlineNotice=typeof navigator!=='undefined'&&!navigator.onLine
+  ?'<div class="mu bad" style="margin-top:6px">目前離線：使用上次成功快取的公開行情快照；請依各市場資料日期判斷新舊。個人持股仍保存在本機，雲端同步需要網路。</div>':'';
+ box.innerHTML='<h2>庫存與行情資料狀態</h2>'+offlineNotice+
   '<div class="mu"><b>券商帳戶：</b><span class="w">尚未連接</span>。目前持股由此頁手動維護，並非從華南 e 指沖自動同步。</div>'+
   '<div class="mu" style="margin-top:6px"><b>庫存資料：</b>手動持股；沒有券商快照時間，因此不標示為即時庫存。</div>'+
   '<div class="mu" style="margin-top:6px"><b>上市行情：</b>'+feedLine('twse_price','TWSE')+'</div>'+
@@ -743,6 +759,8 @@ document.addEventListener('visibilitychange',()=>{
  const last=PortfolioDataStatus.parseTimestamp(DATA_REFRESH.lastAttemptAt)||0;
  if(Date.now()-last>=5*60*1000)refreshResearchData();
 });
+window.addEventListener('online',()=>refreshResearchData());
+window.addEventListener('offline',()=>renderPortfolioDataStatus());
 (async()=>{await refreshResearchData()})();
 
 
@@ -763,5 +781,10 @@ document.addEventListener('visibilitychange',()=>{
   <div class="mu" style="margin-top:8px">修改只會更新這筆持股的股數與成交均價，不會改動其他股票或目標／停損設定。</div>
  </div>
 </div>
+<script>
+if('serviceWorker' in navigator && (location.protocol==='https:' || location.hostname==='localhost' || location.hostname==='127.0.0.1')){
+ window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js',{scope:'./'}).catch(error=>console.warn('離線 App 外殼註冊失敗',error)));
+}
+</script>
 </body>
 </html>

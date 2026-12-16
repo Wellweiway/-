@@ -24,6 +24,16 @@ def write(path: Path, content: str = "fixture") -> None:
 
 
 def main() -> None:
+    worker = (ROOT / "sw.js").read_text(encoding="utf-8")
+    assert "data/latest/" in worker
+    assert "X-App-Data-Cache" in worker
+    assert "taiwan-stock-app-shell-v1" in worker
+    assert "data/history/" not in worker
+    assert "firebase-config.js" not in worker
+    assert "firebase-sync.js" not in worker
+    assert "localStorage" not in worker
+    app_html = (ROOT / "index.html").read_text(encoding="utf-8")
+    assert "navigator.serviceWorker.register('./sw.js'" in app_html
     workflow = (ROOT / ".github" / "workflows" / "safe-hosting-preview.yml").read_text(encoding="utf-8")
     assert "vars.FIREBASE_PREVIEW_PROJECT_ID" in workflow
     assert "secrets.FIREBASE_PREVIEW_SERVICE_ACCOUNT" in workflow
@@ -80,6 +90,7 @@ def main() -> None:
         "portfolio-data-status.js",
         "holdings-image-import.js",
         "holdings-management.js",
+            "sw.js",
             "icon-180.png",
             "icon-192.png",
             "icon-512.png",
@@ -107,6 +118,7 @@ def main() -> None:
         result = build_preview(source, output)
 
         preview_html = (output / "index.html").read_text(encoding="utf-8")
+        assert (output / "sw.js").is_file()
         assert PREVIEW_GUIDANCE in preview_html
         assert "safePreviewBanner" in preview_html
         assert 'name="robots" content="noindex,nofollow"' in preview_html

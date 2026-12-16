@@ -55,6 +55,7 @@ def fixture() -> Path:
         "portfolio-data-status.js",
         "holdings-image-import.js",
         "holdings-management.js",
+        "sw.js",
         "firebase-sync.js",
         "icon-180.png",
         "icon-192.png",
@@ -145,6 +146,7 @@ def main() -> None:
         assert "taiwan-stock-research-qa" in config_js
         assert "taiwan-stock-research-7d037" not in config_js
         assert (output / "firebase-sync.js").is_file()
+        assert (output / "sw.js").is_file()
         assert (output / "data/latest/twse_price.json").is_file()
         assert (output / "data/series/closes.json").is_file()
         assert (output / "portfolio-data-status.js").is_file()
