@@ -328,9 +328,13 @@ function loadR2History(code,mk){
   if(stock&&chart)chart.outerHTML=priceChart(stock);
   if(stock&&summary)summary.outerHTML=researchSummary(stock);
  }).catch(error=>{
-  box.textContent=error&&error.code==='HISTORY_NETWORK_OR_CORS'
+  const message=error&&error.code==='HISTORY_NETWORK_OR_CORS'
    ?'R2 跨網域讀取未成功。此網站網域尚未通過 R2 CORS；短期歷史行情仍可使用，但五年指標尚未載入。'
    :(error&&error.message?error.message:'五年歷史資料讀取失敗。');
+  box.replaceChildren();
+  const notice=document.createElement('span');notice.className='bad';notice.textContent=message;
+  const retry=document.createElement('button');retry.type='button';retry.className='btn sm';retry.textContent='重試載入五年歷史';retry.onclick=()=>loadR2History(code,mk);
+  box.append(notice,retry);
  });
 }
 const sg2=x=>(x>=0?'+':'')+f(x,1)+'%';
