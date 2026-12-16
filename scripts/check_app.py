@@ -76,6 +76,10 @@ def check_inline_javascript() -> None:
     if result.returncode:
         fail("Firebase account-safety tests failed:\\n" + result.stderr)
     print(result.stdout.strip())
+    result = subprocess.run(["node", str(ROOT / "tests" / "test_service_worker.js")], capture_output=True, text=True)
+    if result.returncode:
+        fail("Service Worker offline/cache tests failed:\\n" + result.stderr + result.stdout)
+    print(result.stdout.strip())
     result = subprocess.run(["node", str(ROOT / "tests" / "test_portfolio_data_status.js")], capture_output=True, text=True)
     if result.returncode:
         fail("Portfolio data freshness tests failed:\\n" + result.stderr + result.stdout)
