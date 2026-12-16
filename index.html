@@ -456,7 +456,7 @@ function show(s){const p=chgp(s),w=LS.get('wl').includes(s.code),pr=s.close!=nul
  <div class="row"><div class="px ${cc(s.chg)}">${f(s.close,2)}</div><div class="${cc(s.chg)}" style="text-align:right">${s.chg==null?'':(s.chg>0?'▲':s.chg<0?'▼':'')+f(Math.abs(s.chg),2)}<br>${p==null?'':f(Math.abs(p),2)+'%'}</div></div>
  <div class="mu">${s.pd||'無日期'} 收盤資料・非即時</div>${tpl(s,s.close)}${fvh(s)}${trh(s)}${priceChart(s)}<div class="mu" style="margin-top:8px">五年官方歷史日線（按需載入；只下載這一檔，不會一次下載全市場）</div><div id="r2h-${s.code}" class="mu"><button class="btn sm" type="button" onclick="loadR2History('${s.code}','${s.mk}')">載入五年歷史並重算技術指標</button></div>${institutionalDetail(s)}
  <table>${row('開盤 / 最高 / 最低',[s.op,s.hi,s.lo].map(v=>f(v,2)).join(' / '))}${row('昨收',f(pr,2))}${row('成交量(股)',f(s.vol))}${s.etf?row('基金類型',s.ftype||'資料不足')+row('追蹤指數',s.idx||'資料不足'):row('本益比',f(s.pe,2))+row('股價淨值比',f(s.pb,2))+row('殖利率 %',f(s.dy,2))+row('營收年增 %('+(s.rm||'無')+')',f(s.ry,1))+row('EPS('+(s.ep||'無')+',疑為累計)',f(s.eps,2))}</table>${peerTable(s)}${researchSummary(s)}
- <div class="mu">來源:證交所/櫃買中心開放資料。「資料不足」=來源沒有,未自行填補。走勢圖使用已取得的歷史收盤資料,不補值；資料天數仍有限,未還原除權息。</div>
+ <div class="mu">來源:證交所/櫃買中心開放資料。「資料不足」=來源沒有,未自行填補。走勢圖使用已取得的歷史收盤資料,不補值；未交易及缺漏日期不補價格,收盤價未還原除權息。</div>
  <button class="btn sm" onclick="copyResearchPrompt('${s.code}')">複製研究資料並開啟 ChatGPT</button><button class="btn sm" onclick="pick('${s.code}')">分析這檔</button></div>`}
 $('s').oninput=()=>{const k=$('s').value.trim();if(!k){$('res').innerHTML='';return}const m=find(k);$('res').innerHTML=m.length?m.map(show).join(''):'<div class="card mu">找不到(只收錄上市櫃一般股票與上市 ETF)</div>'};
 function tw(c){let a=LS.get('wl');a=a.includes(c)?a.filter(x=>x!=c):a.concat(c);LS.set('wl',a);$('s').oninput();rw()}
