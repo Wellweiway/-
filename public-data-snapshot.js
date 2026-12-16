@@ -34,26 +34,39 @@
     return isNewer(candidate.meta.data_date, current.meta.data_date, candidate.meta, current.meta);
   }
 
+  function validDateList(dates) {
+    return Array.isArray(dates) && dates.length > 0 &&
+      dates.every((date, index) => validDate(date) === date &&
+        (index === 0 || date > dates[index - 1]));
+  }
+
   function latestSeriesDate(series) {
-    if (!series || !series.meta || !Array.isArray(series.meta.dates) || !series.meta.dates.length) {
-      return null;
-    }
+    if (!series || !series.meta || !validDateList(series.meta.dates)) return null;
     return series.meta.dates[series.meta.dates.length - 1];
   }
 
   function shouldReplaceSeries(candidate, current) {
-    if (!candidate || !candidate.meta || !Array.isArray(candidate.meta.dates) ||
-        !candidate.meta.dates.length || !candidate.closes || typeof candidate.closes !== "object") {
+    if (!candidate || !candidate.meta || !validDateList(candidate.meta.dates) ||
+        !candidate.closes || typeof candidate.closes !== "object") {
       return false;
     }
-    if (!current || !current.meta || !Array.isArray(current.meta.dates) ||
-        !current.meta.dates.length || !current.closes) return true;
-    return isNewer(
-      latestSeriesDate(candidate),
-      latestSeriesDate(current),
-      candidate.meta,
-      current.meta
-    );
+    if (!current || !current.meta || !validDateList(current.meta.dates) || !current.closes) {
+      return true;
+    }
+
+    const candidateLatest = latestSeriesDate(candidate);
+    const currentLatest = latestSeriesDate(current);
+    if (candidateLatest > currentLatest) return true;
+    if (candidateLatest < currentLatest) return false;
+
+    // Prefer the same-end-date snapshot that covers more valid trading dates.
+    // Some compact close-series metadata has no fetched_at timestamp.
+    if (candidate.meta.dates.length > current.meta.dates.length) return true;
+    if (candidate.meta.dates.length < current.meta.dates.length) return false;
+    if (candidate.meta.dates[0] < current.meta.dates[0]) return true;
+    if (candidate.meta.dates[0] > current.meta.dates[0]) return false;
+
+    return isNewer(candidateLatest, currentLatest, candidate.meta, current.meta);
   }
 
   const api = { validDate, isNewer, shouldReplaceSnapshot, latestSeriesDate, shouldReplaceSeries };

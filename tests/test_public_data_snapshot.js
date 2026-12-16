@@ -51,4 +51,23 @@ assert.equal(Snapshot.shouldReplaceSeries(seriesOlder, seriesCurrent), false,
 assert.equal(Snapshot.shouldReplaceSeries({ meta: { dates: [] }, closes: {} }, seriesCurrent), false);
 assert.equal(Snapshot.shouldReplaceSeries(seriesNewer, null), true);
 
-console.log("PASS: public snapshot selection never downgrades newer market or historical data");
+const shorterSameEnd = {
+  meta: { dates: ["2026-12-14", "2026-12-15"], fetched_at: "2026-12-15T10:00:00Z" },
+  closes: { "2330": [1400, 1450] }
+};
+const longerSameEnd = {
+  meta: {
+    dates: ["2026-12-01", "2026-12-02", "2026-12-03", "2026-12-04", "2026-12-07",
+      "2026-12-08", "2026-12-09", "2026-12-10", "2026-12-11", "2026-12-14", "2026-12-15"]
+  },
+  closes: { "2330": [1350, 1360, 1370, 1380, 1400, 1410, 1420, 1430, 1440, 1445, 1450] }
+};
+assert.equal(Snapshot.shouldReplaceSeries(longerSameEnd, shorterSameEnd), true,
+  "a series with the same final date but more historical trading dates must replace a shorter fallback");
+assert.equal(Snapshot.shouldReplaceSeries(shorterSameEnd, longerSameEnd), false,
+  "a shorter same-end-date series must never downgrade a more complete window");
+assert.equal(Snapshot.latestSeriesDate({
+  meta: { dates: ["2026-12-15", "2026-12-14"] }, closes: {}
+}), null, "out-of-order date arrays must not be treated as valid series");
+
+console.log("PASS: public snapshot selection prevents market rollback and prefers more complete same-date history");

@@ -21,3 +21,6 @@ The service worker uses network-first behavior for the app shell and cache-first
 
 
 The application also compares snapshot dates before accepting a bundled fallback. A fallback with an older trading date cannot replace a newer in-memory market snapshot; for the same date, the `fetched_at` timestamp is used as a tie-breaker. The data-status panel distinguishes a successful request to the official remote source from a fallback snapshot read.
+
+
+For the compact historical close series, the app also compares the number and first date of valid trading observations when the final trading date is unchanged. A longer same-end-date window can replace a shorter fallback even when the series metadata does not contain a `fetched_at` timestamp. Invalid or out-of-order date arrays are rejected.
