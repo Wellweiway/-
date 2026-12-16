@@ -304,18 +304,14 @@ async function loadSeries(){
 }
 const R2HistoryClient=R2History.createClient();
 function technicalPoints(s){
- const merged=new Map(),market=s.mk==='上櫃'?'TPEx':'TWSE';
+ const market=s.mk==='上櫃'?'TPEx':'TWSE';
  const historical=R2_HISTORY[market+':'+s.code];
- if(historical&&Array.isArray(historical.bars))historical.bars.forEach(bar=>{
-  if(bar&&typeof bar.data_date==='string'&&Number.isFinite(Number(bar.close))&&Number(bar.close)>0)
-   merged.set(bar.data_date,{date:bar.data_date,v:Number(bar.close),source:'R2'});
- });
  const series=SER&&SER.closes&&SER.closes[s.code],dates=SER&&SER.meta&&SER.meta.dates;
- if(Array.isArray(series)&&Array.isArray(dates))series.forEach((value,index)=>{
-  const price=Number(value),date=dates[index];
-  if(date&&value!=null&&Number.isFinite(price)&&price>0)merged.set(date,{date,v:price,source:'daily'});
- });
- return Array.from(merged.values()).sort((a,b)=>a.date.localeCompare(b.date));
+ return TechnicalIndicators.mergePricePoints(
+  historical&&historical.bars,
+  series,
+  dates
+ );
 }
 function loadR2History(code,mk){
  const box=$('r2h-'+code);if(!box)return;
@@ -324,7 +320,8 @@ function loadR2History(code,mk){
  R2HistoryClient.loadStockHistory(code,market).then(result=>{
   R2_HISTORY[market+':'+code]=result;
   box.innerHTML=R2History.renderHistoryHtml(result);
-  const stock=S[code],chart=$('priceChart-'+code),summary=$('researchSummary-'+code);
+  const stock=S[code],trendBox=$('trend-'+code),chart=$('priceChart-'+code),summary=$('researchSummary-'+code);
+  if(stock&&trendBox)trendBox.outerHTML=trh(stock);
   if(stock&&chart)chart.outerHTML=priceChart(stock);
   if(stock&&summary)summary.outerHTML=researchSummary(stock);
  }).catch(error=>{
@@ -338,13 +335,20 @@ function loadR2History(code,mk){
  });
 }
 const sg2=x=>(x>=0?'+':'')+f(x,1)+'%';
-function trend(s){if(!SER)return{r:'走勢資料載入失敗'};const a=SER.closes[s.code];if(!a)return{r:'這檔沒有歷史收盤資料'};
- const D=SER.meta.dates,pts=[];a.forEach((v,i)=>{if(v!=null)pts.push([D[i],v])});
+function trend(s){
+ const pts=technicalPoints(s);
+ if(!pts.length)return{r:'尚無可用歷史收盤資料'};
  if(pts.length<5)return{r:'歷史收盤只有 '+pts.length+' 筆,不足 5 筆'};
- const l5=pts.slice(-5),ma=l5.reduce((x,p)=>x+p[1],0)/5,last=pts[pts.length-1],o={ma:ma,from:l5[0][0],to:last[0],gap:(last[1]/ma-1)*100};
- if(pts.length>=6){const b=pts[pts.length-6];o.chg=(last[1]/b[1]-1)*100;o.b=b[0]}return o}
-function trh(s){const t=trend(s);if(t.r)return `<div class="mu" style="margin-top:6px">5日均價:${t.r}</div>`;const md=x=>x.slice(5).replace('-','/');
- return `<div class="mu" style="margin-top:6px">5日均價 <b>${f(t.ma,2)}</b>(${md(t.from)}~${md(t.to)} 的 5 筆收盤),最新收盤距均價 ${sg2(t.gap)}${t.chg==null?'':`・近 5 筆漲跌 <b class="${cc(t.chg)}">${sg2(t.chg)}</b>(${md(t.b)}→${md(t.to)})`}。收盤價未還原除權息,區間內有除息的股票或 ETF,漲跌會被低估。</div>`}
+ const l5=pts.slice(-5),ma=l5.reduce((sum,p)=>sum+p.v,0)/5,last=pts[pts.length-1],o={ma,from:l5[0].date,to:last.date,gap:(last.v/ma-1)*100};
+ if(pts.length>=6){const previous=pts[pts.length-6];o.chg=(last.v/previous.v-1)*100;o.b=previous.date}
+ return o;
+}
+function trh(s){
+ const t=trend(s),id='trend-'+s.code;
+ if(t.r)return '<div id="'+id+'" class="mu" style="margin-top:6px">5日均價:'+t.r+'</div>';
+ const md=x=>x.slice(5).replace('-','/');
+ return '<div id="'+id+'" class="mu" style="margin-top:6px">5日均價 <b>'+f(t.ma,2)+'</b>('+md(t.from)+'~'+md(t.to)+' 的 5 筆收盤),最新收盤距均價 '+sg2(t.gap)+(t.chg==null?'':'・近 5 筆漲跌 <b class="'+cc(t.chg)+'">'+sg2(t.chg)+'</b>('+md(t.b)+'→'+md(t.to)+')')+'。使用已載入歷史收盤,未還原除權息。</div>';
+}
 function priceChart(s){
  const pts=technicalPoints(s);
  if(pts.length<2)return '<div id="priceChart-'+s.code+'" class="mu" style="margin-top:10px">收盤走勢圖:目前可用歷史收盤不足 2 筆。</div>';
