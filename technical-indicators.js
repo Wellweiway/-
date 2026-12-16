@@ -67,7 +67,33 @@
     };
   }
 
-  const api = { wilderRsi14, ema, macd };
+  // Merge monthly R2 bars with the latest daily close series.
+  // The daily series wins on duplicate dates, and missing/non-positive rows are skipped.
+  function mergePricePoints(monthlyBars, seriesValues, dates) {
+    const merged = new Map();
+    if (Array.isArray(monthlyBars)) {
+      monthlyBars.forEach(bar => {
+        if (!bar || typeof bar.data_date !== "string" ||
+            !/^\\d{4}-\\d{2}-\\d{2}$/.test(bar.data_date)) return;
+        const value = Number(bar.close);
+        if (!Number.isFinite(value) || value <= 0) return;
+        merged.set(bar.data_date, { date: bar.data_date, v: value, source: "R2" });
+      });
+    }
+    if (Array.isArray(seriesValues) && Array.isArray(dates) &&
+        seriesValues.length === dates.length) {
+      seriesValues.forEach((raw, index) => {
+        const date = dates[index], value = Number(raw);
+        if (raw == null || typeof date !== "string" ||
+            !/^\\d{4}-\\d{2}-\\d{2}$/.test(date) ||
+            !Number.isFinite(value) || value <= 0) return;
+        merged.set(date, { date, v: value, source: "daily" });
+      });
+    }
+    return Array.from(merged.values()).sort((a, b) => a.date.localeCompare(b.date));
+  }
+
+  const api = { wilderRsi14, ema, macd, mergePricePoints };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.TechnicalIndicators = api;
 })(typeof window !== "undefined" ? window : globalThis);
