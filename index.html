@@ -560,11 +560,13 @@ let cur={mv:0,wy:null};
 function renderPortfolioDataStatus(){
  const box=$('portfolioSyncStatus');if(!box)return;
  const failed=DATA_REFRESH.failedFiles||[];
+ const fallback=DATA_REFRESH.fallbackFiles||[];
  const priceFailed=failed.filter(n=>n==='twse_price'||n==='tpex_price');
  const refreshText=DATA_REFRESH.busy?'正在重新抓取資料…':
   !DATA_REFRESH.lastCompletedAt?'尚未執行更新':
   priceFailed.length?'主要行情來源更新失敗，已保留上次成功資料':
-  failed.length?'行情已更新，部分其他資料來源失敗':'最近一次行情更新完成';
+  failed.length?'行情已更新，部分其他資料來源失敗':
+  fallback.length||DATA_REFRESH.seriesUsingFallback?'本次未完整連線官方來源，部分資料沿用可用快照':'最近一次官方來源更新完成';
  const feedLine=(name,label)=>{
   const feed=D[name];if(!feed||!feed.meta)return '<div class="mu bad">'+label+'：沒有可用資料。</div>';
   const date=feed.meta.data_date||null,state=PortfolioDataStatus.classifyDate(date,Date.now(),5);
@@ -574,17 +576,19 @@ function renderPortfolioDataStatus(){
  };
  const seriesDate=SER&&SER.meta&&Array.isArray(SER.meta.dates)&&SER.meta.dates.length?SER.meta.dates[SER.meta.dates.length-1]:null;
  const failureText=failed.length?'<div class="mu bad" style="margin-top:5px">失敗來源：'+failed.join('、')+'。未覆蓋先前成功資料。</div>':'';
+ const fallbackText=fallback.length?'<div class="mu w" style="margin-top:5px">本次未直接取得官方最新資料：'+fallback.join('、')+'。目前顯示可用快照，請以各資料日期判斷新舊。</div>':'';
  const buttonText=DATA_REFRESH.busy?'更新中…':'重新抓取官方日資料並重算風險';
  const offlineNotice=typeof navigator!=='undefined'&&!navigator.onLine
   ?'<div class="mu bad" style="margin-top:6px">目前離線：使用上次成功快取的公開行情快照；請依各市場資料日期判斷新舊。個人持股仍保存在本機，雲端同步需要網路。</div>':'';
+ const seriesFallbackNote=DATA_REFRESH.seriesUsingFallback?'（本次沿用可用的本機歷史序列）':'';
  box.innerHTML='<h2>庫存與行情資料狀態</h2>'+offlineNotice+
   '<div class="mu"><b>券商帳戶：</b><span class="w">尚未連接</span>。目前持股由此頁手動維護，並非從華南 e 指沖自動同步。</div>'+
   '<div class="mu" style="margin-top:6px"><b>庫存資料：</b>手動持股；沒有券商快照時間，因此不標示為即時庫存。</div>'+
   '<div class="mu" style="margin-top:6px"><b>上市行情：</b>'+feedLine('twse_price','TWSE')+'</div>'+
   '<div class="mu" style="margin-top:2px"><b>上櫃行情：</b>'+feedLine('tpex_price','TPEx')+'</div>'+
-  '<div class="mu" style="margin-top:6px"><b>歷史技術序列：</b>'+(seriesDate||'尚無可用日期')+'；'+(DATA_SOURCE.series||'來源未知')+'。五年 R2 歷史只在單股按需讀取。</div>'+
-  '<div class="mu" style="margin-top:6px"><b>最近更新：</b>'+refreshText+'；本 App 最近請求 '+PortfolioDataStatus.formatTimestamp(DATA_REFRESH.lastAttemptAt)+'；最近完整成功 '+PortfolioDataStatus.formatTimestamp(DATA_REFRESH.lastSuccessAt)+'。不是盤中即時報價。</div>'+
-  failureText+
+  '<div class="mu" style="margin-top:6px"><b>歷史技術序列：</b>'+(seriesDate||'尚無可用日期')+'；'+(DATA_SOURCE.series||'來源未知')+seriesFallbackNote+'。五年 R2 歷史只在單股按需讀取。</div>'+
+  '<div class="mu" style="margin-top:6px"><b>最近更新：</b>'+refreshText+'；本 App 最近請求 '+PortfolioDataStatus.formatTimestamp(DATA_REFRESH.lastAttemptAt)+'；最近完整官方來源成功 '+PortfolioDataStatus.formatTimestamp(DATA_REFRESH.lastSuccessAt)+'。不是盤中即時報價。</div>'+
+  failureText+fallbackText+
   '<button class="btn sm" type="button" '+(DATA_REFRESH.busy?'disabled':'')+' onclick="refreshResearchData()">'+buttonText+'</button>'+
   '<div class="mu" style="margin-top:6px">切回 App 前景且距上次更新超過 5 分鐘時，會嘗試重新抓取公開日資料；更新完成後會重新計算持股市值、損益、集中度與風險提醒。若官方來源暫時失敗，會保留最後可用資料並標示各市場日期；iOS 背景不保證持續執行。</div>';
 }
@@ -777,7 +781,7 @@ async function refreshResearchData(){
  }
  DATA_REFRESH.busy=false;
  renderPortfolioDataStatus();
- return DATA_REFRESH.failedFiles.length===0&&!DATA_REFRESH.seriesFailed;
+ return DATA_REFRESH.failedFiles.length===0&&DATA_REFRESH.fallbackFiles.length===0&&!DATA_REFRESH.seriesFailed&&!DATA_REFRESH.seriesUsingFallback;
 }
 document.addEventListener('visibilitychange',()=>{
  if(document.visibilityState!=='visible')return;

@@ -18,3 +18,6 @@ When an offline cached snapshot is used, the response contains `X-App-Data-Cache
 - The five-year R2 archive under `data/history/` and the separate R2 public endpoint.
 
 The service worker uses network-first behavior for the app shell and cache-first fallback for the same-origin public-data path used only after the primary remote fetch fails. Reconnecting triggers a fresh public-data update. iOS may suspend background tasks, so refresh occurs when the app is reopened rather than continuously in the background.
+
+
+The application also compares snapshot dates before accepting a bundled fallback. A fallback with an older trading date cannot replace a newer in-memory market snapshot; for the same date, the `fetched_at` timestamp is used as a tie-breaker. The data-status panel distinguishes a successful request to the official remote source from a fallback snapshot read.
