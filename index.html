@@ -144,9 +144,14 @@ async function load(n){
    const payload=await r.json();
    if(!payload||!payload.meta||!Array.isArray(payload.records))throw new Error('資料格式不完整');
    if(candidate.remote){
-    await rememberPublicSnapshot('data/latest/'+encodeURIComponent(n)+'.json',responseForCache);
+    DATA_REMOTE_SUCCESS[n]=true;
+    if(!PublicDataSnapshot.shouldReplaceSnapshot(payload,D[n])){
+     DATA_SOURCE[n]='官方來源已連線，但回傳資料日期較舊；沿用記憶體中較新的快照';
+     return !!D[n];
+    }
     D[n]=payload;DATA_SOURCE[n]=candidate.source+publicSnapshotSourceNote(r);
-    DATA_REMOTE_SUCCESS[n]=true;return true;
+    await rememberPublicSnapshot('data/latest/'+encodeURIComponent(n)+'.json',responseForCache);
+    return true;
    }
    if(!PublicDataSnapshot.shouldReplaceSnapshot(payload,D[n])){
     DATA_SOURCE[n]='沿用記憶體中日期較新的快照（'+candidate.source+publicSnapshotSourceNote(r)+'）';
@@ -324,8 +329,14 @@ async function loadSeries(){
    const payload=await r.json();
    if(!payload||!payload.meta||!Array.isArray(payload.meta.dates)||!payload.closes)throw new Error('歷史序列格式不完整');
    if(candidate.remote){
+    if(!PublicDataSnapshot.shouldReplaceSeries(payload,SER)){
+     DATA_REFRESH.seriesUsingFallback=true;
+     DATA_SOURCE.series='官方來源已連線，但回傳歷史序列較舊；沿用記憶體中較新的版本';
+     return !!SER;
+    }
+    SER=payload;DATA_SOURCE.series=candidate.source+publicSnapshotSourceNote(r);
     await rememberPublicSnapshot('data/series/closes.json',responseForCache);
-    SER=payload;DATA_SOURCE.series=candidate.source+publicSnapshotSourceNote(r);return true;
+    return true;
    }
    if(!PublicDataSnapshot.shouldReplaceSeries(payload,SER)){
     DATA_REFRESH.seriesUsingFallback=true;
