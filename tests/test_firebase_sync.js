@@ -189,8 +189,16 @@ function makeHarness({ local, cloudByUid, initialUser, googleUser, linkError, be
     }
   };
 
+  const windowListeners = {};
+  const windowObject = {
+    firebaseConfig: { projectId: "test-project" },
+    firebase,
+    addEventListener(name, callback) {
+      (windowListeners[name] || (windowListeners[name] = [])).push(callback);
+    }
+  };
   const context = vm.createContext({
-    window: { firebaseConfig: { projectId: "test-project" }, firebase },
+    window: windowObject,
     firebase,
     document,
     Storage: FakeStorage,
@@ -223,6 +231,11 @@ function makeHarness({ local, cloudByUid, initialUser, googleUser, linkError, be
 
   return {
     storage, cloud, writes, prompts, message, authArea, findButton, emitAuthState,
+    emitStorageEvent(key) {
+      for (const callback of windowListeners.storage || []) {
+        callback({ key, storageArea: storage });
+      }
+    },
     async ready() { await delay(); await delay(); }
   };
 }
@@ -925,6 +938,118 @@ async function testAutomaticCloudRestoreStopsWhenBackupCannotBeSaved() {
   assert.match(h.message.textContent, /無法備份本機快照；已取消套用/);
 }
 
+
+async function testKeepLocalRejectsLocalChangesAfterConflictComparison() {
+  const local = {
+    hd: [{ code: "2330", sh: 10, avg: 900 }],
+    wl: ["2317"],
+    tg: { "2330": { t: 1000, s: 900 } }
+  };
+  const newerLocal = {
+    hd: [{ code: "2330", sh: 88, avg: 710 }],
+    wl: ["2454"],
+    tg: { "2330": { t: 1250, s: 1100 } }
+  };
+  const cloud = {
+    hd: [{ code: "2330", sh: 20, avg: 800 }],
+    wl: ["2603"],
+    tg: { "2330": { t: 1100, s: 950 } }
+  };
+  const user = { uid: "google-user", isAnonymous: false };
+  const h = makeHarness({ local, cloudByUid: { "google-user": cloud }, initialUser: user });
+  await h.ready();
+
+  const keepLocal = h.findButton(h.message, "保留本機並更新雲端");
+  assert.ok(keepLocal);
+  h.storage.setItem("hd", JSON.stringify(newerLocal.hd));
+  h.storage.setItem("wl", JSON.stringify(newerLocal.wl));
+  h.storage.setItem("tg", JSON.stringify(newerLocal.tg));
+
+  await keepLocal.click();
+
+  assert.equal(h.writes.length, 0,
+    "an old conflict button must not write a local snapshot that changed after comparison");
+  assert.deepEqual(h.cloud.get("google-user"), cloud);
+  assert.deepEqual(JSON.parse(h.storage.getItem("hd")), newerLocal.hd);
+  assert.deepEqual(JSON.parse(h.storage.getItem("wl")), newerLocal.wl);
+  assert.deepEqual(JSON.parse(h.storage.getItem("tg")), newerLocal.tg);
+  assert.match(h.message.textContent, /本機與雲端資料不同/,
+    "the app must compare the latest local snapshot and show a fresh conflict");
+}
+
+async function testLoadCloudRejectsLocalChangesAfterConflictComparison() {
+  const local = {
+    hd: [{ code: "2330", sh: 10, avg: 900 }],
+    wl: ["2317"],
+    tg: { "2330": { t: 1000, s: 900 } }
+  };
+  const newerLocal = {
+    hd: [{ code: "2330", sh: 66, avg: 740 }],
+    wl: ["2881"],
+    tg: { "2330": { t: 1220, s: 1080 } }
+  };
+  const cloud = {
+    hd: [{ code: "2330", sh: 20, avg: 800 }],
+    wl: ["2603"],
+    tg: { "2330": { t: 1100, s: 950 } }
+  };
+  const user = { uid: "google-user", isAnonymous: false };
+  const h = makeHarness({ local, cloudByUid: { "google-user": cloud }, initialUser: user });
+  await h.ready();
+
+  const loadCloud = h.findButton(h.message, "載入雲端（先備份本機）");
+  assert.ok(loadCloud);
+  h.storage.setItem("hd", JSON.stringify(newerLocal.hd));
+  h.storage.setItem("wl", JSON.stringify(newerLocal.wl));
+  h.storage.setItem("tg", JSON.stringify(newerLocal.tg));
+
+  await loadCloud.click();
+
+  assert.equal(h.writes.length, 0);
+  assert.deepEqual(h.cloud.get("google-user"), cloud);
+  assert.deepEqual(JSON.parse(h.storage.getItem("hd")), newerLocal.hd,
+    "loading an old cloud comparison must not replace newer local holdings");
+  assert.deepEqual(JSON.parse(h.storage.getItem("wl")), newerLocal.wl);
+  assert.deepEqual(JSON.parse(h.storage.getItem("tg")), newerLocal.tg);
+  assert.match(h.message.textContent, /本機與雲端資料不同/);
+}
+
+async function testCrossTabStorageEventPausesOldSyncControls() {
+  const local = {
+    hd: [{ code: "2330", sh: 10, avg: 900 }],
+    wl: ["2317"],
+    tg: { "2330": { t: 1000, s: 900 } }
+  };
+  const newerLocal = {
+    hd: [{ code: "2330", sh: 55, avg: 760 }],
+    wl: ["2454"],
+    tg: { "2330": { t: 1200, s: 1050 } }
+  };
+  const cloud = {
+    hd: [{ code: "2330", sh: 20, avg: 800 }],
+    wl: ["2603"],
+    tg: { "2330": { t: 1100, s: 950 } }
+  };
+  const user = { uid: "google-user", isAnonymous: false };
+  const h = makeHarness({ local, cloudByUid: { "google-user": cloud }, initialUser: user });
+  await h.ready();
+
+  const staleAction = h.findButton(h.message, "保留本機並更新雲端");
+  assert.ok(staleAction);
+  h.storage.setItem("hd", JSON.stringify(newerLocal.hd));
+  h.emitStorageEvent("hd");
+
+  assert.match(h.message.textContent, /偵測到其他分頁修改本機持股/);
+  assert.ok(h.findButton(h.authArea, "重新比較雲端資料"),
+    "Google account controls must offer a fresh compare after a cross-tab local edit");
+
+  await staleAction.click();
+  assert.equal(h.writes.length, 0,
+    "a previously rendered action must independently re-check the current local snapshot");
+  assert.deepEqual(h.cloud.get("google-user"), cloud);
+  assert.deepEqual(JSON.parse(h.storage.getItem("hd")), newerLocal.hd);
+}
+
 (async () => {
   await testConflictDoesNotSilentlyOverwrite();
   await testConflictBackupFailurePreventsCloudWrite();
@@ -947,13 +1072,16 @@ async function testAutomaticCloudRestoreStopsWhenBackupCannotBeSaved() {
   await testCloudApplyFailureRollsBackEarlierLocalKeys();
   await testAutomaticCloudRestoreRollsBackOnLocalStorageFailure();
   await testAutomaticCloudRestoreStopsWhenBackupCannotBeSaved();
+  await testKeepLocalRejectsLocalChangesAfterConflictComparison();
+  await testLoadCloudRejectsLocalChangesAfterConflictComparison();
+  await testCrossTabStorageEventPausesOldSyncControls();
 
   // Retain lightweight source guards for destructive operations and required flow.
   assert.doesNotMatch(source, /\.delete\s*\(/);
   assert.match(source, /auth\.setPersistence\(firebase\.auth\.Auth\.Persistence\.LOCAL\)/);
   assert.match(html, /stockAppState\.preGoogleLoginBackup\.v1/);
 
-  console.log("PASS: Firebase sync behavior (account safety, strict payload validation, corrupt-local protection, atomic explicit and automatic cloud restore rollback)");
+  console.log("PASS: Firebase sync behavior (account safety, strict payload validation, atomic restore, and cross-tab stale-local protection)");
 })().catch(error => {
   console.error(error);
   process.exitCode = 1;

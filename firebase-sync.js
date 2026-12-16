@@ -131,6 +131,29 @@
     return comparable(a) === comparable(b);
   }
 
+  function localSnapshotMatches(expected) {
+    try {
+      return samePayload(readLocal(), expected);
+    } catch (error) {
+      return false;
+    }
+  }
+
+  async function reconcileAfterLocalChange(user, version) {
+    if (!sessionIsCurrent(user, version)) return;
+    try {
+      await reconcileUserData(user, version);
+    } catch (error) {
+      if (!sessionIsCurrent(user, version)) return;
+      console.error("Reconciliation after local change failed:", error);
+      if (error && error.code === "sync/local-data-invalid") {
+        say("本機資料在比較後又發生格式異常；已暫停同步，請先匯出備份", true);
+      } else {
+        say("本機資料已變更，但重新比較失敗；兩邊資料均未被覆寫，請重新比較", true);
+      }
+    }
+  }
+
   function sessionIsCurrent(user, version) {
     return !!user && version === sessionVersion && activeUid === user.uid &&
       !!auth && !!auth.currentUser && auth.currentUser.uid === user.uid;
@@ -267,13 +290,31 @@
     const keepLocal = makeButton("保留本機並更新雲端", async () => {
       if (!confirm("將本機資料寫入目前登入帳號的雲端，取代該帳號雲端版本。會先備份兩邊快照。確定？")) return;
       if (!sessionIsCurrent(user, version)) return;
-      if (!saveConflictBackup(local, cloud)) {
+      let currentLocal;
+      try {
+        currentLocal = readLocal();
+      } catch (error) {
+        say("本機資料格式異常，已取消雲端更新；請先匯出備份並修復本機資料", true);
+        return;
+      }
+      if (!samePayload(currentLocal, local)) {
+        say("你上次比較後，本機資料已在其他分頁或視窗變更；舊快照未寫入雲端，正在重新比較…", true);
+        await reconcileAfterLocalChange(user, version);
+        return;
+      }
+      if (!saveConflictBackup(currentLocal, cloud)) {
         say("備份失敗，已取消覆寫；請先使用 App 備份功能保存資料", true);
         return;
       }
       try {
-        await writeCloud(local, cloud, true, user, version);
+        await writeCloud(currentLocal, cloud, true, user, version);
         ensureCurrentSession(user, version);
+        if (!localSnapshotMatches(currentLocal)) {
+          ready = false;
+          say("同步期間本機資料又被其他分頁修改；已寫入的是修改前快照，正在重新比較目前資料…", true);
+          await reconcileAfterLocalChange(user, version);
+          return;
+        }
         ready = true;
         say("已保留本機資料並更新雲端；衝突快照已備份");
         updateApp();
@@ -313,7 +354,19 @@
         return;
       }
       if (!sessionIsCurrent(user, version)) return;
-      if (!saveConflictBackup(local, cloud)) {
+      let currentLocal;
+      try {
+        currentLocal = readLocal();
+      } catch (error) {
+        say("本機資料格式異常，已取消載入雲端；請先匯出備份並修復本機資料", true);
+        return;
+      }
+      if (!samePayload(currentLocal, local)) {
+        say("你上次比較後，本機資料已在其他分頁或視窗變更；舊雲端比較結果不可套用，正在重新比較…", true);
+        await reconcileAfterLocalChange(user, version);
+        return;
+      }
+      if (!saveConflictBackup(currentLocal, cloud)) {
         say("備份失敗，已取消載入；請先使用 App 備份功能保存資料", true);
         return;
       }
@@ -573,6 +626,16 @@
           say("登入狀態監聽失敗：" + authErrorText(error), true);
         }
       });
+    });
+  }
+
+  if (typeof window.addEventListener === "function") {
+    window.addEventListener("storage", event => {
+      if (applying || !event || (event.key !== null && keys.indexOf(event.key) === -1)) return;
+      const user = auth && auth.currentUser;
+      ready = false;
+      if (user) updateAuthControls(user);
+      say("偵測到其他分頁修改本機持股／自選／目標價；雲端操作已暫停，請重新比較後再同步", true);
     });
   }
 
