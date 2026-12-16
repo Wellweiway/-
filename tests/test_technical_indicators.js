@@ -1,7 +1,7 @@
 "use strict";
 
 const assert = require("node:assert/strict");
-const { wilderRsi14, ema, macd, mergePricePoints } = require("../technical-indicators.js");
+const { wilderRsi14, ema, macd, macdSeries, mergePricePoints } = require("../technical-indicators.js");
 
 assert.equal(wilderRsi14(Array(14).fill(10)), null, "RSI14 needs 15 closes");
 assert.equal(wilderRsi14(Array(15).fill(10)), 50, "flat RSI should be neutral");
@@ -28,6 +28,15 @@ assert.ok(accelerating && accelerating.dif > accelerating.dea && accelerating.hi
 assert.equal(macd([1,2,3,4,NaN]), null);
 assert.equal(macd(Array(40).fill(1), 12, 26, 0), null);
 
+
+const flatSeries = macdSeries(Array(40).fill(100));
+assert.equal(flatSeries.length, 40);
+assert.ok(flatSeries.slice(0, 33).every(value => value === null));
+assert.ok(flatSeries.slice(33).every(value => value && value.dif === 0 && value.dea === 0 && value.histogram === 0));
+const accelSeries = macdSeries(Array.from({ length: 60 }, (_, i) => 100 + i * i));
+assert.ok(accelSeries[33] && accelSeries[59]);
+assert.ok(accelSeries[59].histogram > 0);
+assert.equal(macdSeries(Array(40).fill(1), 12, 26, 0).length, 0);
 
 const merged = mergePricePoints(
   [
