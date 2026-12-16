@@ -88,4 +88,12 @@ assert.equal(storageWithNewKeyFailure.getItem("wl"), null,
   "a key created before failure must be removed again when no original value existed");
 assert.equal(storageWithNewKeyFailure.getItem("hd"), oldState.hd);
 
+const unreadableStorage = new FakeStorage(oldState);
+unreadableStorage.getItem = () => { throw new Error("simulated storage access failure"); };
+const unreadableRestore = writeStorageAtomically(unreadableStorage, nextState);
+assert.equal(unreadableRestore.ok, false);
+assert.equal(unreadableRestore.rollbackFailed, undefined);
+assert.deepEqual(Object.fromEntries(unreadableStorage.values), oldState,
+  "if the pre-restore snapshot cannot be read, no write may begin");
+
 console.log("PASS: edit/delete holdings, validation, immutable updates, and atomic multi-key storage restore");

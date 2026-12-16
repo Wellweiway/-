@@ -35,7 +35,11 @@ function writeStorageAtomically(storage, values) {
   const keys = Object.keys(values);
   const previous = {};
   const written = [];
-  keys.forEach(key => { previous[key] = storage.getItem(key); });
+  try {
+    keys.forEach(key => { previous[key] = storage.getItem(key); });
+  } catch (cause) {
+    return { ok: false, reason: "讀取還原前資料失敗；原資料未變更", cause };
+  }
 
   try {
     keys.forEach(key => {
