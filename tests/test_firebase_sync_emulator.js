@@ -77,24 +77,24 @@ async function main() {
   assert.ok(user.uid, "Auth emulator must create a real test user");
 
   const cloudA = {
-    hd: [{ code: "2330", shares: 20, avg: 800 }],
+    hd: [{ code: "2330", sh: 20, avg: 800 }],
     wl: ["2454"],
-    tg: { "2330": 1100 }
+    tg: { "2330": { t: 1100, s: null } }
   };
   const local = {
-    hd: [{ code: "2330", shares: 10, avg: 900 }],
+    hd: [{ code: "2330", sh: 10, avg: 900 }],
     wl: ["2317"],
-    tg: { "2330": 1000 }
+    tg: { "2330": { t: 1000, s: null } }
   };
   const cloudB = {
-    hd: [{ code: "2330", shares: 35, avg: 750 }],
+    hd: [{ code: "2330", sh: 35, avg: 750 }],
     wl: ["2603"],
-    tg: { "2330": 1200 }
+    tg: { "2330": { t: 1200, s: null } }
   };
   const cloudC = {
-    hd: [{ code: "2330", shares: 40, avg: 720 }],
+    hd: [{ code: "2330", sh: 40, avg: 720 }],
     wl: ["2881"],
-    tg: { "2330": 1250 }
+    tg: { "2330": { t: 1250, s: null } }
   };
 
   const ref = db.collection("users").doc(user.uid)
@@ -219,7 +219,7 @@ async function main() {
     .collection("private").doc("appData");
   const anonymousHeader = new FakeElement("header");
   const anonymousStorage = new FakeStorage({
-    hd: JSON.stringify([{ code: "2330", shares: 12, avg: 880 }]),
+    hd: JSON.stringify([{ code: "2330", sh: 12, avg: 880 }]),
     wl: JSON.stringify(["2317"]),
     tg: JSON.stringify({ "2330": 1050 })
   });

@@ -7,14 +7,14 @@ require("firebase/compat/firestore");
 
 const PROJECT_ID = "demo-taiwan-stock-sync";
 const LOCAL = {
-  hd: [{ code: "2330", shares: 10, avg: 900 }],
+  hd: [{ code: "2330", sh: 10, avg: 900 }],
   wl: ["2317"],
-  tg: { "2330": 1000 }
+  tg: { "2330": { t: 1000, s: null } }
 };
 const NEWER = {
-  hd: [{ code: "2330", shares: 35, avg: 750 }],
+  hd: [{ code: "2330", sh: 35, avg: 750 }],
   wl: ["2603"],
-  tg: { "2330": 1200 }
+  tg: { "2330": { t: 1200, s: null } }
 };
 
 function samePayload(a, b) {
@@ -79,7 +79,7 @@ async function main() {
   let conflictSeen = false;
   try {
     await guardedWrite(
-      { hd: [{ code: "2330", shares: 99, avg: 700 }], wl: [], tg: {} },
+      { hd: [{ code: "2330", sh: 99, avg: 700 }], wl: [], tg: {} },
       LOCAL,
       true,
       async () => {
