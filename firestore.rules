@@ -1,10 +1,35 @@
-
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
+    function ownsUserData(userId) {
+      return request.auth != null && request.auth.uid == userId;
+    }
+
+    function validAppDataWrite() {
+      let data = request.resource.data;
+      let payload = data.payload;
+      return data.keys().hasAll(['payload', 'updatedAt'])
+        && data.keys().hasOnly(['payload', 'updatedAt'])
+        && data.updatedAt == request.time
+        && payload is map
+        && payload.keys().hasAll(['hd', 'wl', 'tg'])
+        && payload.keys().hasOnly(['hd', 'wl', 'tg'])
+        && payload.hd is list
+        && payload.hd.size() <= 2000
+        && payload.wl is list
+        && payload.wl.size() <= 2000
+        && payload.tg is map
+        && payload.tg.keys().size() <= 2000;
+    }
+
     match /users/{userId}/private/{documentId} {
-      allow read, write: if request.auth != null
-                         && request.auth.uid == userId;
+      allow read: if ownsUserData(userId) && documentId == 'appData';
+      allow create, update: if ownsUserData(userId)
+                            && documentId == 'appData'
+                            && validAppDataWrite();
+      // Cloud backups are only changed by explicit create/update sync flows.
+      // Client-side deletion is not part of the app and is denied.
+      allow delete: if false;
     }
   }
 }

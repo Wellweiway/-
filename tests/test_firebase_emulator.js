@@ -105,6 +105,23 @@ async function main() {
   assert.equal(samePayload(latestSnapshot, comparedSnapshot), false,
     "a second read must reveal that the cloud snapshot is stale");
 
+  // The owner may only use the appData document; malformed writes and client
+  // deletion of the cloud backup must be rejected by Firestore rules.
+  const unexpectedRef = db.collection("users").doc(credential.user.uid)
+    .collection("private").doc("unexpectedDocument");
+  await assert.rejects(() => unexpectedRef.get(), /permission|PERMISSION_DENIED/i,
+    "an owner must not be able to read arbitrary private documents");
+  await assert.rejects(() => ref.set({
+    payload: { hd: "not-a-list", wl: [], tg: {} },
+    updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+  }), /permission|PERMISSION_DENIED/i,
+  "Firestore rules must reject malformed appData payload structure");
+  await assert.rejects(() => ref.delete(), /permission|PERMISSION_DENIED/i,
+    "client-side deletion of the user's cloud backup must be denied");
+  snapshot = await ref.get();
+  assert.equal(snapshot.exists, true, "a denied delete must leave the cloud backup present");
+  assert.deepEqual(snapshot.data().payload, NEWER);
+
   // A user may only read/write their own private document under emulator rules.
   await auth.signOut();
   const otherUser = await auth.signInAnonymously();

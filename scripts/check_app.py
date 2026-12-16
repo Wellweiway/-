@@ -146,9 +146,18 @@ def check_firestore_emulator_rules() -> None:
     if not rules_path.is_file():
         fail("Production Firestore rules file is missing")
     rules = rules_path.read_text(encoding="utf-8")
-    for required in ("request.auth != null", "request.auth.uid == userId"):
+    for required in (
+        "request.auth != null",
+        "request.auth.uid == userId",
+        "documentId == 'appData'",
+        "allow delete: if false",
+        "payload.hd is list",
+        "payload.wl is list",
+        "payload.tg is map",
+        "payload.hd.size() <= 2000",
+    ):
         if required not in rules:
-            fail(f"Production Firestore rules are missing required ownership check: {required}")
+            fail(f"Production Firestore rules are missing required access/schema safeguard: {required}")
     print("PASS: Firebase emulator uses production Firestore rules")
 
 
