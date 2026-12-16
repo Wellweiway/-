@@ -7,7 +7,7 @@ const SHELL_PATHS = [
   "./icon-180.png", "./icon-192.png", "./icon-512.png",
   "./costs.js", "./holdings-risk.js", "./research-scoring.js",
   "./technical-indicators.js", "./r2-history.js",
-  "./portfolio-data-status.js", "./holdings-image-import.js",
+  "./portfolio-data-status.js", "./public-data-snapshot.js", "./holdings-image-import.js",
   "./holdings-management.js"
 ];
 const SHELL_URLS = new Set(SHELL_PATHS.map(path => new URL(path, self.registration.scope).href));

@@ -37,6 +37,7 @@ def fixture() -> Path:
 <script src="technical-indicators.js"></script>
 <script src="r2-history.js"></script>
 <script src="portfolio-data-status.js"></script>
+<script src="public-data-snapshot.js"></script>
 <script src="holdings-image-import.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
@@ -53,6 +54,7 @@ def fixture() -> Path:
         "technical-indicators.js",
         "r2-history.js",
         "portfolio-data-status.js",
+        "public-data-snapshot.js",
         "holdings-image-import.js",
         "holdings-management.js",
         "sw.js",
@@ -150,6 +152,7 @@ def main() -> None:
         assert (output / "data/latest/twse_price.json").is_file()
         assert (output / "data/series/closes.json").is_file()
         assert (output / "portfolio-data-status.js").is_file()
+        assert (output / "public-data-snapshot.js").is_file()
         assert (output / "holdings-image-import.js").is_file()
         assert (output / "holdings-management.js").is_file()
         assert not (output / "data/history").exists()

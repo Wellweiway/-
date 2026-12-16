@@ -104,6 +104,7 @@ details{margin-top:6px}summary{color:var(--ac);font-size:13px}
 <script src="r2-history.js"></script>
 <script src="holdings-risk.js"></script>
 <script src="portfolio-data-status.js"></script>
+<script src="public-data-snapshot.js"></script>
 <script src="holdings-image-import.js"></script>
 <script src="holdings-management.js"></script>
 <script src="research-scoring.js"></script>
@@ -114,7 +115,8 @@ const f=(x,d=0)=>x==null?'資料不足':x.toLocaleString('zh-TW',{maximumFractio
 const FILES=['twse_price','tpex_price','twse_etf_price','twse_fund_list','twse_valuation','tpex_valuation','twse_revenue','tpex_revenue','twse_income','tpex_income','twse_index_taiex','twse_institutional','tpex_institutional','twse_punish','twse_notice','tpex_disposal','tpex_warning'];
 const D={},S={},DATA_SOURCE={},R2_HISTORY={};
 const REMOTE_DATA_BASE='https://raw.githubusercontent.com/Wellweiway/-/main/data';
-const DATA_REFRESH={busy:false,lastAttemptAt:null,lastCompletedAt:null,lastSuccessAt:null,lastAnalysisAt:null,failedFiles:[],seriesFailed:false};
+const DATA_REFRESH={busy:false,lastAttemptAt:null,lastCompletedAt:null,lastSuccessAt:null,lastAnalysisAt:null,failedFiles:[],fallbackFiles:[],seriesFailed:false,seriesUsingFallback:false};
+const DATA_REMOTE_SUCCESS=Object.create(null);
 const APP_PUBLIC_DATA_CACHE='taiwan-stock-public-data-v1';
 async function rememberPublicSnapshot(path,response){
  if(!('caches' in window)||!response||!response.ok)return;
@@ -128,9 +130,10 @@ function publicSnapshotSourceNote(response){
  return state==='offline'?'（本機離線快取）':state==='cached'?'（本機最後成功快照）':'';
 }
 async function load(n){
+ DATA_REMOTE_SUCCESS[n]=false;
  const candidates=[
-  {url:REMOTE_DATA_BASE+'/latest/'+encodeURIComponent(n)+'.json',source:'main 最新公開資料'},
-  {url:'data/latest/'+encodeURIComponent(n)+'.json',source:'目前分支快照'}
+  {url:REMOTE_DATA_BASE+'/latest/'+encodeURIComponent(n)+'.json',source:'main 最新公開資料',remote:true},
+  {url:'data/latest/'+encodeURIComponent(n)+'.json',source:'目前分支快照',remote:false}
  ];
  let lastError=null;
  for(const candidate of candidates){
@@ -140,12 +143,20 @@ async function load(n){
    const responseForCache=r.clone();
    const payload=await r.json();
    if(!payload||!payload.meta||!Array.isArray(payload.records))throw new Error('資料格式不完整');
-   if(candidate.source==='main 最新公開資料')await rememberPublicSnapshot('data/latest/'+encodeURIComponent(n)+'.json',responseForCache);
+   if(candidate.remote){
+    await rememberPublicSnapshot('data/latest/'+encodeURIComponent(n)+'.json',responseForCache);
+    D[n]=payload;DATA_SOURCE[n]=candidate.source+publicSnapshotSourceNote(r);
+    DATA_REMOTE_SUCCESS[n]=true;return true;
+   }
+   if(!PublicDataSnapshot.shouldReplaceSnapshot(payload,D[n])){
+    DATA_SOURCE[n]='沿用記憶體中日期較新的快照（'+candidate.source+publicSnapshotSourceNote(r)+'）';
+    return !!D[n];
+   }
    D[n]=payload;DATA_SOURCE[n]=candidate.source+publicSnapshotSourceNote(r);return true;
   }catch(error){lastError=error}
  }
  if(!Object.prototype.hasOwnProperty.call(D,n))D[n]=null;
- DATA_SOURCE[n]='載入失敗（'+(lastError&&lastError.message?lastError.message:'未知錯誤')+'）';
+ DATA_SOURCE[n]='載入失敗（'+(lastError&&lastError.message?lastError.message:'未知錯誤')+'）'+(D[n]?'；沿用記憶體中上次成功資料':'');
  return false;
 }
 const get=(c,mk,nm)=>S[c]||(S[c]={code:c,name:nm,mk:mk,al:[]});
@@ -299,9 +310,10 @@ function peerTable(s){
 
 let SER=null;
 async function loadSeries(){
+ DATA_REFRESH.seriesUsingFallback=false;
  const candidates=[
-  {url:REMOTE_DATA_BASE+'/series/closes.json',source:'main 最新歷史序列'},
-  {url:'data/series/closes.json',source:'目前分支歷史序列'}
+  {url:REMOTE_DATA_BASE+'/series/closes.json',source:'main 最新歷史序列',remote:true},
+  {url:'data/series/closes.json',source:'目前分支歷史序列',remote:false}
  ];
  let lastError=null;
  for(const candidate of candidates){
@@ -311,11 +323,20 @@ async function loadSeries(){
    const responseForCache=r.clone();
    const payload=await r.json();
    if(!payload||!payload.meta||!Array.isArray(payload.meta.dates)||!payload.closes)throw new Error('歷史序列格式不完整');
-   if(candidate.source==='main 最新歷史序列')await rememberPublicSnapshot('data/series/closes.json',responseForCache);
-   SER=payload;DATA_SOURCE.series=candidate.source+publicSnapshotSourceNote(r);return true;
+   if(candidate.remote){
+    await rememberPublicSnapshot('data/series/closes.json',responseForCache);
+    SER=payload;DATA_SOURCE.series=candidate.source+publicSnapshotSourceNote(r);return true;
+   }
+   if(!PublicDataSnapshot.shouldReplaceSeries(payload,SER)){
+    DATA_REFRESH.seriesUsingFallback=true;
+    DATA_SOURCE.series='沿用記憶體中日期較新的歷史序列（'+candidate.source+publicSnapshotSourceNote(r)+'）';
+    return !!SER;
+   }
+   SER=payload;DATA_SOURCE.series=candidate.source+publicSnapshotSourceNote(r);
+   DATA_REFRESH.seriesUsingFallback=true;return true;
   }catch(error){lastError=error}
  }
- DATA_SOURCE.series='載入失敗（'+(lastError&&lastError.message?lastError.message:'未知錯誤')+'）';
+ DATA_SOURCE.series='載入失敗（'+(lastError&&lastError.message?lastError.message:'未知錯誤')+'）'+(SER?'；沿用記憶體中上次成功序列':'');
  return false;
 }
 const R2HistoryClient=R2History.createClient();
@@ -735,17 +756,19 @@ async function refreshResearchData(){
  if(DATA_REFRESH.busy)return false;
  DATA_REFRESH.busy=true;
  DATA_REFRESH.lastAttemptAt=new Date().toISOString();
+ DATA_REFRESH.fallbackFiles=[];
  renderPortfolioDataStatus();
  const results=await Promise.all(FILES.map(async name=>({name,ok:await load(name)})));
  const seriesOk=await loadSeries();
  DATA_REFRESH.failedFiles=results.filter(x=>!x.ok).map(x=>x.name);
+ DATA_REFRESH.fallbackFiles=results.filter(x=>x.ok&&!DATA_REMOTE_SUCCESS[x.name]).map(x=>x.name);
  DATA_REFRESH.seriesFailed=!seriesOk;
  DATA_REFRESH.lastCompletedAt=new Date().toISOString();
  const twseOk=results.find(x=>x.name==='twse_price')?.ok===true;
  const tpexOk=results.find(x=>x.name==='tpex_price')?.ok===true;
- if(twseOk&&tpexOk)DATA_REFRESH.lastSuccessAt=DATA_REFRESH.lastCompletedAt;
- // Rebuild all stock objects from the latest known-good source snapshots,
- // then recompute the whole portfolio from unchanged share counts and costs.
+ if(twseOk&&tpexOk&&DATA_REMOTE_SUCCESS.twse_price&&DATA_REMOTE_SUCCESS.tpex_price)DATA_REFRESH.lastSuccessAt=DATA_REFRESH.lastCompletedAt;
+ // Rebuild all stock objects from the newest known-good source snapshots,
+ // never replacing a newer in-memory official snapshot with an older branch bundle.
  if(D.twse_price||D.tpex_price){
   build();peerStats();status();marketPulse();rw();rh();
  }else{

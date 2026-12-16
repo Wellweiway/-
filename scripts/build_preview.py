@@ -33,6 +33,7 @@ REQUIRED_FILES = (
     "technical-indicators.js",
     "r2-history.js",
     "portfolio-data-status.js",
+    "public-data-snapshot.js",
     "holdings-image-import.js",
     "holdings-management.js",
     "manifest.json",
