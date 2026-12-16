@@ -128,6 +128,11 @@ async function main() {
   const otherRef = db.collection("users").doc(credential.user.uid)
     .collection("private").doc("appData");
   await assert.rejects(() => otherRef.get(), /permission|PERMISSION_DENIED/i);
+  await assert.rejects(() => otherRef.set({
+    payload: LOCAL,
+    updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+  }), /permission|PERMISSION_DENIED/i,
+  "a different UID must not write into another user's appData document");
 
   await auth.signOut();
   await app.delete();
