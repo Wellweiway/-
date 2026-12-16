@@ -35,6 +35,7 @@ def fixture() -> Path:
 <script src="holdings-risk.js"></script>
 <script src="research-scoring.js"></script>
 <script src="technical-indicators.js"></script>
+<script src="r2-history.js"></script>
 <script src="portfolio-data-status.js"></script>
 <script src="holdings-image-import.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
@@ -50,6 +51,7 @@ def fixture() -> Path:
         "holdings-risk.js",
         "research-scoring.js",
         "technical-indicators.js",
+        "r2-history.js",
         "portfolio-data-status.js",
         "holdings-image-import.js",
         "holdings-management.js",
