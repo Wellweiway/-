@@ -221,7 +221,7 @@ async function main() {
   const anonymousStorage = new FakeStorage({
     hd: JSON.stringify([{ code: "2330", sh: 12, avg: 880 }]),
     wl: JSON.stringify(["2317"]),
-    tg: JSON.stringify({ "2330": 1050 })
+    tg: JSON.stringify({ "2330": { t: 1050, s: null } })
   });
   const anonymousFakeAuth = {
     currentUser: anonymousUser,
