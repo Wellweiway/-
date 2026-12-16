@@ -115,7 +115,7 @@ const f=(x,d=0)=>x==null?'資料不足':x.toLocaleString('zh-TW',{maximumFractio
 const FILES=['twse_price','tpex_price','twse_etf_price','twse_fund_list','twse_valuation','tpex_valuation','twse_revenue','tpex_revenue','twse_income','tpex_income','twse_index_taiex','twse_institutional','tpex_institutional','twse_punish','twse_notice','tpex_disposal','tpex_warning'];
 const D={},S={},DATA_SOURCE={},R2_HISTORY={};
 const REMOTE_DATA_BASE='https://raw.githubusercontent.com/Wellweiway/-/main/data';
-const DATA_REFRESH={busy:false,lastAttemptAt:null,lastCompletedAt:null,lastSuccessAt:null,lastAnalysisAt:null,failedFiles:[],fallbackFiles:[],seriesFailed:false,seriesUsingFallback:false};
+const DATA_REFRESH={busy:false,lastAttemptAt:null,lastCompletedAt:null,lastSuccessAt:null,lastAnalysisAt:null,failedFiles:[],fallbackFiles:[],seriesFailed:false,seriesUsingFallback:false,pipelineError:false};
 const DATA_REMOTE_SUCCESS=Object.create(null);
 const APP_PUBLIC_DATA_CACHE='taiwan-stock-public-data-v1';
 async function rememberPublicSnapshot(path,response){
@@ -563,6 +563,7 @@ function renderPortfolioDataStatus(){
  const fallback=DATA_REFRESH.fallbackFiles||[];
  const priceFailed=failed.filter(n=>n==='twse_price'||n==='tpex_price');
  const refreshText=DATA_REFRESH.busy?'正在重新抓取資料…':
+  DATA_REFRESH.pipelineError?'資料更新後的重算流程發生錯誤，已保留目前可用資料':
   !DATA_REFRESH.lastCompletedAt?'尚未執行更新':
   priceFailed.length?'主要行情來源更新失敗，已保留上次成功資料':
   failed.length?'行情已更新，部分其他資料來源失敗':
@@ -760,28 +761,38 @@ async function refreshResearchData(){
  if(DATA_REFRESH.busy)return false;
  DATA_REFRESH.busy=true;
  DATA_REFRESH.lastAttemptAt=new Date().toISOString();
+ DATA_REFRESH.failedFiles=[];
  DATA_REFRESH.fallbackFiles=[];
+ DATA_REFRESH.seriesUsingFallback=false;
+ DATA_REFRESH.pipelineError=false;
  renderPortfolioDataStatus();
- const results=await Promise.all(FILES.map(async name=>({name,ok:await load(name)})));
- const seriesOk=await loadSeries();
- DATA_REFRESH.failedFiles=results.filter(x=>!x.ok).map(x=>x.name);
- DATA_REFRESH.fallbackFiles=results.filter(x=>x.ok&&!DATA_REMOTE_SUCCESS[x.name]).map(x=>x.name);
- DATA_REFRESH.seriesFailed=!seriesOk;
- DATA_REFRESH.lastCompletedAt=new Date().toISOString();
- const twseOk=results.find(x=>x.name==='twse_price')?.ok===true;
- const tpexOk=results.find(x=>x.name==='tpex_price')?.ok===true;
- if(twseOk&&tpexOk&&DATA_REMOTE_SUCCESS.twse_price&&DATA_REMOTE_SUCCESS.tpex_price)DATA_REFRESH.lastSuccessAt=DATA_REFRESH.lastCompletedAt;
- // Rebuild all stock objects from the newest known-good source snapshots,
- // never replacing a newer in-memory official snapshot with an older branch bundle.
- if(D.twse_price||D.tpex_price){
-  build();peerStats();status();marketPulse();rw();rh();
- }else{
-  status();marketPulse();rw();rh();
-  $('st').insertAdjacentHTML('afterbegin','<div class="bad">上市與上櫃行情來源均無可用資料；沒有覆蓋既有持股。</div>');
+ try{
+  const results=await Promise.all(FILES.map(async name=>({name,ok:await load(name)})));
+  const seriesOk=await loadSeries();
+  DATA_REFRESH.failedFiles=results.filter(x=>!x.ok).map(x=>x.name);
+  DATA_REFRESH.fallbackFiles=results.filter(x=>x.ok&&!DATA_REMOTE_SUCCESS[x.name]).map(x=>x.name);
+  DATA_REFRESH.seriesFailed=!seriesOk;
+  DATA_REFRESH.lastCompletedAt=new Date().toISOString();
+  const twseOk=results.find(x=>x.name==='twse_price')?.ok===true;
+  const tpexOk=results.find(x=>x.name==='tpex_price')?.ok===true;
+  if(twseOk&&tpexOk&&DATA_REMOTE_SUCCESS.twse_price&&DATA_REMOTE_SUCCESS.tpex_price)DATA_REFRESH.lastSuccessAt=DATA_REFRESH.lastCompletedAt;
+  // Rebuild all stock objects from the newest known-good source snapshots,
+  // never replacing a newer in-memory official snapshot with an older branch bundle.
+  if(D.twse_price||D.tpex_price){
+   build();peerStats();status();marketPulse();rw();rh();
+  }else{
+   status();marketPulse();rw();rh();
+   $('st').insertAdjacentHTML('afterbegin','<div class="bad">上市與上櫃行情來源均無可用資料；沒有覆蓋既有持股。</div>');
+  }
+  return DATA_REFRESH.failedFiles.length===0&&DATA_REFRESH.fallbackFiles.length===0&&!DATA_REFRESH.seriesFailed&&!DATA_REFRESH.seriesUsingFallback;
+ }catch(error){
+  DATA_REFRESH.pipelineError=true;
+  console.error('Market data refresh/rebuild failed:',error);
+  return false;
+ }finally{
+  DATA_REFRESH.busy=false;
+  renderPortfolioDataStatus();
  }
- DATA_REFRESH.busy=false;
- renderPortfolioDataStatus();
- return DATA_REFRESH.failedFiles.length===0&&DATA_REFRESH.fallbackFiles.length===0&&!DATA_REFRESH.seriesFailed&&!DATA_REFRESH.seriesUsingFallback;
 }
 document.addEventListener('visibilitychange',()=>{
  if(document.visibilityState!=='visible')return;
