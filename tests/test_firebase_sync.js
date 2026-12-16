@@ -231,12 +231,12 @@ async function testConflictDoesNotSilentlyOverwrite() {
   const local = {
     hd: [{ code: "2330", sh: 10, avg: 900 }],
     wl: ["2317"],
-    tg: { "2330": 1000 }
+    tg: { "2330": { t: 1000, s: null } }
   };
   const cloudPayload = {
     hd: [{ code: "2330", sh: 20, avg: 800 }],
     wl: ["2454"],
-    tg: { "2330": 1100 }
+    tg: { "2330": { t: 1100, s: null } }
   };
   const user = { uid: "google-user", isAnonymous: false, email: "test@example.com" };
   const h = makeHarness({ local, cloudByUid: { "google-user": cloudPayload }, initialUser: user });
@@ -259,12 +259,12 @@ async function testConflictBackupFailurePreventsCloudWrite() {
   const local = {
     hd: [{ code: "2330", sh: 10, avg: 900 }],
     wl: ["2317"],
-    tg: { "2330": 1000 }
+    tg: { "2330": { t: 1000, s: null } }
   };
   const cloudPayload = {
     hd: [{ code: "2330", sh: 20, avg: 800 }],
     wl: ["2454"],
-    tg: { "2330": 1100 }
+    tg: { "2330": { t: 1100, s: null } }
   };
   const user = { uid: "google-user", isAnonymous: false };
   const h = makeHarness({
@@ -290,12 +290,12 @@ async function testExplicitKeepLocalBacksUpBothSidesBeforeWrite() {
   const local = {
     hd: [{ code: "2330", sh: 10, avg: 900 }],
     wl: ["2317"],
-    tg: { "2330": 1000 }
+    tg: { "2330": { t: 1000, s: null } }
   };
   const cloudPayload = {
     hd: [{ code: "2330", sh: 20, avg: 800 }],
     wl: ["2454"],
-    tg: { "2330": 1100 }
+    tg: { "2330": { t: 1100, s: null } }
   };
   const user = { uid: "google-user", isAnonymous: false };
   const h = makeHarness({ local, cloudByUid: { "google-user": cloudPayload }, initialUser: user });
@@ -317,17 +317,17 @@ async function testConcurrentCloudUpdateIsNeverOverwritten() {
   const local = {
     hd: [{ code: "2330", sh: 10, avg: 900 }],
     wl: ["2317"],
-    tg: { "2330": 1000 }
+    tg: { "2330": { t: 1000, s: null } }
   };
   const comparedCloud = {
     hd: [{ code: "2330", sh: 20, avg: 800 }],
     wl: ["2454"],
-    tg: { "2330": 1100 }
+    tg: { "2330": { t: 1100, s: null } }
   };
   const newerCloud = {
     hd: [{ code: "2330", sh: 35, avg: 750 }],
     wl: ["2603"],
-    tg: { "2330": 1200 }
+    tg: { "2330": { t: 1200, s: null } }
   };
   const user = { uid: "google-user", isAnonymous: false };
   let changed = false;
@@ -364,12 +364,12 @@ async function testExplicitLoadCloudBacksUpBeforeReplacingLocal() {
   const local = {
     hd: [{ code: "2330", sh: 10, avg: 900 }],
     wl: ["2317"],
-    tg: { "2330": 1000 }
+    tg: { "2330": { t: 1000, s: null } }
   };
   const cloudPayload = {
     hd: [{ code: "2330", sh: 20, avg: 800 }],
     wl: ["2454"],
-    tg: { "2330": 1100 }
+    tg: { "2330": { t: 1100, s: null } }
   };
   const user = { uid: "google-user", isAnonymous: false };
   const h = makeHarness({ local, cloudByUid: { "google-user": cloudPayload }, initialUser: user });
@@ -392,12 +392,12 @@ async function testSimultaneousFirstCloudCreationBecomesConflict() {
   const local = {
     hd: [{ code: "2330", sh: 10, avg: 900 }],
     wl: ["2317"],
-    tg: { "2330": 1000 }
+    tg: { "2330": { t: 1000, s: null } }
   };
   const firstCloud = {
     hd: [{ code: "2330", sh: 18, avg: 850 }],
     wl: ["2454"],
-    tg: { "2330": 1080 }
+    tg: { "2330": { t: 1080, s: null } }
   };
   const user = { uid: "google-user", isAnonymous: false };
   let created = false;
@@ -428,17 +428,17 @@ async function testLoadCloudRefreshesSnapshotBeforeReplacingLocal() {
   const local = {
     hd: [{ code: "2330", sh: 10, avg: 900 }],
     wl: ["2317"],
-    tg: { "2330": 1000 }
+    tg: { "2330": { t: 1000, s: null } }
   };
   const comparedCloud = {
     hd: [{ code: "2330", sh: 20, avg: 800 }],
     wl: ["2454"],
-    tg: { "2330": 1100 }
+    tg: { "2330": { t: 1100, s: null } }
   };
   const newerCloud = {
     hd: [{ code: "2330", sh: 30, avg: 760 }],
     wl: ["2603"],
-    tg: { "2330": 1180 }
+    tg: { "2330": { t: 1180, s: null } }
   };
   const user = { uid: "google-user", isAnonymous: false };
   const h = makeHarness({ local, cloudByUid: { "google-user": comparedCloud }, initialUser: user });
@@ -463,7 +463,7 @@ async function testLocalEditsRequireExplicitCloudComparison() {
   const local = {
     hd: [{ code: "2330", sh: 10, avg: 900 }],
     wl: ["2317"],
-    tg: { "2330": 1000 }
+    tg: { "2330": { t: 1000, s: null } }
   };
   const user = { uid: "google-user", isAnonymous: false };
   const h = makeHarness({ local, cloudByUid: { "google-user": local }, initialUser: user });
@@ -489,14 +489,14 @@ async function testStaleAccountReadCannotApplyAfterSwitch() {
   const local = {
     hd: [{ code: "2330", sh: 10, avg: 900 }],
     wl: ["2317"],
-    tg: { "2330": 1000 }
+    tg: { "2330": { t: 1000, s: null } }
   };
   const userA = { uid: "google-user-a", isAnonymous: false };
   const userB = { uid: "google-user-b", isAnonymous: false };
   const cloudB = {
     hd: [{ code: "2330", sh: 60, avg: 680 }],
     wl: ["2603"],
-    tg: { "2330": 1350 }
+    tg: { "2330": { t: 1350, s: null } }
   };
   let releaseA;
   const delayedA = new Promise(resolve => { releaseA = resolve; });
@@ -531,17 +531,17 @@ async function testPendingOldAccountWriteAbortsWhenSessionChanges() {
   const local = {
     hd: [{ code: "2330", sh: 10, avg: 900 }],
     wl: ["2317"],
-    tg: { "2330": 1000 }
+    tg: { "2330": { t: 1000, s: null } }
   };
   const cloudA = {
     hd: [{ code: "2330", sh: 20, avg: 800 }],
     wl: ["2454"],
-    tg: { "2330": 1100 }
+    tg: { "2330": { t: 1100, s: null } }
   };
   const cloudB = {
     hd: [{ code: "2330", sh: 40, avg: 720 }],
     wl: ["2881"],
-    tg: { "2330": 1250 }
+    tg: { "2330": { t: 1250, s: null } }
   };
   const userA = { uid: "google-user-a", isAnonymous: false };
   const userB = { uid: "google-user-b", isAnonymous: false };
@@ -588,12 +588,12 @@ async function testCrossTabAccountSwitchUsesTheNewUid() {
   const local = {
     hd: [{ code: "2330", sh: 10, avg: 900 }],
     wl: ["2317"],
-    tg: { "2330": 1000 }
+    tg: { "2330": { t: 1000, s: null } }
   };
   const otherAccountCloud = {
     hd: [{ code: "2330", sh: 50, avg: 700 }],
     wl: ["2603"],
-    tg: { "2330": 1300 }
+    tg: { "2330": { t: 1300, s: null } }
   };
   const userA = { uid: "google-user-a", isAnonymous: false };
   const userB = { uid: "google-user-b", isAnonymous: false };
@@ -629,7 +629,7 @@ async function testCrossTabSignOutDisablesOldAccountActions() {
   const local = {
     hd: [{ code: "2330", sh: 10, avg: 900 }],
     wl: ["2317"],
-    tg: { "2330": 1000 }
+    tg: { "2330": { t: 1000, s: null } }
   };
   const user = { uid: "google-user", isAnonymous: false };
   const h = makeHarness({
@@ -653,7 +653,7 @@ async function testAnonymousStartupDoesNotUploadBeforeGoogleLink() {
   const local = {
     hd: [{ code: "2330", sh: 12, avg: 880 }],
     wl: ["2317"],
-    tg: { "2330": 1050 }
+    tg: { "2330": { t: 1050, s: null } }
   };
   const anonymous = { uid: "fresh-anonymous-user", isAnonymous: true };
   const h = makeHarness({ local, cloudByUid: {}, initialUser: anonymous });
@@ -680,7 +680,7 @@ async function testSuccessfulGoogleLinkPreservesAnonymousUid() {
   const local = {
     hd: [{ code: "2330", sh: 10, avg: 900 }],
     wl: ["2317"],
-    tg: { "2330": 1000 }
+    tg: { "2330": { t: 1000, s: null } }
   };
   const anonymous = { uid: "original-anonymous-uid", isAnonymous: true };
   const h = makeHarness({
@@ -710,14 +710,14 @@ async function testStaleGooglePopupResultCannotReactivateOldAccount() {
   const local = {
     hd: [{ code: "2330", sh: 10, avg: 900 }],
     wl: ["2317"],
-    tg: { "2330": 1000 }
+    tg: { "2330": { t: 1000, s: null } }
   };
   const anonymous = { uid: "anonymous-user", isAnonymous: true };
   const google = { uid: "google-user", isAnonymous: false };
   const cloud = {
     hd: [{ code: "2330", sh: 30, avg: 760 }],
     wl: ["2603"],
-    tg: { "2330": 1180 }
+    tg: { "2330": { t: 1180, s: null } }
   };
   let releasePopup;
   let popupStarted;
@@ -759,7 +759,7 @@ async function testExistingGoogleAccountSwitchCreatesPreLoginBackup() {
   const local = {
     hd: [{ code: "2330", sh: 10, avg: 900 }],
     wl: ["2317"],
-    tg: { "2330": 1000 }
+    tg: { "2330": { t: 1000, s: null } }
   };
   const anonymous = { uid: "anonymous-user", isAnonymous: true };
   const google = { uid: "google-user", isAnonymous: false, email: "test@example.com" };
