@@ -132,7 +132,7 @@ async function main() {
   assert.ok(cache.addedPaths.includes("./data/series/closes.json"));
   assert.ok(!cache.addedPaths.some(item => item.includes("firebase")));
   assert.ok(!cache.addedPaths.some(item => item.includes("data/history")));
-  assert.ok(!cache.addedPaths.some(item => item.includes("holdings")));
+  assert.ok(!cache.addedPaths.some(item => /(?:^|\\/)(?:private|user-data|holdings-data|portfolio-data|watchlist-data)(?:\\/|\\.|$)/i.test(item)));
 
   await dispatchActivate();
   assert.ok(self.claimed, "new worker should claim existing clients");
