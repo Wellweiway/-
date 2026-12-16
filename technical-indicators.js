@@ -43,30 +43,6 @@
     return output;
   }
 
-  // Standard MACD(12,26,9). The first signal value needs 34 contiguous closes.
-  // Histogram uses the common doubled convention: 2 * (DIF - DEA).
-  function macd(values, fastPeriod = 12, slowPeriod = 26, signalPeriod = 9) {
-    const numbers = validNumbers(values);
-    if (!numbers || !Number.isInteger(fastPeriod) || !Number.isInteger(slowPeriod) ||
-        !Number.isInteger(signalPeriod) || fastPeriod < 1 ||
-        slowPeriod <= fastPeriod || signalPeriod < 1) return null;
-    const fast = ema(numbers, fastPeriod);
-    const slow = ema(numbers, slowPeriod);
-    const dif = [];
-    for (let i = slowPeriod - 1; i < numbers.length; i++) {
-      if (fast[i] != null && slow[i] != null) dif.push(fast[i] - slow[i]);
-    }
-    if (dif.length < signalPeriod) return null;
-    const deaSeries = ema(dif, signalPeriod);
-    const difValue = dif[dif.length - 1];
-    const deaValue = deaSeries[deaSeries.length - 1];
-    if (!Number.isFinite(difValue) || !Number.isFinite(deaValue)) return null;
-    return {
-      fastPeriod, slowPeriod, signalPeriod, observations: numbers.length,
-      dif: difValue, dea: deaValue, histogram: 2 * (difValue - deaValue)
-    };
-  }
-
   // Merge monthly R2 bars with the latest daily close series.
   // The daily series wins on duplicate dates, and missing/non-positive rows are skipped.
   function mergePricePoints(monthlyBars, seriesValues, dates) {
@@ -93,7 +69,37 @@
     return Array.from(merged.values()).sort((a, b) => a.date.localeCompare(b.date));
   }
 
-  const api = { wilderRsi14, ema, macd, mergePricePoints };
+  function macdSeries(values, fastPeriod = 12, slowPeriod = 26, signalPeriod = 9) {
+    const numbers = validNumbers(values);
+    if (!numbers || !Number.isInteger(fastPeriod) || !Number.isInteger(slowPeriod) ||
+        !Number.isInteger(signalPeriod) || fastPeriod < 1 ||
+        slowPeriod <= fastPeriod || signalPeriod < 1) return [];
+    const fast = ema(numbers, fastPeriod);
+    const slow = ema(numbers, slowPeriod);
+    const difValues = [];
+    for (let i = slowPeriod - 1; i < numbers.length; i++) difValues.push(fast[i] - slow[i]);
+    const deaValues = ema(difValues, signalPeriod);
+    const output = Array(numbers.length).fill(null);
+    for (let j = signalPeriod - 1; j < difValues.length; j++) {
+      const index = slowPeriod - 1 + j;
+      const dif = difValues[j], dea = deaValues[j];
+      if (!Number.isFinite(dif) || !Number.isFinite(dea)) continue;
+      output[index] = { dif, dea, histogram: 2 * (dif - dea) };
+    }
+    return output;
+  }
+
+  function macd(values, fastPeriod = 12, slowPeriod = 26, signalPeriod = 9) {
+    const series = macdSeries(values, fastPeriod, slowPeriod, signalPeriod);
+    for (let i = series.length - 1; i >= 0; i--) {
+      if (series[i]) return {
+        fastPeriod, slowPeriod, signalPeriod, observations: series.length, ...series[i]
+      };
+    }
+    return null;
+  }
+
+  const api = { wilderRsi14, ema, macd, macdSeries, mergePricePoints };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.TechnicalIndicators = api;
 })(typeof window !== "undefined" ? window : globalThis);
