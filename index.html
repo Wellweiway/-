@@ -115,7 +115,7 @@ const f=(x,d=0)=>x==null?'資料不足':x.toLocaleString('zh-TW',{maximumFractio
 const FILES=['twse_price','tpex_price','twse_etf_price','twse_fund_list','twse_valuation','tpex_valuation','twse_revenue','tpex_revenue','twse_income','tpex_income','twse_index_taiex','twse_institutional','tpex_institutional','twse_punish','twse_notice','tpex_disposal','tpex_warning'];
 const D={},S={},DATA_SOURCE={},R2_HISTORY={};
 const REMOTE_DATA_BASE='https://raw.githubusercontent.com/Wellweiway/-/main/data';
-const DATA_REFRESH={busy:false,lastAttemptAt:null,lastCompletedAt:null,lastSuccessAt:null,lastAnalysisAt:null,failedFiles:[],fallbackFiles:[],seriesFailed:false,seriesUsingFallback:false,pipelineError:false};
+const DATA_REFRESH={busy:false,lastAttemptAt:null,lastCompletedAt:null,lastSuccessAt:null,lastAnalysisAt:null,failedFiles:[],fallbackFiles:[],seriesFailed:false,seriesUsingFallback:false,pipelineError:false,refreshQueued:false};
 const DATA_REMOTE_SUCCESS=Object.create(null);
 const APP_PUBLIC_DATA_CACHE='taiwan-stock-public-data-v1';
 async function rememberPublicSnapshot(path,response){
@@ -801,15 +801,16 @@ function tab(t){document.querySelectorAll('nav button').forEach(b=>b.classList.t
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>tab(b.dataset.t));
 $('pref').onchange=()=>{$('risk').value=$('pref').value};
 async function refreshResearchData(){
- if(DATA_REFRESH.busy)return false;
+ if(DATA_REFRESH.busy){DATA_REFRESH.refreshQueued=true;return false;}
  DATA_REFRESH.busy=true;
+ DATA_REFRESH.refreshQueued=false;
  DATA_REFRESH.lastAttemptAt=new Date().toISOString();
  DATA_REFRESH.failedFiles=[];
  DATA_REFRESH.fallbackFiles=[];
  DATA_REFRESH.seriesUsingFallback=false;
  DATA_REFRESH.pipelineError=false;
- renderPortfolioDataStatus();
  try{
+  renderPortfolioDataStatus();
   const results=await Promise.all(FILES.map(async name=>({name,ok:await load(name)})));
   const seriesOk=await loadSeries();
   DATA_REFRESH.failedFiles=results.filter(x=>!x.ok).map(x=>x.name);
@@ -834,7 +835,18 @@ async function refreshResearchData(){
   return false;
  }finally{
   DATA_REFRESH.busy=false;
-  renderPortfolioDataStatus();
+  try{
+   renderPortfolioDataStatus();
+  }catch(renderError){
+   DATA_REFRESH.pipelineError=true;
+   console.error('Market data status render failed:',renderError);
+  }
+  if(DATA_REFRESH.refreshQueued&&(typeof navigator==='undefined'||navigator.onLine!==false)){
+   DATA_REFRESH.refreshQueued=false;
+   Promise.resolve().then(()=>refreshResearchData()).catch(queueError=>{
+    console.error('Queued market refresh failed:',queueError);
+   });
+  }
  }
 }
 document.addEventListener('visibilitychange',()=>{

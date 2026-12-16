@@ -19,6 +19,15 @@ def fail(message: str) -> None:
 
 def check_inline_javascript() -> None:
     html = (ROOT / "index.html").read_text(encoding="utf-8")
+    refresh_block = html.split("async function refreshResearchData(){", 1)[1].split(
+        "document.addEventListener('visibilitychange'", 1
+    )[0]
+    if "if(DATA_REFRESH.busy){DATA_REFRESH.refreshQueued=true;return false;}" not in refresh_block:
+        fail("Market refresh must queue an online/foreground retry when another refresh is active")
+    if refresh_block.index("try{") > refresh_block.index("renderPortfolioDataStatus();"):
+        fail("Initial market status rendering must be inside the refresh try/finally boundary")
+    if "DATA_REFRESH.busy=false;" not in refresh_block or "DATA_REFRESH.refreshQueued" not in refresh_block:
+        fail("Market refresh must release its busy state and drain queued refresh requests")
     if r"</script>\n<script" in html:
         fail("HTML script tags contain a literal escaped newline instead of a real line break")
     if "持股只存在這支手機的瀏覽器,不會上傳" in html:
