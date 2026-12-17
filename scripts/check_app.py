@@ -43,6 +43,13 @@ def check_inline_javascript() -> None:
         fail("Duplicate HTML id attributes: " + ", ".join(sorted(duplicates)))
     if """'+H+'" role="img" """ not in html:
         fail("Stock chart SVG viewBox attribute is malformed")
+    for required in (
+        "PortfolioDataStatus.classifyDate(date,Date.now(),5)",
+        "PortfolioDataStatus.classifyDate(twDate,Date.now(),5)!=='fresh'",
+        "PortfolioDataStatus.classifyDate(otDate,Date.now(),5)!=='fresh'",
+    ):
+        if required not in html:
+            fail("Market freshness must use Taiwan-calendar date classification: " + required)
     blocks = re.findall(r"<script\b([^>]*)>(.*?)</script\s*>", html, re.I | re.S)
     inline = [body for attrs, body in blocks if not re.search(r"\bsrc\s*=", attrs, re.I) and body.strip()]
     if not inline:

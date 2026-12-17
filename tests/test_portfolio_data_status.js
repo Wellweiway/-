@@ -22,4 +22,11 @@ assert.equal(PortfolioDataStatus.isFreshEnoughForRisk("2026-12-09", now), false,
 assert.equal(PortfolioDataStatus.isFreshEnoughForRisk("2026-12-16", now), false, "future close date is not trusted");
 assert.equal(PortfolioDataStatus.isFreshEnoughForRisk(null, now), false, "unknown close date is not trusted");
 assert.equal(PortfolioDataStatus.latestDate(["2026-12-01", "2026-12-10", "invalid"]), "2026-12-10");
+const taiwanMidnight = Date.parse("2026-12-15T16:00:00Z"); // 2026-12-16 00:00 in Taiwan
+assert.equal(PortfolioDataStatus.classifyDate("2026-12-10", taiwanMidnight, 5), "stale",
+  "six Taiwan calendar days old must be stale at Taiwan midnight");
+assert.equal(PortfolioDataStatus.classifyDate("2026-12-11", taiwanMidnight, 5), "fresh",
+  "five Taiwan calendar days old remains within the configured limit");
+assert.equal(PortfolioDataStatus.classifyDate("2026-12-16", taiwanMidnight, 5), "fresh",
+  "the current Taiwan calendar date is fresh at midnight");
 console.log("PASS: portfolio data timestamp parsing and freshness classification");
