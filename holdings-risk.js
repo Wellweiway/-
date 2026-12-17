@@ -27,9 +27,13 @@ function concentrationReduction(input) {
   const shares = numericInput(input && input.shares);
   const thresholdPct = numericInput(input && input.thresholdPct);
 
+  const representedValue = price * shares;
+  const valueTolerance = Math.max(0.01, positionValue * 1e-9);
   if (![positionValue, portfolioValue, price, shares, thresholdPct].every(Number.isFinite) ||
       positionValue <= 0 || portfolioValue <= 0 || positionValue > portfolioValue ||
       price <= 0 || !Number.isSafeInteger(shares) || shares <= 0 ||
+      !Number.isFinite(representedValue) ||
+      Math.abs(positionValue - representedValue) > valueTolerance ||
       thresholdPct <= 0 || thresholdPct >= 100) {
     return { sharesToReduce: 0, currentPct: null, projectedPct: null, valid: false };
   }
