@@ -14,6 +14,20 @@ const otc = {meta:{data_date:date},records:[
 assert.equal(MarketOverview.validDate(date),date);
 assert.equal(MarketOverview.validDate("2026-02-30"),null);
 assert.equal(MarketOverview.validDate("2026-12-6"),null);
+const malformedNumbers = MarketOverview.summarize({
+ meta:{data_date:date},
+ records:[
+  {Change:"1,2",TradeVolume:"1,2"},
+  {Change:true,TradeVolume:true},
+  {Change:[1],TradeVolume:[100]},
+  {Change:"1,000",TradeVolume:"2,000"}
+ ]
+},"TradeVolume");
+assert.equal(malformedNumbers.validRows,1,
+ "malformed grouping, booleans, and arrays must not become market observations");
+assert.equal(malformedNumbers.up,1);
+assert.equal(malformedNumbers.volume,2000,
+ "only strictly parsed positive volume may be included");
 const same=MarketOverview.summarizePair(listed,otc);
 assert.equal(same.datesMatch,true);
 assert.deepEqual([same.listed.up,same.listed.down,same.listed.flat,same.listed.validRows,same.listed.volume],
