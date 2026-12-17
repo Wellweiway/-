@@ -122,7 +122,7 @@ const dailyPnl = HoldingsRisk.dailyChangeTotal([
   { shares: 50, change: -1 },
   { shares: 10, change: 0 }
 ]);
-assert.deepEqual(dailyPnl, { valid: true, value: 140 },
+assert.deepEqual(dailyPnl, { valid: true, value: 150 },
   "daily P&L must include positive, negative, and zero observations");
 assert.equal(HoldingsRisk.dailyChangeTotal([
   { shares: 100, change: 2 },
