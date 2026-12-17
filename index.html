@@ -765,8 +765,62 @@ function marketPulse(){
   box.innerHTML=indexHtml+breadthHtml+flowHtml;
 }
 
-const LS={get(k){try{return JSON.parse(localStorage.getItem(k))||[]}catch(e){return[]}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v));if(k==='hd'||k==='wl'||k==='tg'){try{window.dispatchEvent(new Event('app-local-sync-data-changed'))}catch(eventError){console.warn('雲端同步狀態未能即時更新',eventError)}}return true}catch(e){alert('這個瀏覽器無法儲存資料(可能是無痕模式)');return false}}};
-LS.obj=k=>{try{const v=JSON.parse(localStorage.getItem(k));return v&&typeof v==='object'&&!Array.isArray(v)?v:{}}catch(e){return{}}};
+const LS={
+ warnedCorruptKeys:new Set(),
+ warnCorrupt(k){
+  if(this.warnedCorruptKeys.has(k))return;
+  this.warnedCorruptKeys.add(k);
+  const label={hd:'持股',wl:'自選',tg:'目標價／停損'}[k]||k;
+  alert('本機'+label+'資料讀取失敗或格式異常。原始資料仍保留；為避免遺失，已阻止這項資料的新增、修改與覆蓋。請先修復或匯出原始資料。');
+ },
+ get(k){
+  try{
+   const raw=localStorage.getItem(k);
+   if(raw===null)return[];
+   const value=JSON.parse(raw);
+   if(HoldingsManagement.isPortfolioStorageKey(k)&&!HoldingsManagement.validPortfolioStorageValue(k,value)){
+    this.warnCorrupt(k);return[];
+   }
+   return value||[];
+  }catch(error){
+   if(HoldingsManagement.isPortfolioStorageKey(k))this.warnCorrupt(k);
+   return[];
+  }
+ },
+ set(k,v){
+  try{
+   if(HoldingsManagement.isPortfolioStorageKey(k)){
+    const raw=localStorage.getItem(k);
+    if(raw!==null){
+     let previous;
+     try{previous=JSON.parse(raw)}catch(error){this.warnCorrupt(k);return false}
+     if(!HoldingsManagement.validPortfolioStorageValue(k,previous)){this.warnCorrupt(k);return false}
+    }
+    if(!HoldingsManagement.validPortfolioStorageValue(k,v)){
+     this.warnCorrupt(k);return false;
+    }
+   }
+   localStorage.setItem(k,JSON.stringify(v));
+   if(HoldingsManagement.isPortfolioStorageKey(k)){
+    try{window.dispatchEvent(new Event('app-local-sync-data-changed'))}
+    catch(eventError){console.warn('雲端同步狀態未能即時更新',eventError)}
+   }
+   return true;
+  }catch(e){alert('這個瀏覽器無法儲存資料(可能是無痕模式)');return false}
+ },
+ obj(k){
+  try{
+   const raw=localStorage.getItem(k);
+   if(raw===null)return{};
+   const v=JSON.parse(raw);
+   if(k==='tg'&&!HoldingsManagement.validPortfolioStorageValue('tg',v)){this.warnCorrupt(k);return{}}
+   return v&&typeof v==='object'&&!Array.isArray(v)?v:{};
+  }catch(error){
+   if(k==='tg')this.warnCorrupt(k);
+   return{};
+  }
+ }
+};
 function readAppListStorage(key,validator){
  try{
   const raw=localStorage.getItem(key);
