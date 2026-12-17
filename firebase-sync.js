@@ -193,6 +193,50 @@
     }
   }
 
+  // A Firestore transaction can commit on the server even when the browser
+  // loses the acknowledgement. After an ambiguous write error, inspect the
+  // document with a read only; never blindly repeat the write.
+  async function inspectCloudAfterWriteError(user, version, expectedLocal) {
+    if (!sessionIsCurrent(user, version)) return;
+    ready = false;
+    try {
+      const ref = db.collection("users").doc(user.uid)
+        .collection("private").doc("appData");
+      const snapshot = await ref.get();
+      ensureCurrentSession(user, version);
+      const latestLocal = readLocal();
+      if (!samePayload(latestLocal, expectedLocal)) {
+        say("同步結果待確認期間，本機資料又有變更；不會自動重送或覆寫，正在重新比較目前資料…", true);
+        await reconcileAfterLocalChange(user, version);
+        return;
+      }
+      if (!snapshot.exists) {
+        say("目前雲端尚無可確認的備份；本機資料與衝突快照均保留。請重新比較後再決定是否重試", true);
+        return;
+      }
+      const cloud = snapshot.data().payload;
+      if (!valid(cloud)) {
+        say("雲端資料格式不符；本機資料與衝突快照均保留，沒有再次寫入", true);
+        return;
+      }
+      if (samePayload(latestLocal, cloud)) {
+        ready = true;
+        say("雲端寫入回應中斷；重新讀取已確認本機與雲端一致，資料已保存");
+        updateApp();
+        return;
+      }
+      showConflict(latestLocal, cloud, user, version);
+    } catch (readError) {
+      if (!sessionIsCurrent(user, version)) return;
+      console.error("Cloud write outcome could not be verified:", readError);
+      if (readError && readError.code === "sync/local-data-invalid") {
+        say("本機資料在同步結果查證期間發生格式異常；已停止同步，請先匯出備份", true);
+      } else {
+        say("目前無法確認雲端寫入結果（可能是網路中斷）；本機資料與衝突快照均保留。網路恢復後請按「重新比較雲端資料」，不會自動重送", true);
+      }
+    }
+  }
+
   async function reconcileAfterLocalChange(user, version) {
     if (!sessionIsCurrent(user, version)) return;
     try {
@@ -398,7 +442,7 @@
           say("同步資料超過雲端文件安全容量；沒有寫入雲端，本機資料與衝突備份均保留。請先匯出完整備份，再檢查是否有不必要的大型備註欄位。", true);
           return;
         }
-        say("更新雲端失敗；本機資料與衝突快照仍保留", true);
+        await inspectCloudAfterWriteError(user, version, currentLocal);
       }
     });
     const loadCloud = makeButton("載入雲端（先備份本機）", async () => {
@@ -530,7 +574,9 @@
         await reconcileUserData(user, version);
         return;
       }
-      throw e;
+      if (e && e.code === "sync/payload-too-large") throw e;
+      await inspectCloudAfterWriteError(user, version, local);
+      return;
     }
     ready = true;
     say("此帳號尚無雲端資料；已建立首次備份");
@@ -718,6 +764,22 @@
       ready = false;
       updateAuthControls(user);
       say("本機持股／自選／目標價已變更；雲端尚未更新，請重新比較後再同步", true);
+    });
+
+    window.addEventListener("offline", () => {
+      ready = false;
+      const user = auth && auth.currentUser;
+      updateAuthControls(user || null);
+      say("網路已中斷；雲端操作已暫停，本機資料不受影響。恢復連線後請重新比較", true);
+    });
+
+    window.addEventListener("online", () => {
+      ready = false;
+      const user = auth && auth.currentUser;
+      updateAuthControls(user || null);
+      say(user
+        ? "網路已恢復；尚未執行同步，請按「重新比較雲端資料」確認最新狀態"
+        : "網路已恢復；請按「重新連線」恢復雲端服務", true);
     });
   }
 
