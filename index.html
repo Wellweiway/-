@@ -765,7 +765,7 @@ function marketPulse(){
   box.innerHTML=indexHtml+breadthHtml+flowHtml;
 }
 
-const LS={get(k){try{return JSON.parse(localStorage.getItem(k))||[]}catch(e){return[]}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v));return true}catch(e){alert('這個瀏覽器無法儲存資料(可能是無痕模式)');return false}}};
+const LS={get(k){try{return JSON.parse(localStorage.getItem(k))||[]}catch(e){return[]}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v));if(k==='hd'||k==='wl'||k==='tg'){try{window.dispatchEvent(new Event('app-local-sync-data-changed'))}catch(eventError){console.warn('雲端同步狀態未能即時更新',eventError)}}return true}catch(e){alert('這個瀏覽器無法儲存資料(可能是無痕模式)');return false}}};
 LS.obj=k=>{try{const v=JSON.parse(localStorage.getItem(k));return v&&typeof v==='object'&&!Array.isArray(v)?v:{}}catch(e){return{}}};
 function readAppListStorage(key,validator){
  try{
@@ -1315,6 +1315,7 @@ $('bi').onclick=()=>{
    ?'還原失敗，而且原始資料回復也不完整。請勿重新載入或繼續編輯，先檢查並匯出目前資料。'
    :'還原失敗；原本自選、持股與目標價均已保留。請確認瀏覽器儲存空間後重試。');
  }
+ try{window.dispatchEvent(new Event('app-local-sync-data-changed'))}catch(eventError){console.warn('雲端同步狀態未能即時更新',eventError)}
  rw();rh();renderPriceAlerts();renderSavedScreenerPresets();alert('已還原');
 };
 function tab(t){document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.t==t));document.querySelectorAll('section').forEach(s=>s.classList.toggle('on',s.id==t))}
