@@ -36,32 +36,55 @@ function markAsCachedSnapshot(response, state) {
 }
 
 async function cachedLegacyPublicSnapshot(key, publicCache) {
-  const names = await caches.keys();
-  for (const cacheName of names) {
-    if (!cacheName.startsWith("taiwan-stock-app-shell-")) continue;
-    const legacyCache = await caches.open(cacheName);
-    const response = await legacyCache.match(key);
-    if (!response || !response.ok) continue;
+  try {
+    const names = await caches.keys();
+    for (const cacheName of names) {
+      if (!cacheName.startsWith("taiwan-stock-app-shell-")) continue;
+      let legacyCache;
+      try {
+        legacyCache = await caches.open(cacheName);
+      } catch (cacheError) {
+        continue;
+      }
+      const response = await legacyCache.match(key);
+      if (!response || !response.ok) continue;
 
-    // Reuse the preserved legacy copy when network or quota failure prevents
-    // the normal cache migration. If the write now succeeds, retire the
-    // duplicate legacy entry; otherwise leave its only copy untouched.
-    try {
-      await publicCache.put(key, response.clone());
-      await legacyCache.delete(key);
-    } catch (cacheError) {
-      // The old shell cache remains the durable fallback until a later retry.
+      // Reuse the preserved legacy copy when network or quota failure prevents
+      // the normal cache migration. If the write now succeeds, retire the
+      // duplicate legacy entry; otherwise leave its only copy untouched.
+      try {
+        await publicCache.put(key, response.clone());
+        await legacyCache.delete(key);
+      } catch (cacheError) {
+        // The old shell cache remains the durable fallback until a later retry.
+      }
+
+      const offline = self.navigator && self.navigator.onLine === false;
+      return markAsCachedSnapshot(response, offline ? "offline" : "cached");
     }
-
-    const offline = self.navigator && self.navigator.onLine === false;
-    return markAsCachedSnapshot(response, offline ? "offline" : "cached");
+  } catch (cacheError) {
+    // Cache Storage may be blocked or unavailable in private browsing modes.
   }
   return null;
 }
 
 async function cachedPublicSnapshot(request) {
-  const cache = await caches.open(PUBLIC_DATA_CACHE_NAME);
   const key = new URL(request.url).href;
+  let cache;
+  try {
+    cache = await caches.open(PUBLIC_DATA_CACHE_NAME);
+  } catch (cacheError) {
+    // Cache Storage is optional. A disabled or unavailable cache must never
+    // prevent a direct network request from supplying current public data.
+    try {
+      return await fetch(request);
+    } catch (networkError) {
+      return new Response("No cached public market snapshot is available.", {
+        status: 503,
+        headers: { "Content-Type": "text/plain; charset=utf-8" }
+      });
+    }
+  }
   const cached = await cache.match(key);
   if (cached) {
     const offline = self.navigator && self.navigator.onLine === false;
@@ -96,7 +119,21 @@ async function cachedPublicSnapshot(request) {
 }
 
 async function networkFirst(request, cacheKey) {
-  const cache = await caches.open(CACHE_NAME);
+  let cache;
+  try {
+    cache = await caches.open(CACHE_NAME);
+  } catch (cacheError) {
+    // The app shell should remain network-accessible even when Cache Storage
+    // is disabled or cannot allocate a cache.
+    try {
+      return await fetch(request);
+    } catch (networkError) {
+      return new Response("App resource is not available offline.", {
+        status: 503,
+        headers: { "Content-Type": "text/plain; charset=utf-8" }
+      });
+    }
+  }
   try {
     const response = await fetch(request);
     if (response.status === 200 && response.type !== "opaque") {
