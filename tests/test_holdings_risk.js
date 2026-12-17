@@ -147,4 +147,26 @@ assert.equal(HoldingsRisk.weightedDividendYield([
   { marketValue: 10000, yieldPct: -1 }
 ]).valid, false, "negative dividend yield observations are not accepted");
 
+
+const invalidCostParams = positionSizing({
+  buy: 100, stop: 90, invest: 20000, capital: 100000,
+  maxLoss: 10000, maxPct: 0, mode: "auto",
+  params: { rate: -0.01, disc: 1, minFee: 20, tax: 0.003 }
+}, Costs);
+assert.equal(invalidCostParams.valid, false,
+  "negative fee settings must invalidate position sizing instead of creating extra buying power");
+const missingCostParams = positionSizing({
+  buy: 100, stop: 90, invest: 20000, capital: 100000,
+  maxLoss: 10000, maxPct: 0, mode: "auto",
+  params: { rate: 0.001, disc: 1, minFee: 20 }
+}, Costs);
+assert.equal(missingCostParams.valid, false,
+  "missing commission or tax settings must invalidate position sizing");
+const subCentPrice = positionSizing({
+  buy: 0.005, stop: 0.001, invest: 20000, capital: 100000,
+  maxLoss: 10000, maxPct: 0, mode: "auto", params
+}, Costs);
+assert.equal(subCentPrice.valid, false,
+  "prices below the cent precision supported by fee arithmetic must be rejected");
+
 console.log("PASS: strict portfolio arithmetic and risk-constrained position sizing");
