@@ -18,12 +18,20 @@
   function isNewer(candidateDateValue, currentDateValue, candidateMeta, currentMeta) {
     const candidateDate = validDate(candidateDateValue);
     const currentDate = validDate(currentDateValue);
+    const candidateFetched = timestamp(candidateMeta && candidateMeta.fetched_at);
+    const currentFetched = timestamp(currentMeta && currentMeta.fetched_at);
+
+    // Sources without a usable data_date (for example an empty announcement
+    // list) can still be refreshed successfully. Compare successful fetch times
+    // when both snapshots lack a valid source date.
+    if (!candidateDate && !currentDate) {
+      return candidateFetched !== null &&
+        (currentFetched === null || candidateFetched > currentFetched);
+    }
     if (!candidateDate) return false;
     if (!currentDate) return true;
     if (candidateDate > currentDate) return true;
     if (candidateDate < currentDate) return false;
-    const candidateFetched = timestamp(candidateMeta && candidateMeta.fetched_at);
-    const currentFetched = timestamp(currentMeta && currentMeta.fetched_at);
     return candidateFetched !== null && currentFetched !== null &&
       candidateFetched > currentFetched;
   }

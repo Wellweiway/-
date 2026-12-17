@@ -28,6 +28,22 @@ assert.equal(Snapshot.shouldReplaceSnapshot(sameDayNewerFetch, current), true,
   "a same-day snapshot with a later fetched_at may replace the current snapshot");
 assert.equal(Snapshot.shouldReplaceSnapshot(current, sameDayNewerFetch), false,
   "a same-day older snapshot must not roll data back");
+const recentUndated = {
+  meta: { data_date: null, fetched_at: "2026-12-17T13:00:00+08:00" }, records: []
+};
+const oldUndated = {
+  meta: { data_date: null, fetched_at: "2026-10-20T14:21:46+08:00" }, records: []
+};
+const undatedWithoutFetchTime = { meta: { data_date: null }, records: [] };
+assert.equal(Snapshot.shouldReplaceSnapshot(recentUndated, oldUndated), true,
+  "undated snapshots should refresh when the successful fetch time is newer");
+assert.equal(Snapshot.shouldReplaceSnapshot(oldUndated, recentUndated), false,
+  "an older undated snapshot must not roll the app back");
+assert.equal(Snapshot.shouldReplaceSnapshot(recentUndated, undatedWithoutFetchTime), true,
+  "a valid fetch timestamp may replace an undated snapshot with no timestamp");
+assert.equal(Snapshot.shouldReplaceSnapshot(undatedWithoutFetchTime, recentUndated), false,
+  "a snapshot without a fetch timestamp must not replace a timestamped snapshot");
+
 assert.equal(Snapshot.shouldReplaceSnapshot({ meta: {}, records: [] }, current), false,
   "unknown snapshot dates cannot replace a known dated snapshot");
 assert.equal(Snapshot.shouldReplaceSnapshot(current, null), true);
