@@ -27,7 +27,7 @@ def main() -> None:
     worker = (ROOT / "sw.js").read_text(encoding="utf-8")
     assert "data/latest/" in worker
     assert "X-App-Data-Cache" in worker
-    assert "taiwan-stock-app-shell-v5" in worker
+    assert "taiwan-stock-app-shell-v6" in worker
     assert "price-alerts.js" in worker
     assert "stock-screener.js" in worker
     assert "industry-heatmap.js" in worker
