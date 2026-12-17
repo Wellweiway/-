@@ -6,6 +6,7 @@ on:
     branches: [develop-us-market]
     paths:
       - "index.html"
+      - "numeric-values.js"
       - "costs.js"
       - "holdings-risk.js"
       - "research-scoring.js"

@@ -31,6 +31,7 @@ def fixture() -> Path:
 <head><title>QA preview test</title></head>
 <body>
 <p>{SYNC_GUIDANCE}</p>
+<script src="numeric-values.js"></script>
 <script src="costs.js"></script>
 <script src="holdings-risk.js"></script>
 <script src="market-overview.js"></script>
@@ -49,6 +50,7 @@ def fixture() -> Path:
 """
     write(source / "index.html", html)
     for name in (
+        "numeric-values.js",
         "costs.js",
         "holdings-risk.js",
         "market-overview.js",
@@ -151,6 +153,7 @@ def main() -> None:
         assert "taiwan-stock-research-7d037" not in config_js
         assert (output / "firebase-sync.js").is_file()
         assert (output / "sw.js").is_file()
+        assert (output / "numeric-values.js").is_file()
         assert (output / "data/latest/twse_price.json").is_file()
         assert (output / "data/series/closes.json").is_file()
         assert (output / "portfolio-data-status.js").is_file()

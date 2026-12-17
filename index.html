@@ -100,6 +100,7 @@ details{margin-top:6px}summary{color:var(--ac);font-size:13px}
 <div class="card mu">同業估值參考價=收盤價×同市場同產業本益比中位數÷該股本益比,假設該股本益比回到同業水準,不是預測;產業用營收資料裡的分類,分類較粗,虧損股或同業少於 5 檔時不計算。限制:無盤中行情,不能做當沖訊號。技術指標依目前可取得的最近 30 筆收盤價計算,資料不足時不顯示;目前沒有策略回測。上市 ETF 可查詢與試算(不進前 20 名);上櫃 ETF、權證、金融保險業財報未納入。上市個股三大法人買賣超以 TWSE 官方 T86 報表為來源,實際資料日期可能晚於行情日;報表尚未發布或資料不可用時暫不顯示。上櫃法人資料依 TPEx 官方資料日期顯示。EPS 欄位疑為年度累計值。</div></section>
 </main>
 <nav><button class="on" data-t="w"><b>⭐</b>自選</button><button data-t="h"><b>💼</b>持股</button><button data-t="c"><b>🗻</b>分析</button><button data-t="r"><b>🌸</b>前20名</button><button data-t="d"><b>📜</b>資料</button></nav>
+<script src="numeric-values.js"></script>
 <script src="costs.js"></script>
 <script src="r2-history.js"></script>
 <script src="holdings-risk.js"></script>
@@ -111,7 +112,7 @@ details{margin-top:6px}summary{color:var(--ac);font-size:13px}
 <script src="research-scoring.js"></script>
 <script src="technical-indicators.js"></script>
 <script>
-const $=id=>document.getElementById(id),N=x=>{const v=parseFloat(String(x==null?'':x).replace(/,/g,''));return isNaN(v)?null:v};
+const $=id=>document.getElementById(id),N=x=>AppNumbers.parse(x);
 const f=(x,d=0)=>x==null?'資料不足':x.toLocaleString('zh-TW',{maximumFractionDigits:d,minimumFractionDigits:d});
 const FILES=['twse_price','tpex_price','twse_etf_price','twse_fund_list','twse_valuation','tpex_valuation','twse_revenue','tpex_revenue','twse_income','tpex_income','twse_index_taiex','twse_institutional','tpex_institutional','twse_punish','twse_notice','tpex_disposal','tpex_warning'];
 const D={},S={},DATA_SOURCE={},R2_HISTORY={};
@@ -172,10 +173,10 @@ function build(){
   for(const r of (D[n]?D[n].records:[])){const s=get(r[ck],mk,r[nk]);if(mk=='上市ETF')s.etf=1;s.close=N(r[pk]);s.op=N(r.OpeningPrice!=null?r.OpeningPrice:r.Open);s.hi=N(r.HighestPrice!=null?r.HighestPrice:r.High);s.lo=N(r.LowestPrice!=null?r.LowestPrice:r.Low);s.chg=N(r.Change);s.vol=N(r[vk]);s.pd=D[n].meta.data_date}
  for(const r of (D.twse_fund_list?D.twse_fund_list.records:[])){const s=S[r['基金代號']];if(s){s.ftype=r['基金類型'];s.idx=r['標的指數/追蹤指數名稱']}}
  for(const [n,ck,a,b,c] of [['twse_valuation','Code','PEratio','PBratio','DividendYield'],['tpex_valuation','SecuritiesCompanyCode','PriceEarningRatio','PriceBookRatio','YieldRatio']])
-  for(const r of (D[n]?D[n].records:[])){const s=S[r[ck]];if(s){s.pe=N(r[a]);s.pb=N(r[b]);s.dy=N(r[c])}}
- for(const n of ['twse_revenue','tpex_revenue'])for(const r of (D[n]?D[n].records:[])){const s=S[r['公司代號']];if(s){s.ry=N(r['營業收入-去年同月增減(%)']);s.rm=r['資料年月'];s.ind=r['產業別']}}
+  for(const r of (D[n]?D[n].records:[])){const s=S[r[ck]];if(s){s.pe=N(r[a]);s.pb=N(r[b]);s.dy=N(r[c]);s.vd=D[n]&&D[n].meta?D[n].meta.data_date:null;s.vq=r.FiscalYearQuarter||null}}
+ for(const n of ['twse_revenue','tpex_revenue'])for(const r of (D[n]?D[n].records:[])){const s=S[r['公司代號']];if(s){s.ry=N(r['營業收入-去年同月增減(%)']);s.rm=String(r['資料年月']||'');s.rd=D[n]&&D[n].meta?D[n].meta.data_date:null;s.ind=r['產業別']}}
  for(const [n,ck,y,q] of [['twse_income','公司代號','年度','季別'],['tpex_income','SecuritiesCompanyCode','Year','Season']])
-  for(const r of (D[n]?D[n].records:[])){const s=S[r[ck]];if(s){s.eps=N(r['基本每股盈餘（元）']);s.ep=r[y]+'年第'+r[q]+'季'}}
+  for(const r of (D[n]?D[n].records:[])){const s=S[r[ck]];if(s){s.eps=N(r['基本每股盈餘（元）']);s.ep=String(r[y]||'')+'年第'+String(r[q]||'')+'季';s.ed=D[n]&&D[n].meta?D[n].meta.data_date:null}}
  for(const [n,ck,t] of [['twse_punish','Code','處置股'],['tpex_disposal','SecuritiesCompanyCode','處置股'],['twse_notice','Code','注意股'],['tpex_warning','SecuritiesCompanyCode','注意股']])
   for(const r of (D[n]?D[n].records:[])){const s=S[r[ck]];if(s)s.al.push(t)}
 }
@@ -216,16 +217,16 @@ function score(s){return ResearchScoring.score(s)}
 $('rankBtn').onclick=()=>{const c=cfg();
  if([c.cap,c.inv,c.rk].some(v=>v==null||v<=0)||c.pc<0||c.pc>100)return $('rout').innerHTML='<div class="card bad">請先在「分析」頁填好投資條件。</div>';
 
- const all=Object.values(S).filter(s=>s.close>0&&!s.etf),ex={al:0,eps:0,few:0,buy:0,risk:0};const L=[];
- for(const s of all){if(s.al.length){ex.al++;continue}if(s.eps!=null&&s.eps<=0){ex.eps++;continue}const sc=score(s);if(!ResearchScoring.isComplete(s)){ex.few++;continue}if(s.close>c.inv){ex.buy++;continue}const q=plan(s.close,c);if(q.sh<=0){if(q.riskLimited)ex.risk++;else ex.buy++;continue}L.push({s,sc})}
+ const all=Object.values(S).filter(s=>s.close>0&&!s.etf),ex={al:0,eps:0,date:0,period:0,few:0,buy:0,risk:0};const L=[];
+ for(const s of all){if(s.al.length){ex.al++;continue}if(s.eps!=null&&s.eps<=0){ex.eps++;continue}if(!ResearchScoring.hasMatchingQuoteValuationDate(s)||PortfolioDataStatus.classifyDate(s.pd,Date.now(),5)!=='fresh'||!ResearchScoring.hasValidSnapshotDates(s)){ex.date++;continue}if(!ResearchScoring.hasValidFinancialPeriods(s)){ex.period++;continue}const sc=score(s);if(!ResearchScoring.isComplete(s)){ex.few++;continue}if(s.close>c.inv){ex.buy++;continue}const q=plan(s.close,c);if(q.sh<=0){if(q.riskLimited)ex.risk++;else ex.buy++;continue}L.push({s,sc})}
  L.sort((a,b)=>b.sc.t-a.sc.t);const top=L.slice(0,20);
- let h=`<div class="card mu">此排行榜是基本面六項指標篩選，與短線/當沖進出場訊號無關；不要求盤中資料或 MACD。短期交易請到單一股票分析頁檢視技術指標，並注意資料非即時。<br>範圍:上市櫃一般股票 ${all.length} 檔有收盤價(收盤資料日 ${(all[0]||{}).pd||'?'})。排除:處置/注意股 ${ex.al}、累計EPS≤0 ${ex.eps}、六項評分資料不完整 ${ex.few}、單股價格高於投入金額或交易單位不符 ${ex.buy}、沒有股數符合單筆風險限制 ${ex.risk}。入選候選 ${L.length} 檔,顯示前 ${top.length} 檔。<br>評分(滿分100,僅納入六項資料完整的股票):本益比15(越低越高,≥30為0)+淨值比10(≤1滿分,≥4為0)+累計EPS為正20+營收年增25(0~30%線性)+殖利率15(0~6%線性)+成交量15(200萬股以上滿分)。未經回測驗證。</div>`;
+ let h=`<div class="card mu">此排行榜是基本面六項指標篩選，與短線/當沖進出場訊號無關；不要求盤中資料或 MACD。短期交易請到單一股票分析頁檢視技術指標，並注意資料非即時。<br>範圍:上市櫃一般股票 ${all.length} 檔有收盤價。上市收盤資料日 ${D.twse_price&&D.twse_price.meta?D.twse_price.meta.data_date||'未知':'未載入'}；上櫃收盤資料日 ${D.tpex_price&&D.tpex_price.meta?D.tpex_price.meta.data_date||'未知':'未載入'}。只納入收盤與估值資料同日、且收盤資料未逾5個台灣日曆日的候選。排除:處置/注意股 ${ex.al}、累計EPS≤0 ${ex.eps}、收盤/估值日期不一致或逾期 ${ex.date}、營收月份或財報季度缺漏/無效 ${ex.period}、六項評分數值不完整 ${ex.few}、單股價格高於投入金額或交易單位不符 ${ex.buy}、沒有股數符合單筆風險限制 ${ex.risk}。入選候選 ${L.length} 檔,顯示前 ${top.length} 檔。<br>評分(滿分100,僅納入六項資料完整的股票):本益比15(越低越高,≥30為0)+淨值比10(≤1滿分,≥4為0)+累計EPS為正20+營收年增25(0~30%線性)+殖利率15(0~6%線性)+成交量15(200萬股以上滿分)。未經回測驗證。</div>`;
  top.forEach((o,i)=>{const s=o.s,q=plan(s.close,c);if(q.sh<=0)return;const ls=Costs.trade(s.close,q.stop,q.sh,c.p),tg=Costs.trade(s.close,q.tgt,q.sh,c.p),b=Costs.trade(s.close,s.close,q.sh,c.p);
  h+=`<div class="card"><div class="row"><div><b>${i+1}. ${s.code} ${s.name}</b><div class="mu">${s.mk}・收盤 ${f(s.close,2)}(${s.pd})</div></div><div class="big">${f(o.sc.t,0)}<span class="mu">分</span></div></div>
  <div><span class="pill">本益比 ${f(s.pe,1)}</span><span class="pill">淨值比 ${f(s.pb,2)}</span><span class="pill">殖利率 ${f(s.dy,1)}%</span><span class="pill">營收年增 ${f(s.ry,1)}%</span></div>
  <table style="margin-top:6px">${row('可買',f(q.sh)+'股'+(q.unit==1000?'('+q.sh/1000+'張)':'(零股)'))}${row('投入',f(b.bc)+' 元')}${row('建議停損/目標',f(q.stop,2)+' / '+f(q.tgt,2))}${row('停損淨損益',f(ls.pnl),'dn')}${row('達目標淨損益',f(tg.pnl),'up')}${row('預估報酬','無法可靠估算')}</table>
  ${q.over?'<div class="w mu">⚠ 超出單筆風險上限</div>':''}
- <details><summary>評分明細</summary><div class="mu">本益比 ${f(o.sc.p.pe,1)}/15・淨值比 ${f(o.sc.p.pb,1)}/10・EPS ${f(o.sc.p.eps)}/20・營收 ${f(o.sc.p.rv,1)}/25・殖利率 ${f(o.sc.p.dv,1)}/15・成交量 ${f(o.sc.p.lq,1)}/15<br>EPS(${s.ep},疑為累計)${f(s.eps,2)}・營收月份 ${s.rm}<br>失效條件:跌破建議停損價、被列處置/注意股、下期營收年增轉負。</div></details>
+ <details><summary>評分明細</summary><div class="mu">本益比 ${f(o.sc.p.pe,1)}/15・淨值比 ${f(o.sc.p.pb,1)}/10・EPS ${f(o.sc.p.eps)}/20・營收 ${f(o.sc.p.rv,1)}/25・殖利率 ${f(o.sc.p.dv,1)}/15・成交量 ${f(o.sc.p.lq,1)}/15<br>基本EPS欄位(${s.ep}) ${f(s.eps,2)}・財報資料日 ${s.ed}<br>營收月份 ${s.rm}・營收資料日 ${s.rd}<br>估值資料日 ${s.vd}<br>失效條件:跌破建議停損價、被列處置/注意股、下期營收年增轉負。</div></details>
  <button class="btn sm" onclick="pick('${s.code}')">用此股做完整分析</button></div>`});
  $('rout').innerHTML=h};
 function find(k){k=k.trim();if(!k)return[];return Object.values(S).filter(s=>s.code.startsWith(k)||(s.name||'').includes(k)).sort((x,y)=>(y.code===k)-(x.code===k)).slice(0,8)}

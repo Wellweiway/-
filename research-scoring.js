@@ -1,19 +1,58 @@
 (function (root) {
   "use strict";
 
-  function finite(value) {
-    if (value === null || value === undefined || String(value).trim() === "") return false;
-    return Number.isFinite(Number(value));
+  const Numbers = typeof module !== "undefined" && module.exports
+    ? require("./numeric-values.js")
+    : root.AppNumbers;
+
+  function numeric(value) {
+    return Numbers ? Numbers.parse(value) : null;
+  }
+
+  function validDate(value) {
+    if (typeof value !== "string" || !/^\\d{4}-\\d{2}-\\d{2}$/.test(value)) return false;
+    const parsed = new Date(value + "T00:00:00Z");
+    return Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
+  }
+
+  function validTaiwanMonth(value) {
+    if (typeof value !== "string" || !/^[0-9]{2,3}(0[1-9]|1[0-2])$/.test(value)) return false;
+    return Number(value.slice(0, -2)) > 0;
+  }
+
+  function validTaiwanFiscalPeriod(value) {
+    return typeof value === "string" && /^[0-9]{2,3}年第[1-4]季$/.test(value);
+  }
+
+  function hasMatchingQuoteValuationDate(stock) {
+    return !!stock && validDate(stock.pd) && validDate(stock.vd) && stock.pd === stock.vd;
+  }
+
+  function hasValidSnapshotDates(stock) {
+    return !!stock && [stock.pd, stock.vd, stock.rd, stock.ed].every(validDate);
+  }
+
+  function hasValidFinancialPeriods(stock) {
+    return !!stock && validTaiwanMonth(stock.rm) && validTaiwanFiscalPeriod(stock.ep);
+  }
+
+  function hasValidNumbers(stock) {
+    if (!stock || typeof stock !== "object") return false;
+    const pe = numeric(stock.pe), pb = numeric(stock.pb), eps = numeric(stock.eps);
+    const ry = numeric(stock.ry), dy = numeric(stock.dy), vol = numeric(stock.vol);
+    return pe !== null && pe > 0
+      && pb !== null && pb > 0
+      && eps !== null && eps > 0
+      && ry !== null
+      && dy !== null && dy >= 0
+      && vol !== null && vol >= 0;
   }
 
   function isComplete(stock) {
-    if (!stock || typeof stock !== "object") return false;
-    return finite(stock.pe) && Number(stock.pe) > 0
-      && finite(stock.pb) && Number(stock.pb) > 0
-      && finite(stock.eps) && Number(stock.eps) > 0
-      && finite(stock.ry)
-      && finite(stock.dy) && Number(stock.dy) >= 0
-      && finite(stock.vol) && Number(stock.vol) >= 0;
+    return hasValidNumbers(stock)
+      && hasMatchingQuoteValuationDate(stock)
+      && hasValidSnapshotDates(stock)
+      && hasValidFinancialPeriods(stock);
   }
 
   function clamp(value, min, max) {
@@ -21,22 +60,29 @@
   }
 
   function score(stock) {
+    const pe = numeric(stock && stock.pe), pb = numeric(stock && stock.pb);
+    const eps = numeric(stock && stock.eps), ry = numeric(stock && stock.ry);
+    const dy = numeric(stock && stock.dy), vol = numeric(stock && stock.vol);
     const p = {
-      pe: Number(stock.pe) > 0 ? clamp((30 - Number(stock.pe)) / 20, 0, 1) * 15 : 0,
-      pb: Number(stock.pb) > 0 ? clamp((4 - Number(stock.pb)) / 3, 0, 1) * 10 : 0,
-      eps: Number(stock.eps) > 0 ? 20 : 0,
-      rv: finite(stock.ry) ? clamp(Number(stock.ry), 0, 30) / 30 * 25 : 0,
-      dv: finite(stock.dy) ? clamp(Number(stock.dy), 0, 6) / 6 * 15 : 0,
-      lq: finite(stock.vol) ? clamp(Number(stock.vol) / 2000000, 0, 1) * 15 : 0
+      pe: pe !== null && pe > 0 ? clamp((30 - pe) / 20, 0, 1) * 15 : 0,
+      pb: pb !== null && pb > 0 ? clamp((4 - pb) / 3, 0, 1) * 10 : 0,
+      eps: eps !== null && eps > 0 ? 20 : 0,
+      rv: ry !== null ? clamp(ry, 0, 30) / 30 * 25 : 0,
+      dv: dy !== null ? clamp(dy, 0, 6) / 6 * 15 : 0,
+      lq: vol !== null ? clamp(vol / 2000000, 0, 1) * 15 : 0
     };
     return {
-      have: ["pe", "pb", "eps", "ry", "dy", "vol"].filter(key => finite(stock[key])).length,
+      have: [pe, pb, eps, ry, dy, vol].filter(value => value !== null).length,
       p,
       t: p.pe + p.pb + p.eps + p.rv + p.dv + p.lq
     };
   }
 
-  const api = { isComplete, score };
+  const api = {
+    validDate, validTaiwanMonth, validTaiwanFiscalPeriod,
+    hasMatchingQuoteValuationDate, hasValidSnapshotDates,
+    hasValidFinancialPeriods, hasValidNumbers, isComplete, score
+  };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.ResearchScoring = api;
 })(typeof globalThis !== "undefined" ? globalThis : this);

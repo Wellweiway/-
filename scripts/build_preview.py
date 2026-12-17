@@ -27,6 +27,7 @@ PREVIEW_GUIDANCE = (
 REQUIRED_FILES = (
     "index.html",
     "sw.js",
+    "numeric-values.js",
     "costs.js",
     "holdings-risk.js",
     "market-overview.js",

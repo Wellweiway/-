@@ -144,6 +144,7 @@ async function main() {
   assert.ok(shell.addedPaths.includes("./index.html"));
   assert.ok(shell.addedPaths.includes("./manifest.json"));
   assert.ok(shell.addedPaths.includes("./technical-indicators.js"));
+  assert.ok(shell.addedPaths.includes("./numeric-values.js"));
   assert.ok(shell.addedPaths.includes("./public-data-snapshot.js"));
   assert.ok(shell.addedPaths.includes("./market-overview.js"));
   assert.ok(!shell.addedPaths.some(item => item.includes("data/latest/")));

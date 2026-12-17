@@ -69,6 +69,7 @@ def main() -> None:
 <head><title>Preview test</title></head>
 <body>
 <p>{SYNC_GUIDANCE}</p>
+<script src="numeric-values.js"></script>
 <script src="costs.js"></script>
 <script src="holdings-risk.js"></script>
 <script src="market-overview.js"></script>
@@ -87,6 +88,7 @@ def main() -> None:
 """
         write(source / "index.html", html)
         for name in (
+            "numeric-values.js",
             "costs.js",
             "holdings-risk.js",
             "market-overview.js",
@@ -126,6 +128,7 @@ def main() -> None:
 
         preview_html = (output / "index.html").read_text(encoding="utf-8")
         assert (output / "sw.js").is_file()
+        assert (output / "numeric-values.js").is_file()
         assert PREVIEW_GUIDANCE in preview_html
         assert "safePreviewBanner" in preview_html
         assert 'name="robots" content="noindex,nofollow"' in preview_html

@@ -5,7 +5,7 @@ const PUBLIC_DATA_CACHE_NAME = "taiwan-stock-public-data-v1";
 const SHELL_PATHS = [
   "./", "./index.html", "./manifest.json",
   "./icon-180.png", "./icon-192.png", "./icon-512.png",
-  "./costs.js", "./holdings-risk.js", "./research-scoring.js",
+  "./numeric-values.js", "./costs.js", "./holdings-risk.js", "./research-scoring.js",
   "./technical-indicators.js", "./r2-history.js",
   "./portfolio-data-status.js", "./public-data-snapshot.js", "./market-overview.js", "./holdings-image-import.js",
   "./holdings-management.js"
