@@ -112,6 +112,31 @@ function main() {
   assert.equal(StockScreener.validFiscalPeriod("115年第5季"), false);
   assert.equal(StockScreener.quoteIsFresh("2026-12-01", now, 5), false);
 
+
+  const presetCriteria = {
+    market: "上市", industry: "半導體業", sortBy: "growth",
+    maxPe: 25, maxPb: null, minEps: 5,
+    minRevenueGrowth: 10, minDividendYield: null, minVolume: 1000000
+  };
+  const saved = StockScreener.savePreset([], "成長型半導體", presetCriteria, "sc_growth");
+  assert.equal(saved.ok, true);
+  assert.equal(StockScreener.validatePresets(saved.presets), true);
+  assert.equal(saved.preset.criteria.market, "上市");
+  assert.equal(StockScreener.savePreset(saved.presets, "成長型半導體", presetCriteria, "sc_duplicate").ok, false,
+    "preset names must be unique");
+  assert.equal(StockScreener.savePreset(saved.presets, "另一組", presetCriteria, "sc_growth").ok, false,
+    "preset IDs must be unique");
+  assert.equal(StockScreener.savePreset([], "  ", presetCriteria, "sc_blank").ok, false);
+  assert.equal(StockScreener.savePreset([], "條件", { ...presetCriteria, maxPe: 0 }, "sc_invalid").ok, false);
+  assert.equal(StockScreener.validatePresets([
+    saved.preset, { ...saved.preset, id: "sc_second", name: "成長型半導體" }
+  ]), false, "duplicate preset names invalidate imported backups");
+  assert.equal(StockScreener.validatePresets(Array(51).fill(saved.preset)), false);
+  const removedPreset = StockScreener.removePreset(saved.presets, "sc_growth");
+  assert.equal(removedPreset.ok, true);
+  assert.equal(removedPreset.presets.length, 0);
+  assert.equal(StockScreener.removePreset([], "missing").ok, false);
+
   const before = JSON.stringify(stocks);
   StockScreener.runScreener(stocks, { minEps: 0 });
   assert.equal(JSON.stringify(stocks), before, "screener must not mutate source stock objects");
