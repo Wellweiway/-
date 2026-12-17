@@ -104,6 +104,17 @@ function validHoldingRecord(item) {
     validStockCode(item.code) && positiveSafeInteger(item.sh) && finitePositive(item.avg);
 }
 
+function isPortfolioStorageKey(key) {
+  return key === "hd" || key === "wl" || key === "tg";
+}
+
+function validPortfolioStorageValue(key, value) {
+  if (key === "hd") return Array.isArray(value) && value.every(validHoldingRecord);
+  if (key === "wl") return Array.isArray(value) && value.every(validStockCode);
+  if (key === "tg") return validTargetMap(value);
+  return true;
+}
+
 function validTargetMap(targets) {
   if (!targets || typeof targets !== "object" || Array.isArray(targets)) return false;
   return Object.keys(targets).every(code => {
@@ -241,6 +252,7 @@ function backupSnapshotRestoreValues(backup) {
 const HoldingsManagement = {
   updateHolding, removeHolding, writeStorageAtomically,
   validateBackup, validHoldingRecord, validTargetMap,
+  isPortfolioStorageKey, validPortfolioStorageValue,
   validSyncPayload, readSyncPayloadFromStorage, validateConflictBackup, validateAccountSwitchBackup,
   backupPortfolioRestoreValues, backupSnapshotRestoreValues
 };
