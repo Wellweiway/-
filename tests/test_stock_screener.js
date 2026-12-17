@@ -65,6 +65,53 @@ function main() {
   assert.equal(StockScreener.numeric(""), null);
   assert.equal(StockScreener.normalizeCriteria({ maxPe: "1,2" }).errors.length > 0, true);
 
+
+  const now = Date.parse("2026-12-17T06:00:00.000Z");
+  const expectedPeriods = {
+    "上市": { revenueMonth: "11510", fiscalPeriod: "115年第3季" },
+    "上櫃": { revenueMonth: "11510", fiscalPeriod: "115年第3季" }
+  };
+  const strictUniverse = stocks.map(stock => ({
+    ...stock, pd: "2026-12-17", vd: "2026-12-17",
+    rm: "11510", rd: "2026-11-17",
+    ep: "115年第3季", ed: "2026-11-24"
+  }));
+  const strictOptions = {
+    validatePeriods: true, expectedPeriods, now, maxAgeDays: 5
+  };
+  const strictFiltered = StockScreener.runScreener(strictUniverse, {
+    market: "上市", maxPe: 25, minEps: 10,
+    minRevenueGrowth: 15, minDividendYield: 2, sortBy: "growth"
+  }, 100, strictOptions);
+  assert.deepEqual(strictFiltered.results.map(stock => stock.code), ["2454", "2330"]);
+  assert.equal(strictFiltered.excludedInconsistent, 0);
+
+  const inconsistentUniverse = [
+    { ...strictUniverse[0], code: "9901", vd: "2026-12-16" },
+    { ...strictUniverse[0], code: "9902", rm: "11509" },
+    { ...strictUniverse[0], code: "9903", ep: "115年第2季" },
+    { ...strictUniverse[0], code: "9904", pd: "2026-12-01", vd: "2026-12-01" },
+    { ...strictUniverse[0], code: "9905", pd: "2026-12-18", vd: "2026-12-18" }
+  ];
+  const inconsistentResult = StockScreener.runScreener(inconsistentUniverse, {
+    minEps: 0, minRevenueGrowth: -100, minDividendYield: 0, sortBy: "volume"
+  }, 100, strictOptions);
+  assert.equal(inconsistentResult.totalMatches, 0);
+  assert.equal(inconsistentResult.excludedInconsistent, 5);
+  assert.equal(inconsistentResult.inconsistent.valuationDate, 1);
+  assert.equal(inconsistentResult.inconsistent.revenuePeriod, 1);
+  assert.equal(inconsistentResult.inconsistent.fiscalPeriod, 1);
+  assert.equal(inconsistentResult.inconsistent.quoteDate, 2);
+
+  const invalidDateResult = StockScreener.runScreener([
+    { ...strictUniverse[0], pd: "2026-02-30", vd: "2026-02-30" }
+  ], {}, 100, strictOptions);
+  assert.equal(invalidDateResult.excludedInconsistent, 1);
+  assert.equal(StockScreener.validDate("2026-02-30"), false);
+  assert.equal(StockScreener.validRevenueMonth("11513"), false);
+  assert.equal(StockScreener.validFiscalPeriod("115年第5季"), false);
+  assert.equal(StockScreener.quoteIsFresh("2026-12-01", now, 5), false);
+
   const before = JSON.stringify(stocks);
   StockScreener.runScreener(stocks, { minEps: 0 });
   assert.equal(JSON.stringify(stocks), before, "screener must not mutate source stock objects");
