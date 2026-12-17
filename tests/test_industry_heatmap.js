@@ -36,6 +36,16 @@ function main() {
   assert.equal(otc.groups[0].unchanged, 1);
   assert.equal(otc.groups[0].declines, 1);
 
+  const nullOptions = IndustryHeatmap.aggregate(stocks, "上市", null);
+  assert.equal(nullOptions.ok, true, "non-object optional settings should safely use defaults");
+
+  const overflow = IndustryHeatmap.aggregate([
+    { code: "9", mk: "上市", ind: "X", close: Number.MAX_VALUE, chg: -Number.MAX_VALUE, pd: "2026-12-17" }
+  ], "上市", { now });
+  assert.equal(overflow.ok, true);
+  assert.equal(overflow.eligibleStocks, 0, "overflowed previous closes must be excluded");
+  assert.equal(overflow.excludedMissing, 1);
+
   const mixed = IndustryHeatmap.aggregate([
     { code: "1", mk: "上市", ind: "A", close: 10, chg: 1, pd: "2026-12-16" },
     { code: "2", mk: "上市", ind: "B", close: 10, chg: 1, pd: "2026-12-17" }
