@@ -11,6 +11,59 @@
     return Number.isFinite(result) ? result : null;
   }
 
+  function validDate(value) {
+    if (typeof value !== "string" || !/^\\d{4}-\\d{2}-\\d{2}$/.test(value)) return false;
+    const parsed = new Date(value + "T00:00:00Z");
+    return Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
+  }
+
+  function validRevenueMonth(value) {
+    return typeof value === "string" && /^\\d{2,3}(0[1-9]|1[0-2])$/.test(value) &&
+      Number(value.slice(0, -2)) > 0;
+  }
+
+  function validFiscalPeriod(value) {
+    return typeof value === "string" && /^\\d{2,3}年第[1-4]季$/.test(value);
+  }
+
+  function quoteIsFresh(value, now, maxAgeDays) {
+    if (!validDate(value)) return false;
+    const [year, month, day] = value.split("-").map(Number);
+    const date = Date.UTC(year, month - 1, day);
+    const current = new Date(now + 8 * 60 * 60 * 1000);
+    const today = Date.UTC(current.getUTCFullYear(), current.getUTCMonth(), current.getUTCDate());
+    const age = Math.floor((today - date) / 86400000);
+    return age >= 0 && age <= maxAgeDays;
+  }
+
+  function qualityReason(stock, criteria, options, now, maxAgeDays) {
+    if (options.validatePeriods !== true) return null;
+    if (!quoteIsFresh(stock.pd, now, maxAgeDays)) return "quoteDate";
+
+    const usesValuation = criteria.maxPe !== null || criteria.maxPb !== null ||
+      criteria.minDividendYield !== null || criteria.sortBy === "pe" || criteria.sortBy === "yield";
+    if (usesValuation && (!validDate(stock.vd) || stock.vd !== stock.pd)) {
+      return "valuationDate";
+    }
+
+    const expected = options.expectedPeriods && options.expectedPeriods[stock.mk];
+    const usesRevenue = criteria.minRevenueGrowth !== null || criteria.sortBy === "growth";
+    if (usesRevenue && (
+      !validRevenueMonth(stock.rm) || !validDate(stock.rd) ||
+      !expected || !validRevenueMonth(expected.revenueMonth) ||
+      stock.rm !== expected.revenueMonth
+    )) return "revenuePeriod";
+
+    const usesEps = criteria.minEps !== null;
+    if (usesEps && (
+      !validFiscalPeriod(stock.ep) || !validDate(stock.ed) ||
+      !expected || !validFiscalPeriod(expected.fiscalPeriod) ||
+      stock.ep !== expected.fiscalPeriod
+    )) return "fiscalPeriod";
+
+    return null;
+  }
+
   function threshold(value, name, rule, errors) {
     if (value === null || value === undefined || value === "") return null;
     const result = numeric(value);
@@ -47,7 +100,7 @@
     return { criteria, errors };
   }
 
-  function runScreener(stocks, input, limit = 100) {
+  function runScreener(stocks, input, limit = 100, options = {}) {
     if (!Array.isArray(stocks)) {
       return { ok: false, errors: ["股票資料格式無效。"], results: [], totalMatches: 0, scanned: 0, missing: {} };
     }
@@ -61,10 +114,16 @@
     }
 
     const criteria = normalized.criteria;
+    options = options && typeof options === "object" && !Array.isArray(options) ? options : {};
+    const now = Number.isFinite(options.now) ? options.now : Date.now();
+    const maxAgeDays = Number.isFinite(options.maxAgeDays) && options.maxAgeDays >= 0 &&
+      options.maxAgeDays <= 31 ? options.maxAgeDays : 5;
     const missing = {};
+    const inconsistent = {};
     const candidates = [];
     let scanned = 0;
     let excludedMissing = 0;
+    let excludedInconsistent = 0;
 
     const conditions = [
       ["maxPe", "pe", value => value > 0 && value <= criteria.maxPe],
@@ -80,6 +139,13 @@
       if (criteria.market !== "all" && stock.mk !== criteria.market) return;
       if (criteria.industry !== "all" && stock.ind !== criteria.industry) return;
       scanned += 1;
+
+      const reason = qualityReason(stock, criteria, options, now, maxAgeDays);
+      if (reason) {
+        inconsistent[reason] = (inconsistent[reason] || 0) + 1;
+        excludedInconsistent += 1;
+        return;
+      }
 
       let eligible = true;
       let missingThisStock = false;
@@ -122,11 +188,13 @@
       totalMatches: candidates.length,
       scanned,
       excludedMissing,
+      excludedInconsistent,
+      inconsistent,
       missing
     };
   }
 
-  const api = { numeric, normalizeCriteria, runScreener };
+  const api = { numeric, validDate, validRevenueMonth, validFiscalPeriod, quoteIsFresh, normalizeCriteria, runScreener };
   root.StockScreener = api;
   if (typeof module !== "undefined" && module.exports) module.exports = api;
 })(typeof window !== "undefined" ? window : globalThis);
