@@ -142,5 +142,46 @@ function positionSizing(input, costs) {
   };
 }
 
-const HoldingsRisk = { marketValue, concentrationReduction, positionSizing };
+
+function dailyChangeTotal(positions) {
+  if (!Array.isArray(positions)) return { valid: false, value: null };
+  let total = 0;
+  for (const position of positions) {
+    const shares = numericInput(position && position.shares);
+    const change = numericInput(position && position.change);
+    if (shares === null || !Number.isSafeInteger(shares) || shares <= 0 ||
+        change === null) {
+      return { valid: false, value: null };
+    }
+    total += shares * change;
+    if (!Number.isFinite(total)) return { valid: false, value: null };
+  }
+  return { valid: true, value: total };
+}
+
+function weightedDividendYield(positions) {
+  if (!Array.isArray(positions)) return { valid: false, value: null };
+  let weightedTotal = 0;
+  let eligibleValue = 0;
+  for (const position of positions) {
+    if (position && position.etf === true) continue;
+    const value = numericInput(position && position.marketValue);
+    const yieldPct = numericInput(position && position.yieldPct);
+    if (value === null || value <= 0 || yieldPct === null || yieldPct < 0) {
+      return { valid: false, value: null };
+    }
+    weightedTotal += value * yieldPct;
+    eligibleValue += value;
+    if (!Number.isFinite(weightedTotal) || !Number.isFinite(eligibleValue)) {
+      return { valid: false, value: null };
+    }
+  }
+  if (eligibleValue === 0) return { valid: true, value: null };
+  const result = weightedTotal / eligibleValue;
+  return Number.isFinite(result)
+    ? { valid: true, value: result }
+    : { valid: false, value: null };
+}
+
+const HoldingsRisk = { marketValue, concentrationReduction, positionSizing, dailyChangeTotal, weightedDividendYield };
 if (typeof module !== "undefined") module.exports = HoldingsRisk;
