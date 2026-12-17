@@ -9,7 +9,7 @@ function trade(buy,sell,sh,p){
  return {ba,bf,bc,sa,sf,st,net,pnl:net-bc,ret:bc>0?(net-bc)/bc:0};
 }
 function size(o,p){
- let c=Math.min(o.invest/o.buy,o.maxLoss/(o.buy-o.stop));
+ let c=Math.min(o.invest/o.buy,o.capital/o.buy,o.maxLoss/(o.buy-o.stop));
  if(o.maxPct)c=Math.min(c,o.capital*o.maxPct/100/o.buy);
  c=Math.floor(c/o.unit)*o.unit;
  const cap=o.maxPct?o.capital*o.maxPct/100:Infinity;
