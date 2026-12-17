@@ -720,6 +720,21 @@ async function testAuthObserverFailurePausesSyncAndReconnectsWithoutDuplicateLis
   assert.equal(h.writes.length, 0,
     "observer failure must never trigger an automatic cloud write");
 
+  // Browser and local-data events must not resurrect controls tied to the
+  // cached auth.currentUser after the observer has been detached.
+  h.emitOffline();
+  assert.ok(h.findButton(h.authArea, "重新連線"));
+  assert.equal(h.findButton(h.authArea, "重新比較雲端資料"), null);
+  h.emitOnline();
+  assert.ok(h.findButton(h.authArea, "重新連線"));
+  assert.equal(h.findButton(h.authArea, "重新比較雲端資料"), null);
+  h.emitStorageEvent("hd");
+  assert.ok(h.findButton(h.authArea, "重新連線"));
+  assert.equal(h.findButton(h.authArea, "重新比較雲端資料"), null);
+  h.emitLocalSyncDataChanged();
+  assert.ok(h.findButton(h.authArea, "重新連線"));
+  assert.equal(h.findButton(h.authArea, "重新比較雲端資料"), null);
+
   const reconnect = h.findButton(h.authArea, "重新連線");
   assert.ok(reconnect);
   await reconnect.click();
