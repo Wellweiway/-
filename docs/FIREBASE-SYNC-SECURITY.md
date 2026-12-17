@@ -32,6 +32,8 @@ Client-side deletion of `appData` is denied. The app has no cloud-delete feature
 - Cloud writes use a Firestore transaction that checks the cloud snapshot and re-reads localStorage before writing.
 - A cross-tab localStorage event pauses stale sync UI; conflict actions re-check local data before acting.
 - Loading cloud data verifies the cloud version and uses rollback-protected local multi-key writes.
+- If a transaction fails with an ambiguous network result, the app performs a read-only cloud check before reporting the outcome. A matching cloud payload confirms the write; a different payload returns to conflict resolution; an unavailable read keeps both copies and requires an explicit re-comparison. It never blindly resends the write.
+- Browser offline / online events pause cloud readiness. Returning online only offers the explicit re-comparison action; it does not trigger automatic upload or overwrite.
 
 ## Verification
 
