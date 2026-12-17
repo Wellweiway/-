@@ -87,11 +87,23 @@ function concentrationReduction(input) {
   };
 }
 
+function CostsParamsValid(params) {
+  return !!params && [params.rate, params.disc, params.minFee, params.tax].every(value =>
+    typeof value === "number" && Number.isFinite(value) && value >= 0
+  );
+}
+
 function positionSizing(input, costs) {
   const buy = numericInput(input && input.buy);
   const stop = numericInput(input && input.stop);
   const mode = input && input.mode;
-  const params = input && input.params;
+  const rawParams = input && input.params;
+  const params = rawParams && {
+    rate: numericInput(rawParams.rate),
+    disc: numericInput(rawParams.disc),
+    minFee: numericInput(rawParams.minFee),
+    tax: numericInput(rawParams.tax)
+  };
   const rawMaxPct = input && input.maxPct;
   const maxPct = rawMaxPct == null || rawMaxPct === ""
     ? 0
@@ -108,8 +120,8 @@ function positionSizing(input, costs) {
   if (!costs || typeof costs.size !== "function" ||
       ![base.invest, base.capital, base.maxLoss, base.maxPct, buy, stop].every(Number.isFinite) ||
       base.invest <= 0 || base.capital <= 0 || base.maxLoss <= 0 ||
-      base.maxPct < 0 || base.maxPct > 100 || buy <= stop || stop <= 0 ||
-      !params || !["auto", "1000", "1"].includes(mode)) {
+      base.maxPct < 0 || base.maxPct > 100 || buy < 0.01 || stop < 0.01 ||
+      buy <= stop || !CostsParamsValid(params) || !["auto", "1000", "1"].includes(mode)) {
     return { shares: 0, unit: mode === "1000" ? 1000 : 1, riskLimited: false, valid: false };
   }
 
