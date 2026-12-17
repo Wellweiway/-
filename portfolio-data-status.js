@@ -23,14 +23,26 @@ function formatTimestamp(value) {
   return new Date(timestamp).toLocaleString("zh-TW", { hour12: false });
 }
 
-function classifyDate(value, now, maxAgeDays) {
-  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return "unknown";
+function validCalendarDate(value) {
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
   const [year, month, day] = value.split("-").map(Number);
   const target = Date.UTC(year, month - 1, day);
   const targetCheck = new Date(target);
-  if (targetCheck.getUTCFullYear() !== year ||
-      targetCheck.getUTCMonth() !== month - 1 ||
-      targetCheck.getUTCDate() !== day) return "unknown";
+  return targetCheck.getUTCFullYear() === year &&
+    targetCheck.getUTCMonth() === month - 1 &&
+    targetCheck.getUTCDate() === day;
+}
+
+function compareDates(values) {
+  if (!Array.isArray(values) || values.length === 0 ||
+      !values.every(validCalendarDate)) return "unknown";
+  return new Set(values).size === 1 ? "same" : "mixed";
+}
+
+function classifyDate(value, now, maxAgeDays) {
+  if (!validCalendarDate(value)) return "unknown";
+  const [year, month, day] = value.split("-").map(Number);
+  const target = Date.UTC(year, month - 1, day);
 
   const current = Number.isFinite(Number(now)) ? Number(now) : Date.now();
   // Convert the current instant to a Taiwan calendar date (UTC+8) before
@@ -59,5 +71,5 @@ function latestDate(values) {
   return valid.length ? valid[valid.length - 1] : null;
 }
 
-const PortfolioDataStatus = { parseTimestamp, classifyTimestamp, formatTimestamp, classifyDate, isFreshEnoughForRisk, latestDate };
+const PortfolioDataStatus = { parseTimestamp, classifyTimestamp, formatTimestamp, validCalendarDate, compareDates, classifyDate, isFreshEnoughForRisk, latestDate };
 if (typeof module !== "undefined") module.exports = PortfolioDataStatus;

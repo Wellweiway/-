@@ -108,9 +108,12 @@ function validTargetMap(targets) {
   if (!targets || typeof targets !== "object" || Array.isArray(targets)) return false;
   return Object.keys(targets).every(code => {
     const item = targets[code];
-    return validStockCode(code) && !!item && typeof item === "object" && !Array.isArray(item) &&
-      (item.t == null || finitePositive(item.t)) &&
-      (item.s == null || finitePositive(item.s));
+    if (!validStockCode(code) || !item || typeof item !== "object" || Array.isArray(item) ||
+        (item.t != null && !finitePositive(item.t)) ||
+        (item.s != null && !finitePositive(item.s))) return false;
+    const target = item.t == null ? null : numericValue(item.t);
+    const stop = item.s == null ? null : numericValue(item.s);
+    return target === null || stop === null || target > stop;
   });
 }
 

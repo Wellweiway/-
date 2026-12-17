@@ -108,6 +108,10 @@ assert.equal(HoldingsManagement.validateBackup({
   v: 1, wl: ["2317"], hd: [{ code: "2330", sh: "100", avg: "950.5" }],
   tg: { "2330": { t: "1200", s: null } }
 }), true, "valid legacy numeric strings remain restorable");
+assert.equal(HoldingsManagement.validateBackup({
+  v: 1, wl: ["2317"], hd: [{ code: "2330", sh: 100, avg: 950 }],
+  tg: { "2330": { t: "1200", s: "900" } }
+}), true, "valid target must remain above stop even when backup values are numeric strings");
 for (const invalidBackup of [
   { ...validBackup, hd: [{ code: "2330", sh: "1e309", avg: 950 }] },
   { ...validBackup, hd: [{ code: "2330", sh: 100, avg: "Infinity" }] },
@@ -115,6 +119,7 @@ for (const invalidBackup of [
   { ...validBackup, tg: { "2330": { t: "1e309", s: 900 } } },
   { ...validBackup, tg: { "2330": { t: 1200, s: "Infinity" } } },
   { ...validBackup, tg: { "2330": { t: true, s: null } } },
+  { ...validBackup, tg: { "2330": { t: 900, s: 1000 } } },
   { ...validBackup, tg: { "2330": [] } },
   { ...validBackup, wl: ["2330", ""] },
   { ...validBackup, hd: [{ code: "2330", sh: 1.5, avg: 950 }] }

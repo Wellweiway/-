@@ -636,7 +636,8 @@ function rh(){DATA_REFRESH.lastAnalysisAt=new Date().toISOString();renderPortfol
  const th=N($('th').value)||0,hi=[];
  // Missing, stale, or unknown close dates make the portfolio price basis unreliable.
  // Keep approximate values visible, but suppress actionable risk calculations.
- const hasUnreliablePriceHolding=h.some(x=>{
+ const hasMixedPriceDates=PortfolioDataStatus.compareDates(h.map(x=>S[x.code]&&S[x.code].pd))==='mixed';
+ const hasUnreliablePriceHolding=hasMixedPriceDates||h.some(x=>{
   const stock=S[x.code];
   return !stock||!(stock.close>0)||!PortfolioDataStatus.isFreshEnoughForRisk(stock.pd,Date.now(),5);
  });
@@ -649,7 +650,7 @@ function rh(){DATA_REFRESH.lastAnalysisAt=new Date().toISOString();renderPortfol
   if(!hasUnreliablePriceHolding&&th>0&&p.pct>th)hi.push(`⚠ ${p.name}（${p.code}）合併多筆庫存後占 ${f(p.pct,1)}%，超過你設定的 ${f(th,0)}%`);
  });
  const concentration=[];
- if(hasUnreliablePriceHolding)concentration.push('部分持股缺少有效行情，或最新收盤日期已超過 5 個日曆日／日期不明；持股市值可能不完整或過時。為避免舊價格造成誤判，暫停集中度警示及減碼股數試算。');
+ if(hasUnreliablePriceHolding)concentration.push('部分持股缺少有效行情、收盤資料過期／日期不明，或上市與上櫃持股行情日期不同；持股市值或組合基準可能不一致。為避免跨日或舊價格造成誤判，暫停集中度警示及減碼股數試算。');
  else if(th>0&&th<100)Object.values(byCode).forEach(p=>{
   const calc=HoldingsRisk.concentrationReduction({positionValue:p.value,portfolioValue:mv,price:p.price,shares:p.shares,thresholdPct:th});
   if(calc.valid&&calc.sharesToReduce>0){
@@ -666,9 +667,9 @@ function rh(){DATA_REFRESH.lastAnalysisAt=new Date().toISOString();renderPortfol
  <div class="hb">${cell('均價',f(o.x.avg,2))}${cell('市值',f(o.marketValue))}${cell(hasUnreliablePriceHolding?'占比（舊價暫估）':'占比',f(o.sh,1)+'%')}${cell(ut?'目標(自訂)':'目標(規則)',f(tg,2))}${cell(us?'停損(自訂)':'停損(規則)',f(sp,2))}${cell('成本',f(t.bc))}${cell('預估報酬·達標',(a>0?'+':'')+f(a,1)+'%','up')}${cell('預估報酬·停損',f(b,1)+'%','dn')}<div><span>預估達標日期</span><b>無法預估</b><span>檢視日 ${rvd()}</span></div></div>
  ${fvh(s)}${trh(s)}<div class="acts"><a class="lk" style="margin-left:0" onclick="setTP('${s.code}')">自訂目標/停損</a><a class="lk" onclick="pick('${s.code}')">加碼/重新試算</a><a class="lk" onclick="editHold(${o.i})">修改股數/均價</a><a class="lk" onclick="del(${o.i})">刪除這筆</a></div></div>`});
  const e=(id,v,k)=>{$(id).textContent=v;if(k!=null)$(id).className='big2 '+k};
- e('d1',L.length?(hasUnreliablePriceHolding?'資料過期':(d1>0?'+':'')+f(d1)):'—',hasUnreliablePriceHolding?'':cc(d1));$('d1p').textContent=L.length?(hasUnreliablePriceHolding?'至少一檔持股的收盤資料過期或日期不明，暫停顯示單日損益。':(mv-d1>0?f(d1/(mv-d1)*100,2)+'%(收盤價較昨收)':'')):'';
- e('d2',L.length?(tn>0?'+':'')+f(tn):'—',cc(tn));$('d2p').textContent=L.length&&tc>0?(hasUnreliablePriceHolding?'舊收盤價估算；至少一檔持股行情過期或日期未知。':f(tn/tc*100,2)+'%'):'';
- e('tv',L.length?f(mv):'—');e('tc',L.length?f(tc):'—');
+ e('d1',L.length?(hasMixedPriceDates?'資料日期不同':hasUnreliablePriceHolding?'資料過期':(d1>0?'+':'')+f(d1)):'—',hasUnreliablePriceHolding?'':cc(d1));$('d1p').textContent=L.length?(hasMixedPriceDates?'上市與上櫃持股行情日期不同，暫停跨日加總單日損益。':hasUnreliablePriceHolding?'至少一檔持股的收盤資料過期或日期不明，暫停顯示單日損益。':(mv-d1>0?f(d1/(mv-d1)*100,2)+'%(收盤價較昨收)':'')):'';
+ e('d2',L.length?(hasMixedPriceDates?'資料日期不同':(tn>0?'+':'')+f(tn)):'—',hasMixedPriceDates?'':cc(tn));$('d2p').textContent=L.length&&tc>0?(hasMixedPriceDates?'上市與上櫃持股行情日期不同，暫停跨日組合損益判讀。':hasUnreliablePriceHolding?'舊收盤價估算；至少一檔持股行情過期或日期未知。':f(tn/tc*100,2)+'%') :'';
+ e('tv',L.length?(hasMixedPriceDates?'資料日期不同':f(mv)):'—');e('tc',L.length?f(tc):'—');
  $('tp').innerHTML=L.length?'最近一日損益=(收盤價−昨收)×股數,收盤後資料,不含當天新買的股數與費用。累積損益已扣估算的買賣手續費與證交稅(0.3%、ETF 0.1%,假設值)。':'還沒有持股,請在下方新增。';
  $('riskAlerts').innerHTML=(hi.concat(bad.length?['⚠ 持有處置/注意股:'+bad.join('、')]:[]).concat(review,concentration)).map(x=>`<div class="w" style="margin:6px 0">${x}</div>`).join('')+(th>0&&th<100?'<div class="mu" style="margin-top:8px">減碼股數以目前收盤價及你設定的單檔占比門檻計算；會先合併同代號的多筆庫存，並以持股市值（不含現金）作為占比母數；減碼後以剩餘持股市值計算。未計價差、手續費、稅費與市場衝擊；不代表應該賣出。</div>':'')||`<div class="mu">${L.length?'目前沒有觸發提醒。':'新增持股後才會檢查。'}</div>`;
  cur={mv:mv,wy:wv>0?ws/wv:null};$('hl').innerHTML=html?`<div class="card"><h2>庫存(${L.length} 檔)</h2>${html}<div class="mu">目標與停損預設用「規則」:依你在「分析」頁選的持有時間與風險偏好,以持股成交均價為基準算出(停損距離固定%,目標=風險報酬1:2),是風險管理規則,<b>不是對行情的預測</b>。達標/停損報酬是已扣估算費稅的情境數字,不是預估會發生。無法預測達標日期,所以改顯示檢視日(持有期結束日)。</div></div>`:'';rdv()}

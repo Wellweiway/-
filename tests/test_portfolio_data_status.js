@@ -22,6 +22,15 @@ assert.equal(PortfolioDataStatus.isFreshEnoughForRisk("2026-12-09", now), false,
 assert.equal(PortfolioDataStatus.isFreshEnoughForRisk("2026-12-16", now), false, "future close date is not trusted");
 assert.equal(PortfolioDataStatus.isFreshEnoughForRisk(null, now), false, "unknown close date is not trusted");
 assert.equal(PortfolioDataStatus.latestDate(["2026-12-01", "2026-12-10", "invalid"]), "2026-12-10");
+assert.equal(PortfolioDataStatus.compareDates(["2026-12-16"]), "same",
+  "a single holding has a consistent quote date");
+assert.equal(PortfolioDataStatus.compareDates(["2026-12-16", "2026-12-16"]), "same");
+assert.equal(PortfolioDataStatus.compareDates(["2026-12-16", "2026-12-15"]), "mixed",
+  "TWSE/TPEx prices from different dates must be treated as mixed");
+assert.equal(PortfolioDataStatus.compareDates(["2026-12-16", null]), "unknown",
+  "an unknown holding date must not be called consistent");
+assert.equal(PortfolioDataStatus.compareDates(["2026-02-30", "2026-02-30"]), "unknown");
+assert.equal(PortfolioDataStatus.compareDates([]), "unknown");
 const taiwanMidnight = Date.parse("2026-12-15T16:00:00Z"); // 2026-12-16 00:00 in Taiwan
 assert.equal(PortfolioDataStatus.classifyDate("2026-12-10", taiwanMidnight, 5), "stale",
   "six Taiwan calendar days old must be stale at Taiwan midnight");
