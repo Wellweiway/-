@@ -117,15 +117,46 @@ function validTargetMap(targets) {
   });
 }
 
+function validSyncPayload(payload) {
+  return !!payload && typeof payload === "object" && !Array.isArray(payload) &&
+    Array.isArray(payload.hd) && payload.hd.every(validHoldingRecord) &&
+    Array.isArray(payload.wl) && payload.wl.every(validStockCode) &&
+    validTargetMap(payload.tg);
+}
+
+function validBackupTimestamp(value) {
+  return typeof value === "string" && Number.isFinite(Date.parse(value));
+}
+
+function validateConflictBackup(backup) {
+  return !!backup && typeof backup === "object" && !Array.isArray(backup) &&
+    validBackupTimestamp(backup.savedAt) &&
+    validSyncPayload(backup.local) && validSyncPayload(backup.cloud);
+}
+
+function validateAccountSwitchBackup(backup) {
+  return !!backup && typeof backup === "object" && !Array.isArray(backup) &&
+    validBackupTimestamp(backup.savedAt) &&
+    (backup.previousUid === null ||
+      (typeof backup.previousUid === "string" && backup.previousUid.length > 0)) &&
+    typeof backup.previousAccountWasAnonymous === "boolean" &&
+    validSyncPayload(backup.local);
+}
+
 function validateBackup(backup) {
   return !!backup && typeof backup === "object" && !Array.isArray(backup) &&
     backup.v === 1 && Array.isArray(backup.wl) && backup.wl.every(validStockCode) &&
     Array.isArray(backup.hd) && backup.hd.every(validHoldingRecord) &&
-    (backup.tg === undefined || validTargetMap(backup.tg));
+    (backup.tg === undefined || validTargetMap(backup.tg)) &&
+    (backup.syncConflictBackup === undefined || backup.syncConflictBackup === null ||
+      validateConflictBackup(backup.syncConflictBackup)) &&
+    (backup.preGoogleLoginBackup === undefined || backup.preGoogleLoginBackup === null ||
+      validateAccountSwitchBackup(backup.preGoogleLoginBackup));
 }
 
 const HoldingsManagement = {
   updateHolding, removeHolding, writeStorageAtomically,
-  validateBackup, validHoldingRecord, validTargetMap
+  validateBackup, validHoldingRecord, validTargetMap,
+  validSyncPayload, validateConflictBackup, validateAccountSwitchBackup
 };
 if (typeof module !== "undefined") module.exports = HoldingsManagement;
