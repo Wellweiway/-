@@ -134,6 +134,25 @@ const accountSwitchBackup = {
 };
 assert.equal(HoldingsManagement.validateConflictBackup(syncConflictBackup), true);
 assert.equal(HoldingsManagement.validateAccountSwitchBackup(accountSwitchBackup), true);
+assert.deepEqual(HoldingsManagement.backupSnapshotRestoreValues({}), {},
+  "legacy backups without nested snapshot fields must preserve existing device-local recovery snapshots");
+assert.deepEqual(HoldingsManagement.backupSnapshotRestoreValues({
+  syncConflictBackup: null,
+  preGoogleLoginBackup: null
+}), {
+  "stockAppState.syncConflictBackup.v1": null,
+  "stockAppState.preGoogleLoginBackup.v1": null
+}, "explicit null fields in a new backup must clear stale snapshots from the destination device");
+assert.deepEqual(HoldingsManagement.backupSnapshotRestoreValues({
+  syncConflictBackup,
+  preGoogleLoginBackup: accountSwitchBackup
+}), {
+  "stockAppState.syncConflictBackup.v1": syncConflictBackup,
+  "stockAppState.preGoogleLoginBackup.v1": accountSwitchBackup
+}, "valid nested snapshots must be restored with their exact values");
+assert.throws(() => HoldingsManagement.backupSnapshotRestoreValues({
+  syncConflictBackup: { savedAt: "bad", local: {}, cloud: {} }
+}), /雲端衝突備份格式不正確/);
 assert.equal(HoldingsManagement.validateBackup({
   ...validBackup,
   syncConflictBackup,
