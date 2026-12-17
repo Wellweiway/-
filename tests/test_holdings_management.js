@@ -116,6 +116,68 @@ assert.equal(HoldingsManagement.validateBackup({
   v: 1, wl: ["2317"], hd: [{ code: "2330", sh: 100, avg: 950 }],
   tg: { "2330": { t: "1200", s: "900" } }
 }), true, "valid target must remain above stop even when backup values are numeric strings");
+const syncPayload = {
+  hd: [{ code: "2330", sh: 100, avg: 950 }],
+  wl: ["2317"],
+  tg: { "2330": { t: 1200, s: 900 } }
+};
+const syncConflictBackup = {
+  savedAt: "2026-12-17T08:00:00.000Z",
+  local: syncPayload,
+  cloud: { hd: [{ code: "0050", sh: 200, avg: 150 }], wl: ["0050"], tg: {} }
+};
+const accountSwitchBackup = {
+  savedAt: "2026-12-17T08:00:00.000Z",
+  previousUid: "anonymous-user",
+  previousAccountWasAnonymous: true,
+  local: syncPayload
+};
+assert.equal(HoldingsManagement.validateConflictBackup(syncConflictBackup), true);
+assert.equal(HoldingsManagement.validateAccountSwitchBackup(accountSwitchBackup), true);
+assert.equal(HoldingsManagement.validateBackup({
+  ...validBackup,
+  syncConflictBackup,
+  preGoogleLoginBackup: accountSwitchBackup
+}), true, "valid nested account and conflict snapshots must remain exportable/restorable");
+
+const invalidNestedBackups = [
+  {
+    ...validBackup,
+    syncConflictBackup: {
+      ...syncConflictBackup,
+      cloud: { ...syncPayload, hd: [{ code: "2330", sh: Number.MAX_SAFE_INTEGER + 1, avg: 900 }] }
+    }
+  },
+  {
+    ...validBackup,
+    syncConflictBackup: {
+      ...syncConflictBackup,
+      cloud: { ...syncPayload, tg: { "2330": { t: 900, s: 1000 } } }
+    }
+  },
+  {
+    ...validBackup,
+    preGoogleLoginBackup: { ...accountSwitchBackup, previousUid: "" }
+  },
+  {
+    ...validBackup,
+    preGoogleLoginBackup: { ...accountSwitchBackup, previousAccountWasAnonymous: "true" }
+  },
+  {
+    ...validBackup,
+    preGoogleLoginBackup: { ...accountSwitchBackup, local: { ...syncPayload, hd: "corrupt" } }
+  }
+];
+for (const invalidBackup of invalidNestedBackups) {
+  assert.equal(HoldingsManagement.validateBackup(invalidBackup), false,
+    "malformed archived sync/account snapshots must be rejected instead of being restored unchecked");
+}
+assert.equal(HoldingsManagement.validateConflictBackup({
+  ...syncConflictBackup, savedAt: "not-a-date"
+}), false);
+assert.equal(HoldingsManagement.validateAccountSwitchBackup({
+  ...accountSwitchBackup, previousAccountWasAnonymous: 1
+}), false);
 for (const invalidBackup of [
   { ...validBackup, hd: [{ code: "2330", sh: "1e309", avg: 950 }] },
   { ...validBackup, hd: [{ code: "2330", sh: 100, avg: "Infinity" }] },
