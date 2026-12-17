@@ -6,7 +6,7 @@ const path = require("node:path");
 const vm = require("node:vm");
 
 const scope = "https://app.example.test/research/";
-const SHELL_CACHE = "taiwan-stock-app-shell-v5";
+const SHELL_CACHE = "taiwan-stock-app-shell-v6";
 const PUBLIC_CACHE = "taiwan-stock-public-data-v1";
 const OLD_SHELL_CACHE = "taiwan-stock-app-shell-v4";
 const listeners = new Map();
@@ -279,7 +279,7 @@ async function main() {
       "private, external, historical, and non-GET requests must not be intercepted: " + request.url);
   }
 
-  console.log("PASS: Service Worker cache migration, public snapshot isolation, offline fallbacks, shell navigation, and privacy boundaries");
+  console.log("PASS: Service Worker cache migration, quota-safe live responses, retryable snapshot migration, offline fallbacks, and privacy boundaries");
 }
 
 main().catch(error => {
