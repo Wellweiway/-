@@ -4,7 +4,7 @@ The app registers `sw.js` on HTTPS (and localhost development) so an installed H
 
 ## Separate cache stores
 
-- `taiwan-stock-app-shell-v5`: app shell, manifest, icons, and local JavaScript modules required to render the app.
+- `taiwan-stock-app-shell-v6`: app shell, manifest, icons, and local JavaScript modules required to render the app.
 - `taiwan-stock-public-data-v1`: successfully fetched public market JSON snapshots, including the latest daily files and close-series snapshot.
 
 The public-data cache is intentionally separate from the static shell. The app first requests the current public GitHub snapshot; after a successful response, the page stores it under a same-origin key in the public-data cache. If that request later fails, the local fallback path is served from the last successful public-data cache before the bundled copy is considered. This prevents an older bundled snapshot from overwriting a newer snapshot already saved on the device.
@@ -30,3 +30,9 @@ For the compact historical close series, the app also compares the number and fi
 ## Market overview date integrity
 
 The listed (TWSE) and OTC (TPEx) advance/decline counts and share volume are calculated independently from their own source snapshots. A combined total is shown only when both snapshots contain valid calendar dates and those dates match, and both markets have usable change observations. If dates differ or either dataset is missing / invalid, the app shows the two markets separately with a warning instead of adding observations from different trading days. The market summary uses the same Taiwan-calendar freshness classifier as the other market-data warnings.
+
+## Storage quota recovery
+
+A successful network response is returned to the page even when Cache Storage refuses to save a new copy (for example, the browser quota is exhausted). A cache-write failure must not replace live market data or app resources with an older fallback response. Public snapshots are cached only when the response is a complete HTTP 200 response, not an opaque or partial response.
+
+During worker upgrades, if an older shell cache contains the only copy of a public snapshot and quota prevents migration into the dedicated public-data cache, the old cache is retained. A later activation retries the migration and removes the old cache only after the snapshot has been moved successfully.
