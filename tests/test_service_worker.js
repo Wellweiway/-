@@ -278,7 +278,30 @@ async function main() {
     "worker activation must retain an old shell cache when snapshot migration is blocked");
   assert.equal(await (await quotaOldShell.match(quotaLegacyUrl)).text(),
     "only legacy snapshot copy", "a failed migration must keep its original snapshot intact");
+
+  self.navigator.onLine = false;
+  networkOnline = false;
+  const legacyOffline = await dispatchFetch(getRequest(quotaLegacyUrl));
+  assert.equal(legacyOffline.status, 200,
+    "offline requests must still read a snapshot retained in an older shell cache");
+  assert.equal(legacyOffline.headers.get("X-App-Data-Cache"), "offline");
+  assert.equal(await legacyOffline.text(), "only legacy snapshot copy");
+
   publicAfterActivate.failWrites = false;
+  self.navigator.onLine = true;
+  networkOnline = true;
+  networkResponses.set(normalizeKey(quotaLegacyUrl), {
+    status: 503,
+    body: "temporary upstream error"
+  });
+  const legacyAfterServerError = await dispatchFetch(getRequest(quotaLegacyUrl));
+  assert.equal(legacyAfterServerError.status, 200,
+    "an older cached snapshot should also be available when the network returns 5xx");
+  assert.equal(legacyAfterServerError.headers.get("X-App-Data-Cache"), "cached");
+  assert.equal(await legacyAfterServerError.text(), "only legacy snapshot copy");
+  assert.equal(await quotaOldShell.match(quotaLegacyUrl), undefined,
+    "when quota recovers, reading the old snapshot should migrate and retire its legacy copy");
+
   await dispatchActivate();
   assert.ok(!caches.stores.has(quotaOldShellName),
     "a later successful activation should clean up the obsolete shell cache");
@@ -300,7 +323,7 @@ async function main() {
       "private, external, historical, and non-GET requests must not be intercepted: " + request.url);
   }
 
-  console.log("PASS: Service Worker cache migration, quota-safe live responses, retryable snapshot migration, offline fallbacks, and privacy boundaries");
+  console.log("PASS: Service Worker cache migration, legacy snapshot fallback, quota-safe live responses, retryable migration, and privacy boundaries");
 }
 
 main().catch(error => {
