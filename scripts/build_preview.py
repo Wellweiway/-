@@ -38,6 +38,7 @@ REQUIRED_FILES = (
     "public-data-snapshot.js",
     "holdings-image-import.js",
     "holdings-management.js",
+    "price-alerts.js",
     "manifest.json",
     "icon-180.png",
     "icon-192.png",
