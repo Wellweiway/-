@@ -64,18 +64,26 @@ function makeHarness({ local, cloudByUid, initialUser, googleUser, linkError, be
   const prompts = [];
   let currentUser = initialUser;
   const authListeners = new Set();
+  const authErrorListeners = new Set();
   const emitAuthState = user => {
     currentUser = user;
     for (const callback of authListeners) queueMicrotask(() => callback(user));
+  };
+  const emitAuthError = error => {
+    for (const callback of authErrorListeners) queueMicrotask(() => callback(error));
   };
 
   const auth = {
     get currentUser() { return currentUser; },
     async setPersistence(value) { assert.equal(value, "local"); },
-    onAuthStateChanged(callback) {
+    onAuthStateChanged(callback, errorCallback) {
       authListeners.add(callback);
+      if (typeof errorCallback === "function") authErrorListeners.add(errorCallback);
       queueMicrotask(() => callback(initialUser || null));
-      return () => authListeners.delete(callback);
+      return () => {
+        authListeners.delete(callback);
+        if (typeof errorCallback === "function") authErrorListeners.delete(errorCallback);
+      };
     },
     async signInWithCredential(credential) {
       assert.equal(credential, "test-google-credential");
@@ -232,7 +240,8 @@ function makeHarness({ local, cloudByUid, initialUser, googleUser, linkError, be
   }
 
   return {
-    storage, cloud, writes, prompts, message, authArea, findButton, emitAuthState,
+    storage, cloud, writes, prompts, message, authArea, findButton, emitAuthState, emitAuthError,
+    authObserverCount() { return authListeners.size + authErrorListeners.size; },
     emitStorageEvent(key) {
       for (const callback of windowListeners.storage || []) {
         callback({ key, storageArea: storage });
@@ -673,6 +682,45 @@ async function testCrossTabSignOutDisablesOldAccountActions() {
     "the signed-out UI must offer reconnection instead of old-account sync");
   assert.equal(h.findButton(h.authArea, "重新比較雲端資料"), null);
   assert.equal(h.writes.length, 0);
+}
+
+async function testAuthObserverFailurePausesSyncAndReconnectsWithoutDuplicateListeners() {
+  const local = {
+    hd: [{ code: "2330", sh: 10, avg: 900 }],
+    wl: ["2317"],
+    tg: { "2330": { t: 1000, s: 900 } }
+  };
+  const user = { uid: "google-user", isAnonymous: false, email: "test@example.com" };
+  const h = makeHarness({ local, cloudByUid: { "google-user": local }, initialUser: user });
+  await h.ready();
+
+  assert.match(h.message.textContent, /資料一致/);
+  assert.equal(h.authObserverCount(), 2,
+    "one auth state observer should register its state and error callbacks");
+
+  h.emitAuthError({ code: "auth/network-request-failed", message: "simulated observer failure" });
+  await delay();
+
+  assert.match(h.message.textContent, /登入狀態監聽中斷/,
+    "an Auth observer failure must be visible");
+  assert.ok(h.findButton(h.authArea, "重新連線"),
+    "a failed Auth observer must expose an explicit reconnect action");
+  assert.equal(h.authObserverCount(), 0,
+    "a failed observer must be unsubscribed instead of remaining active");
+  assert.equal(h.writes.length, 0,
+    "observer failure must never trigger an automatic cloud write");
+
+  const reconnect = h.findButton(h.authArea, "重新連線");
+  assert.ok(reconnect);
+  await reconnect.click();
+  await h.ready();
+
+  assert.match(h.message.textContent, /資料一致/,
+    "explicit reconnect should restore a fresh authenticated comparison");
+  assert.equal(h.authObserverCount(), 2,
+    "reconnect must install exactly one replacement observer");
+  assert.equal(h.writes.length, 0,
+    "reconnecting to an unchanged cloud account must remain read-only");
 }
 
 async function testAnonymousStartupDoesNotUploadBeforeGoogleLink() {
@@ -1440,6 +1488,7 @@ async function testFirebaseSyncRejectsUnsafeLocalShareCounts() {
   await testPendingOldAccountWriteAbortsWhenSessionChanges();
   await testCrossTabAccountSwitchUsesTheNewUid();
   await testCrossTabSignOutDisablesOldAccountActions();
+  await testAuthObserverFailurePausesSyncAndReconnectsWithoutDuplicateListeners();
   await testAnonymousStartupDoesNotUploadBeforeGoogleLink();
   await testSuccessfulGoogleLinkPreservesAnonymousUid();
   await testStaleGooglePopupResultCannotReactivateOldAccount();
