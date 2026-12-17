@@ -153,6 +153,26 @@ async function main() {
   assert.ok(shell.addedPaths.includes("./price-alerts.js"));
   assert.ok(shell.addedPaths.includes("./stock-screener.js"));
   assert.ok(shell.addedPaths.includes("./industry-heatmap.js"));
+  assert.equal(new Set(shell.addedPaths).size, shell.addedPaths.length,
+    "the shell manifest should not contain duplicate cache paths");
+
+  const htmlSource = fs.readFileSync(path.join(__dirname, "..", "index.html"), "utf8");
+  const localScriptSources = Array.from(
+    htmlSource.matchAll(/<script\\b[^>]*\\bsrc=["']([^"']+\\.js(?:\\?[^"']*)?)["'][^>]*>/gi),
+    match => match[1]
+  ).filter(src => !/^https?:\\/\\//i.test(src));
+  const networkOnlyScripts = new Set(["firebase-config.js", "firebase-sync.js"]);
+  for (const src of localScriptSources) {
+    const normalized = src.replace(/^\\.\\//, "");
+    if (networkOnlyScripts.has(normalized)) continue;
+    assert.ok(shell.addedPaths.includes("./" + normalized),
+      "every local application JavaScript dependency must be in the offline shell cache: " + src);
+  }
+  assert.ok(!shell.addedPaths.includes("./firebase-config.js"),
+    "Firebase configuration must remain outside the offline shell cache");
+  assert.ok(!shell.addedPaths.includes("./firebase-sync.js"),
+    "the authenticated cloud-sync module must remain outside the offline shell cache");
+
   assert.ok(!shell.addedPaths.some(item => item.includes("data/latest/")));
   assert.ok(!shell.addedPaths.some(item => item.includes("data/series/")));
   assert.ok(!shell.addedPaths.some(item => item.includes("data/history/")));
