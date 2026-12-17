@@ -44,7 +44,7 @@ class FakeStorage {
 const clone = value => JSON.parse(JSON.stringify(value));
 const delay = () => new Promise(resolve => setTimeout(resolve, 0));
 
-function makeHarness({ local, cloudByUid, initialUser, googleUser, linkError, beforeTransaction, afterTransaction, beforeRead, beforeLink, failStorageKey } = {}) {
+function makeHarness({ local, cloudByUid, initialUser, initialObserverError, googleUser, linkError, beforeTransaction, afterTransaction, beforeRead, beforeLink, failStorageKey } = {}) {
   const elements = [];
   const header = new FakeElement("header");
   const storage = new FakeStorage({
@@ -61,8 +61,10 @@ function makeHarness({ local, cloudByUid, initialUser, googleUser, linkError, be
   }
   const cloud = new Map(Object.entries(cloudByUid || {}).map(([uid, payload]) => [uid, clone(payload)]));
   const writes = [];
+  const reads = [];
   const prompts = [];
   let currentUser = initialUser;
+  let initialObserverErrorDelivered = false;
   const authListeners = new Set();
   const authErrorListeners = new Set();
   const emitAuthState = user => {
@@ -80,6 +82,13 @@ function makeHarness({ local, cloudByUid, initialUser, googleUser, linkError, be
       authListeners.add(callback);
       if (typeof errorCallback === "function") authErrorListeners.add(errorCallback);
       queueMicrotask(() => callback(initialUser || null));
+      if (initialObserverError && !initialObserverErrorDelivered &&
+          typeof errorCallback === "function") {
+        initialObserverErrorDelivered = true;
+        // Deliver an observer error immediately after its first state callback
+        // to exercise the startup promise / observer race.
+        queueMicrotask(() => errorCallback(initialObserverError));
+      }
       return () => {
         authListeners.delete(callback);
         if (typeof errorCallback === "function") authErrorListeners.delete(errorCallback);
@@ -112,6 +121,7 @@ function makeHarness({ local, cloudByUid, initialUser, googleUser, linkError, be
                   return {
                     uid,
                     async get() {
+                      reads.push(uid);
                       if (beforeRead) await beforeRead(uid);
                       const payload = cloud.get(uid);
                       return {
@@ -240,7 +250,7 @@ function makeHarness({ local, cloudByUid, initialUser, googleUser, linkError, be
   }
 
   return {
-    storage, cloud, writes, prompts, message, authArea, findButton, emitAuthState, emitAuthError,
+    storage, cloud, writes, reads, prompts, message, authArea, findButton, emitAuthState, emitAuthError,
     authObserverCount() { return authListeners.size + authErrorListeners.size; },
     emitStorageEvent(key) {
       for (const callback of windowListeners.storage || []) {
@@ -721,6 +731,88 @@ async function testAuthObserverFailurePausesSyncAndReconnectsWithoutDuplicateLis
     "reconnect must install exactly one replacement observer");
   assert.equal(h.writes.length, 0,
     "reconnecting to an unchanged cloud account must remain read-only");
+}
+
+async function testAuthObserverErrorDuringStartupDoesNotActivateStaleUser() {
+  const local = {
+    hd: [{ code: "2330", sh: 10, avg: 900 }],
+    wl: ["2317"],
+    tg: { "2330": { t: 1000, s: 900 } }
+  };
+  const user = { uid: "google-user", isAnonymous: false, email: "test@example.com" };
+  const h = makeHarness({
+    local,
+    cloudByUid: { "google-user": local },
+    initialUser: user,
+    initialObserverError: {
+      code: "auth/network-request-failed",
+      message: "simulated initial observer failure"
+    }
+  });
+  await h.ready();
+
+  assert.equal(h.reads.length, 0,
+    "if the Auth observer fails during initial restore, the startup continuation must not read or activate the stale account");
+  assert.equal(h.authObserverCount(), 0,
+    "the failed initial observer must be removed");
+  assert.ok(h.findButton(h.authArea, "重新連線"),
+    "initial observer failure must leave a reconnect action available");
+
+  await h.findButton(h.authArea, "重新連線").click();
+  await h.ready();
+
+  assert.equal(h.reads.length, 1,
+    "a fresh observer after explicit reconnect should perform exactly one account comparison");
+  assert.match(h.message.textContent, /資料一致/);
+  assert.equal(h.authObserverCount(), 2,
+    "the recovered session must have only one state observer and one error observer");
+  assert.equal(h.writes.length, 0,
+    "recovery must compare existing data without creating a cloud write");
+}
+
+async function testAuthObserverFailureAbortsPendingCloudTransaction() {
+  const local = {
+    hd: [{ code: "2330", sh: 10, avg: 900 }],
+    wl: ["2317"],
+    tg: { "2330": { t: 1000, s: 900 } }
+  };
+  const cloud = {
+    hd: [{ code: "2330", sh: 20, avg: 800 }],
+    wl: ["2454"],
+    tg: { "2330": { t: 1100, s: 950 } }
+  };
+  const user = { uid: "google-user", isAnonymous: false };
+  let releaseTransaction;
+  let transactionStarted;
+  const started = new Promise(resolve => { transactionStarted = resolve; });
+  const delayedTransaction = new Promise(resolve => { releaseTransaction = resolve; });
+  const h = makeHarness({
+    local,
+    cloudByUid: { "google-user": cloud },
+    initialUser: user,
+    beforeTransaction() {
+      transactionStarted();
+      return delayedTransaction;
+    }
+  });
+  await h.ready();
+
+  const keepLocal = h.findButton(h.message, "保留本機並更新雲端");
+  assert.ok(keepLocal);
+  const pendingWrite = keepLocal.click();
+  await started;
+
+  h.emitAuthError({ code: "auth/network-request-failed", message: "observer lost" });
+  await delay();
+  releaseTransaction();
+  await pendingWrite;
+
+  assert.equal(h.writes.length, 0,
+    "a pending transaction must abort after the Auth observer becomes untrustworthy");
+  assert.deepEqual(h.cloud.get("google-user"), cloud,
+    "the existing cloud document must remain unchanged after observer failure");
+  assert.match(h.message.textContent, /登入狀態監聽中斷/);
+  assert.ok(h.findButton(h.authArea, "重新連線"));
 }
 
 async function testAnonymousStartupDoesNotUploadBeforeGoogleLink() {
@@ -1489,6 +1581,8 @@ async function testFirebaseSyncRejectsUnsafeLocalShareCounts() {
   await testCrossTabAccountSwitchUsesTheNewUid();
   await testCrossTabSignOutDisablesOldAccountActions();
   await testAuthObserverFailurePausesSyncAndReconnectsWithoutDuplicateListeners();
+  await testAuthObserverErrorDuringStartupDoesNotActivateStaleUser();
+  await testAuthObserverFailureAbortsPendingCloudTransaction();
   await testAnonymousStartupDoesNotUploadBeforeGoogleLink();
   await testSuccessfulGoogleLinkPreservesAnonymousUid();
   await testStaleGooglePopupResultCannotReactivateOldAccount();
@@ -1518,7 +1612,7 @@ async function testFirebaseSyncRejectsUnsafeLocalShareCounts() {
   assert.match(source, /auth\.setPersistence\(firebase\.auth\.Auth\.Persistence\.LOCAL\)/);
   assert.match(html, /stockAppState\.preGoogleLoginBackup\.v1/);
 
-  console.log("PASS: Firebase sync behavior (account safety, Auth observer recovery, strict payload validation, atomic restore, cross-tab protection, ambiguous-write verification, and explicit offline recovery)");
+  console.log("PASS: Firebase sync behavior (account safety, Auth observer startup/recovery/transaction-abort tests, strict payload validation, atomic restore, cross-tab protection, ambiguous-write verification, and explicit offline recovery)");
 })().catch(error => {
   console.error(error);
   process.exitCode = 1;
