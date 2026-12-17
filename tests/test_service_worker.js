@@ -6,9 +6,9 @@ const path = require("node:path");
 const vm = require("node:vm");
 
 const scope = "https://app.example.test/research/";
-const SHELL_CACHE = "taiwan-stock-app-shell-v2";
+const SHELL_CACHE = "taiwan-stock-app-shell-v3";
 const PUBLIC_CACHE = "taiwan-stock-public-data-v1";
-const OLD_SHELL_CACHE = "taiwan-stock-app-shell-v1";
+const OLD_SHELL_CACHE = "taiwan-stock-app-shell-v2";
 const listeners = new Map();
 const networkResponses = new Map();
 const networkCalls = new Map();
@@ -147,6 +147,7 @@ async function main() {
   assert.ok(shell.addedPaths.includes("./numeric-values.js"));
   assert.ok(shell.addedPaths.includes("./public-data-snapshot.js"));
   assert.ok(shell.addedPaths.includes("./market-overview.js"));
+  assert.ok(shell.addedPaths.includes("./price-alerts.js"));
   assert.ok(!shell.addedPaths.some(item => item.includes("data/latest/")));
   assert.ok(!shell.addedPaths.some(item => item.includes("data/series/")));
   assert.ok(!shell.addedPaths.some(item => item.includes("data/history/")));
