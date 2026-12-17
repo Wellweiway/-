@@ -13,7 +13,8 @@ When an offline cached snapshot is used, the response contains `X-App-Data-Cache
 
 ## Excluded content
 
-- Personal holdings, watchlists, target prices, close-price alerts, localStorage, and Firebase user data.
+- Personal holdings, watchlists, target prices, close-price alerts, saved screener presets, localStorage, and Firebase user data.
+- Saved screener presets are stored only in the current browser and are included in the manual JSON backup; they are not part of Firebase cloud sync.
 - Firebase SDK/configuration and authenticated Firestore requests.
 - The five-year R2 archive under `data/history/` and the separate R2 public endpoint.
 
