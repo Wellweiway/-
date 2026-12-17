@@ -1,6 +1,6 @@
 "use strict";
 
-const CACHE_NAME = "taiwan-stock-app-shell-v4";
+const CACHE_NAME = "taiwan-stock-app-shell-v5";
 const PUBLIC_DATA_CACHE_NAME = "taiwan-stock-public-data-v1";
 const SHELL_PATHS = [
   "./", "./index.html", "./manifest.json",
@@ -8,7 +8,7 @@ const SHELL_PATHS = [
   "./numeric-values.js", "./costs.js", "./holdings-risk.js", "./research-scoring.js",
   "./technical-indicators.js", "./r2-history.js",
   "./portfolio-data-status.js", "./public-data-snapshot.js", "./market-overview.js", "./holdings-image-import.js",
-  "./holdings-management.js", "./price-alerts.js", "./stock-screener.js"
+  "./holdings-management.js", "./price-alerts.js", "./stock-screener.js", "./industry-heatmap.js"
 ];
 const SHELL_URLS = new Set(SHELL_PATHS.map(path => new URL(path, self.registration.scope).href));
 const LATEST_DATA_PREFIX = new URL("data/latest/", self.registration.scope).pathname;
