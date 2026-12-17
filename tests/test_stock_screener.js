@@ -128,6 +128,15 @@ function main() {
     "preset IDs must be unique");
   assert.equal(StockScreener.savePreset([], "  ", presetCriteria, "sc_blank").ok, false);
   assert.equal(StockScreener.savePreset([], "條件", { ...presetCriteria, maxPe: 0 }, "sc_invalid").ok, false);
+  assert.equal(StockScreener.validPreset({ ...saved.preset, criteria: null }), false);
+  assert.equal(StockScreener.validPreset({ ...saved.preset, criteria: {} }), false);
+  assert.equal(StockScreener.validPreset({ ...saved.preset, name: "bad\u0001name" }), false);
+  const fullPresetList = Array.from({ length: 50 }, (_, index) => ({
+    ...saved.preset, id: "sc_full_" + index, name: "組合 " + index
+  }));
+  assert.equal(StockScreener.savePreset(fullPresetList, "第 51 組", presetCriteria, "sc_51").ok, false,
+    "the app must not create more than 50 saved screeners");
+
   assert.equal(StockScreener.validatePresets([
     saved.preset, { ...saved.preset, id: "sc_second", name: "成長型半導體" }
   ]), false, "duplicate preset names invalidate imported backups");
