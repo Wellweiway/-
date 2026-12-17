@@ -615,19 +615,20 @@
 
   function authErrorText(e) {
     const code = e && e.code ? e.code : "";
+    const withCode = message => code ? message + "（" + code + "）" : message;
     if (code === "auth/api-key-not-valid.-please-pass-a-valid-api-key.") {
-      return "Firebase API Key 無效或未授權；Google 登入尚未完成，請先在 Firebase／Google Cloud 檢查既有 Web API Key。程式沒有修改金鑰。";
+      return withCode("Firebase API Key 無效或未授權；Google 登入尚未完成，請先在 Firebase／Google Cloud 檢查既有 Web API Key。程式沒有修改金鑰。");
     }
     if (code === "auth/operation-not-allowed") {
-      return "Firebase 尚未啟用 Google 登入提供者；請在 Authentication → Sign-in method 啟用 Google。";
+      return withCode("Firebase 尚未啟用 Google 登入提供者；請在 Authentication → Sign-in method 啟用 Google。");
     }
-    if (code === "auth/popup-blocked") return "登入視窗被瀏覽器封鎖；請允許此網站開啟彈出視窗後重試。";
-    if (code === "auth/popup-closed-by-user") return "你已關閉登入視窗，資料沒有變更。";
-    if (code === "auth/unauthorized-domain") return "目前網站網域尚未加入 Firebase Authentication 的授權網域。";
-    if (code === "auth/network-request-failed") return "網路連線中斷或瀏覽器無法連線 Firebase；資料仍保留，請確認網路後重新連線。";
-    if (code === "auth/too-many-requests") return "登入嘗試次數過多，請稍後再試；本機資料不受影響。";
-    if (code === "auth/user-disabled") return "此 Google／Firebase 帳號目前遭停用，請確認帳號狀態。";
-    if (code === "auth/web-storage-unsupported") return "瀏覽器不允許 Firebase 使用本機登入儲存空間；請改用一般瀏覽模式並允許網站儲存資料。";
+    if (code === "auth/popup-blocked") return withCode("登入視窗被瀏覽器封鎖；請允許此網站開啟彈出視窗後重試。");
+    if (code === "auth/popup-closed-by-user") return withCode("你已關閉登入視窗，資料沒有變更。");
+    if (code === "auth/unauthorized-domain") return withCode("目前網站網域尚未加入 Firebase Authentication 的授權網域。");
+    if (code === "auth/network-request-failed") return withCode("網路連線中斷或瀏覽器無法連線 Firebase；資料仍保留，請確認網路後重新連線。");
+    if (code === "auth/too-many-requests") return withCode("登入嘗試次數過多，請稍後再試；本機資料不受影響。");
+    if (code === "auth/user-disabled") return withCode("此 Google／Firebase 帳號目前遭停用，請確認帳號狀態。");
+    if (code === "auth/web-storage-unsupported") return withCode("瀏覽器不允許 Firebase 使用本機登入儲存空間；請改用一般瀏覽模式並允許網站儲存資料。");
     return code || (e && e.message) || String(e);
   }
 
