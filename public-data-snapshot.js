@@ -53,12 +53,31 @@
     return series.meta.dates[series.meta.dates.length - 1];
   }
 
+  function validCloseMap(closes, dateCount) {
+    if (!closes || typeof closes !== "object" || Array.isArray(closes)) return false;
+    const entries = Object.entries(closes);
+    if (!entries.length) return false;
+    return entries.every(([code, values]) => {
+      if (!code.trim() || !Array.isArray(values) || values.length !== dateCount) return false;
+      let hasObservedPrice = false;
+      for (let index = 0; index < values.length; index += 1) {
+        if (!(index in values)) return false;
+        const value = values[index];
+        if (value === null) continue;
+        if (typeof value !== "number" || !Number.isFinite(value) || value <= 0) return false;
+        hasObservedPrice = true;
+      }
+      return hasObservedPrice;
+    });
+  }
+
   function shouldReplaceSeries(candidate, current) {
     if (!candidate || !candidate.meta || !validDateList(candidate.meta.dates) ||
-        !candidate.closes || typeof candidate.closes !== "object") {
+        !validCloseMap(candidate.closes, candidate.meta.dates.length)) {
       return false;
     }
-    if (!current || !current.meta || !validDateList(current.meta.dates) || !current.closes) {
+    if (!current || !current.meta || !validDateList(current.meta.dates) ||
+        !validCloseMap(current.closes, current.meta.dates.length)) {
       return true;
     }
 
@@ -77,7 +96,7 @@
     return isNewer(candidateLatest, currentLatest, candidate.meta, current.meta);
   }
 
-  const api = { validDate, isNewer, shouldReplaceSnapshot, latestSeriesDate, shouldReplaceSeries };
+  const api = { validDate, isNewer, shouldReplaceSnapshot, latestSeriesDate, validCloseMap, shouldReplaceSeries };
   root.PublicDataSnapshot = api;
   if (typeof module !== "undefined" && module.exports) module.exports = api;
 })(typeof window !== "undefined" ? window : globalThis);
