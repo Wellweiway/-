@@ -1096,6 +1096,88 @@ async function testPendingTransactionAbortsWhenLocalDataChanges() {
   assert.match(h.message.textContent, /本機與雲端資料不同/);
 }
 
+
+async function testFirebaseSyncRejectsUnsafeShareCounts() {
+  const local = {
+    hd: [{ code: "2330", sh: 10, avg: 900 }],
+    wl: ["2317"],
+    tg: { "2330": { t: 1000, s: 900 } }
+  };
+  const malformedCloud = {
+    hd: [{ code: "2330", sh: Number.MAX_SAFE_INTEGER + 1, avg: 900 }],
+    wl: ["2317"],
+    tg: { "2330": { t: 1000, s: 900 } }
+  };
+  const user = { uid: "google-user", isAnonymous: false };
+  const h = makeHarness({
+    local,
+    cloudByUid: { "google-user": malformedCloud },
+    initialUser: user
+  });
+  await h.ready();
+
+  assert.match(h.message.textContent, /雲端資料格式不符/);
+  assert.equal(h.writes.length, 0);
+  assert.deepEqual(h.cloud.get("google-user"), malformedCloud);
+  assert.deepEqual(JSON.parse(h.storage.getItem("hd")), local.hd,
+    "unsafe cloud share counts must not replace local holdings");
+  assert.equal(h.findButton(h.message, "載入雲端（先備份本機）"), null);
+}
+
+async function testFirebaseSyncRejectsInvertedTargetAndStop() {
+  const local = {
+    hd: [{ code: "2330", sh: 10, avg: 900 }],
+    wl: ["2317"],
+    tg: { "2330": { t: 1000, s: 900 } }
+  };
+  const malformedCloud = {
+    hd: [{ code: "2330", sh: 20, avg: 800 }],
+    wl: ["2317"],
+    tg: { "2330": { t: 900, s: 1000 } }
+  };
+  const user = { uid: "google-user", isAnonymous: false };
+  const h = makeHarness({
+    local,
+    cloudByUid: { "google-user": malformedCloud },
+    initialUser: user
+  });
+  await h.ready();
+
+  assert.match(h.message.textContent, /雲端資料格式不符/);
+  assert.equal(h.writes.length, 0);
+  assert.deepEqual(h.cloud.get("google-user"), malformedCloud);
+  assert.deepEqual(JSON.parse(h.storage.getItem("tg")), local.tg,
+    "a cloud target at or below its stop must not replace the local risk rules");
+  assert.equal(h.findButton(h.message, "載入雲端（先備份本機）"), null);
+}
+
+async function testFirebaseSyncRejectsUnsafeLocalShareCounts() {
+  const local = {
+    hd: [{ code: "2330", sh: Number.MAX_SAFE_INTEGER + 1, avg: 900 }],
+    wl: ["2317"],
+    tg: { "2330": { t: 1000, s: 900 } }
+  };
+  const cloud = {
+    hd: [{ code: "2330", sh: 10, avg: 900 }],
+    wl: ["2317"],
+    tg: { "2330": { t: 1000, s: 900 } }
+  };
+  const user = { uid: "google-user", isAnonymous: false };
+  const h = makeHarness({
+    local,
+    cloudByUid: { "google-user": cloud },
+    initialUser: user
+  });
+  await h.ready();
+
+  assert.match(h.message.textContent, /本機持股／自選／目標價資料格式異常/);
+  assert.equal(h.writes.length, 0);
+  assert.deepEqual(h.cloud.get("google-user"), cloud,
+    "invalid local holdings must never be uploaded to the authenticated account");
+  assert.equal(h.storage.getItem("hd"), JSON.stringify(local.hd),
+    "invalid local data must remain untouched for recovery");
+}
+
 (async () => {
   await testConflictDoesNotSilentlyOverwrite();
   await testConflictBackupFailurePreventsCloudWrite();
@@ -1115,6 +1197,9 @@ async function testPendingTransactionAbortsWhenLocalDataChanges() {
   await testExistingGoogleAccountSwitchCreatesPreLoginBackup();
   await testMalformedLocalJsonFailsClosed();
   await testInvalidCloudNestedRecordsFailClosed();
+  await testFirebaseSyncRejectsUnsafeShareCounts();
+  await testFirebaseSyncRejectsInvertedTargetAndStop();
+  await testFirebaseSyncRejectsUnsafeLocalShareCounts();
   await testCloudApplyFailureRollsBackEarlierLocalKeys();
   await testAutomaticCloudRestoreRollsBackOnLocalStorageFailure();
   await testAutomaticCloudRestoreStopsWhenBackupCannotBeSaved();
