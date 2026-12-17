@@ -229,6 +229,16 @@ async function main() {
     "a failed cache write must not replace a successful network response with an older cache entry");
   shell.failWrites = false;
 
+  const serverErrorModuleUrl = "./numeric-values.js";
+  networkResponses.set(normalizeKey(serverErrorModuleUrl), {
+    status: 503,
+    body: "temporary server failure"
+  });
+  const staleModule = await dispatchFetch(getRequest(serverErrorModuleUrl));
+  assert.equal(staleModule.status, 200,
+    "a server-side 5xx must fall back to the previously cached shell module");
+  assert.equal(await staleModule.text(), "shell:./numeric-values.js");
+
   publicAfterActivate.failWrites = true;
   const quotaSnapshotUrl = "data/latest/quota_test.json";
   networkResponses.set(normalizeKey(quotaSnapshotUrl), {
@@ -242,6 +252,17 @@ async function main() {
   assert.equal(await publicAfterActivate.match(quotaSnapshotUrl), undefined,
     "a failed public-cache write must not create a partial cache entry");
   publicAfterActivate.failWrites = false;
+
+  const partialSnapshotUrl = "data/latest/partial_snapshot.json";
+  networkResponses.set(normalizeKey(partialSnapshotUrl), {
+    status: 206,
+    body: "partial response"
+  });
+  const partialSnapshot = await dispatchFetch(getRequest(partialSnapshotUrl));
+  assert.equal(partialSnapshot.status, 206,
+    "a partial network response should be passed through rather than hidden");
+  assert.equal(await publicAfterActivate.match(partialSnapshotUrl), undefined,
+    "partial responses must never become durable public snapshot cache entries");
 
   // A failed migration must retain the old cache so the only copy of a public
   // snapshot is not destroyed during worker activation.
