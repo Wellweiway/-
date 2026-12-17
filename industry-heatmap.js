@@ -27,6 +27,7 @@
     if (!Array.isArray(stocks)) {
       return { ok: false, reason: "股票資料格式無效。", groups: [], dataDate: null };
     }
+    options = options && typeof options === "object" && !Array.isArray(options) ? options : {};
     if (!MARKETS.has(market)) {
       return { ok: false, reason: "請分別選擇上市或上櫃市場。", groups: [], dataDate: null };
     }
@@ -50,7 +51,9 @@
       }
       const close = finite(stock.close);
       const change = finite(stock.chg);
-      if (close === null || change === null || close <= 0 || close - change <= 0 ||
+      const previousClose = close === null || change === null ? null : close - change;
+      if (close === null || change === null || close <= 0 ||
+          previousClose === null || !Number.isFinite(previousClose) || previousClose <= 0 ||
           !validDate(stock.pd)) {
         excludedMissing += 1;
         return;
@@ -65,7 +68,7 @@
         code: String(stock.code || ""),
         industry: stock.ind.trim(),
         date: stock.pd,
-        changePct: change / (close - change) * 100,
+        changePct: change / previousClose * 100,
         volume: Math.max(0, finite(stock.vol) || 0)
       });
     });
