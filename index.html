@@ -147,7 +147,7 @@ button:focus-visible,a:focus-visible,summary:focus-visible{outline:2px solid var
 #paSuggestions .sg{cursor:pointer}
 #paCreate{margin-top:12px}
 .screener-table-wrap{max-width:100%;overflow-x:auto;-webkit-overflow-scrolling:touch}
-.screener-table-wrap table{min-width:760px}
+.screener-table-wrap table{min-width:1120px}
 .screener-table-wrap th{padding:8px 6px;text-align:left;color:var(--mu);font-size:12px;white-space:nowrap}
 .screener-table-wrap td{white-space:nowrap;padding:8px 6px}
 .screener-table-wrap a{color:var(--ac);font-weight:700}
@@ -516,16 +516,20 @@ function runCustomScreener(){
  const missingLabels={pe:'本益比',pb:'股價淨值比',eps:'EPS',ry:'營收年增率',dy:'殖利率',vol:'成交量'};
  const missing=Object.entries(result.missing).map(([key,count])=>(missingLabels[key]||key)+'缺資料 '+count+' 檔').join('；');
  $('scSummary').textContent='符合 '+result.totalMatches+' 檔／篩選母體 '+result.scanned+' 檔。'+
-  (result.excludedMissing?'因條件欄位缺資料而排除 '+result.excludedMissing+' 檔。':'')+
-  (missing?'各欄位缺資料：'+missing+'。':'')+
+  (result.excludedMissing?'因條件欄位缺資料或不可比較而排除 '+result.excludedMissing+' 檔。':'')+
+  (missing?'各欄位缺資料／不可比較：'+missing+'。':'')+
   (result.totalMatches>100?'目前只顯示前 100 檔。':'');
  if(!result.results.length){$('scResults').innerHTML='<div class="mu">沒有符合條件的股票。可以放寬條件或清除部分限制。</div>';return}
  const rows=result.results.map(stock=>'<tr>'+
   '<td><a href="#" onclick="pick(\''+stock.code+'\');return false">'+stock.code+'</a><div class="mu">'+escapePriceAlertText(stock.name||'')+'</div></td>'+
   '<td>'+escapePriceAlertText(stock.mk||'')+'</td>'+
   '<td>'+f(stock.close,2)+'</td><td>'+f(stock.pe,2)+'</td><td>'+f(stock.pb,2)+'</td>'+
-  '<td>'+f(stock.eps,2)+'</td><td>'+f(stock.ry,1)+'</td><td>'+f(stock.dy,2)+'</td><td>'+f(stock.vol)+'</td></tr>').join('');
- $('scResults').innerHTML='<div class="screener-table-wrap"><table><thead><tr><th>股票</th><th>市場</th><th>收盤</th><th>PE</th><th>PB</th><th>EPS</th><th>營收年增%</th><th>殖利率%</th><th>成交量</th></tr></thead><tbody>'+rows+'</tbody></table></div>';
+  '<td>'+f(stock.eps,2)+'</td><td>'+f(stock.ry,1)+'</td><td>'+f(stock.dy,2)+'</td><td>'+f(stock.vol)+'</td>'+
+  '<td>'+escapePriceAlertText(stock.pd||'未知')+'</td>'+
+  '<td>'+escapePriceAlertText(stock.vd||'未知')+'</td>'+
+  '<td>'+escapePriceAlertText((stock.rm||'未知')+'／'+(stock.rd||'未知'))+'</td>'+
+  '<td>'+escapePriceAlertText((stock.ep||'未知')+'／'+(stock.ed||'未知'))+'</td></tr>').join('');
+ $('scResults').innerHTML='<div class="screener-table-wrap"><table><thead><tr><th>股票</th><th>市場</th><th>收盤</th><th>PE</th><th>PB</th><th>EPS</th><th>營收年增%</th><th>殖利率%</th><th>成交量</th><th>行情日</th><th>估值日</th><th>營收月份／資料日</th><th>財報期／資料日</th></tr></thead><tbody>'+rows+'</tbody></table></div>';
 }
 function resetCustomScreener(){
  ['scMaxPe','scMaxPb','scMinEps','scMinGrowth','scMinYield','scMinVolume'].forEach(id=>$(id).value='');
