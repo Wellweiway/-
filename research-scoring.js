@@ -9,6 +9,23 @@
     const parsed = new Date(value + "T00:00:00Z");
     return Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
   }
+  function normalizeSourceDate(value, fallback) {
+    if (value === null || value === undefined || String(value).trim() === "") {
+      return validDate(fallback) ? fallback : null;
+    }
+    const text = String(value).trim();
+    let candidate = null;
+    if (/^[0-9]{8}$/.test(text)) {
+      candidate = text.slice(0, 4) + "-" + text.slice(4, 6) + "-" + text.slice(6, 8);
+    } else if (/^[0-9]{7}$/.test(text)) {
+      const year = Number(text.slice(0, 3)) + 1911;
+      candidate = String(year).padStart(4, "0") + "-" + text.slice(3, 5) + "-" + text.slice(5, 7);
+    } else if (validDate(text)) {
+      candidate = text;
+    }
+    return validDate(candidate) ? candidate : null;
+  }
+
   function validTaiwanMonth(value) {
     if (typeof value !== "string" || !/^[0-9]{2,3}(0[1-9]|1[0-2])$/.test(value)) return false;
     return Number(value.slice(0, -2)) > 0;
@@ -56,7 +73,7 @@
     };
   }
   const api = {
-    validDate, validTaiwanMonth, validTaiwanFiscalPeriod,
+    validDate, normalizeSourceDate, validTaiwanMonth, validTaiwanFiscalPeriod,
     hasMatchingQuoteValuationDate, hasValidSnapshotDates,
     hasValidFinancialPeriods, hasValidNumbers, isComplete, score
   };

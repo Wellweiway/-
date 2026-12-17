@@ -170,10 +170,10 @@ const get=(c,mk,nm)=>S[c]||(S[c]={code:c,name:nm,mk:mk,al:[]});
 function build(){
  Object.keys(S).forEach(code=>delete S[code]);
  for(const [n,mk,ck,nk,pk,vk] of [['twse_price','上市','Code','Name','ClosingPrice','TradeVolume'],['tpex_price','上櫃','SecuritiesCompanyCode','CompanyName','Close','TradingShares'],['twse_etf_price','上市ETF','Code','Name','ClosingPrice','TradeVolume']])
-  for(const r of (D[n]?D[n].records:[])){const s=get(r[ck],mk,r[nk]);if(mk=='上市ETF')s.etf=1;s.close=N(r[pk]);s.op=N(r.OpeningPrice!=null?r.OpeningPrice:r.Open);s.hi=N(r.HighestPrice!=null?r.HighestPrice:r.High);s.lo=N(r.LowestPrice!=null?r.LowestPrice:r.Low);s.chg=N(r.Change);s.vol=N(r[vk]);s.pd=D[n].meta.data_date}
+  for(const r of (D[n]?D[n].records:[])){const s=get(r[ck],mk,r[nk]);if(mk=='上市ETF')s.etf=1;s.close=N(r[pk]);s.op=N(r.OpeningPrice!=null?r.OpeningPrice:r.Open);s.hi=N(r.HighestPrice!=null?r.HighestPrice:r.High);s.lo=N(r.LowestPrice!=null?r.LowestPrice:r.Low);s.chg=N(r.Change);s.vol=N(r[vk]);s.pd=ResearchScoring.normalizeSourceDate(r.Date,D[n]&&D[n].meta?D[n].meta.data_date:null)}
  for(const r of (D.twse_fund_list?D.twse_fund_list.records:[])){const s=S[r['基金代號']];if(s){s.ftype=r['基金類型'];s.idx=r['標的指數/追蹤指數名稱']}}
  for(const [n,ck,a,b,c] of [['twse_valuation','Code','PEratio','PBratio','DividendYield'],['tpex_valuation','SecuritiesCompanyCode','PriceEarningRatio','PriceBookRatio','YieldRatio']])
-  for(const r of (D[n]?D[n].records:[])){const s=S[r[ck]];if(s){s.pe=N(r[a]);s.pb=N(r[b]);s.dy=N(r[c]);s.vd=D[n]&&D[n].meta?D[n].meta.data_date:null;s.vq=r.FiscalYearQuarter||null}}
+  for(const r of (D[n]?D[n].records:[])){const s=S[r[ck]];if(s){s.pe=N(r[a]);s.pb=N(r[b]);s.dy=N(r[c]);s.vd=ResearchScoring.normalizeSourceDate(r.Date,D[n]&&D[n].meta?D[n].meta.data_date:null);s.vq=r.FiscalYearQuarter||null}}
  for(const n of ['twse_revenue','tpex_revenue'])for(const r of (D[n]?D[n].records:[])){const s=S[r['公司代號']];if(s){s.ry=N(r['營業收入-去年同月增減(%)']);s.rm=String(r['資料年月']||'');s.rd=D[n]&&D[n].meta?D[n].meta.data_date:null;s.ind=r['產業別']}}
  for(const [n,ck,y,q] of [['twse_income','公司代號','年度','季別'],['tpex_income','SecuritiesCompanyCode','Year','Season']])
   for(const r of (D[n]?D[n].records:[])){const s=S[r[ck]];if(s){s.eps=N(r['基本每股盈餘（元）']);s.ep=String(r[y]||'')+'年第'+String(r[q]||'')+'季';s.ed=D[n]&&D[n].meta?D[n].meta.data_date:null}}

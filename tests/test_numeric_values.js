@@ -10,7 +10,7 @@ assert.equal(Numbers.parse("1.2e3"), 1200);
 
 for (const value of [
   null, undefined, true, false, {}, [], [1], "", "   ",
-  "123abc", "Infinity", "-Infinity", "NaN", "1e309", "0x10",
+  "123abc", "Infinity", "-Infinity", "NaN", "1e309", "0x10", "N/A", "----",
   "1,2", "1,23", "--1"
 ]) {
   assert.equal(Numbers.parse(value), null, `must reject ${String(value)}`);

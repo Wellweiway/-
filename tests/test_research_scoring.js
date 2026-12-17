@@ -1,7 +1,7 @@
 "use strict";
 const assert = require("node:assert/strict");
 const {
-  validTaiwanMonth, validTaiwanFiscalPeriod, hasMatchingQuoteValuationDate,
+  normalizeSourceDate, validTaiwanMonth, validTaiwanFiscalPeriod, hasMatchingQuoteValuationDate,
   hasValidSnapshotDates, hasValidFinancialPeriods, isComplete, score
 } = require("../research-scoring");
 
@@ -13,6 +13,13 @@ const complete = {
 assert.equal(isComplete(complete), true);
 assert.equal(score(complete).have, 6);
 assert.equal(score(complete).t, 72.5);
+assert.equal(normalizeSourceDate("20261216"), "2026-12-16");
+assert.equal(normalizeSourceDate("1151216"), "2026-12-16");
+assert.equal(normalizeSourceDate("2026-12-16"), "2026-12-16");
+assert.equal(normalizeSourceDate("1150230"), null, "impossible ROC source dates must be rejected");
+assert.equal(normalizeSourceDate("20260230"), null, "impossible Gregorian source dates must be rejected");
+assert.equal(normalizeSourceDate("", "2026-12-16"), "2026-12-16", "missing row dates may use a valid snapshot fallback");
+assert.equal(normalizeSourceDate("bad-date", "2026-12-16"), null, "malformed row dates must not fall back to snapshot dates");
 assert.equal(validTaiwanMonth("11511"), true);
 assert.equal(validTaiwanMonth("11513"), false);
 assert.equal(validTaiwanMonth("202611"), false);
