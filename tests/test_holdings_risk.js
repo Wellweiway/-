@@ -50,6 +50,10 @@ assert.equal(concentrationReduction({
   price: 100, shares: 1200, thresholdPct: 30
 }).valid, false, "a position cannot exceed the total portfolio value");
 assert.equal(concentrationReduction({
+  positionValue: 50000, portfolioValue: 100000,
+  price: 900, shares: 50, thresholdPct: 30
+}).valid, false, "the position value must agree with its price and share count");
+assert.equal(concentrationReduction({
   positionValue: true, portfolioValue: 100000,
   price: 100, shares: 1200, thresholdPct: 30
 }).valid, false, "boolean amounts are not valid");
