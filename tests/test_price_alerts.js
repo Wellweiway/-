@@ -86,6 +86,11 @@ function main() {
   ]), false, "duplicate IDs must invalidate an imported backup");
   assert.equal(PriceAlerts.validateAlerts({}), false);
   assert.equal(PriceAlerts.validateAlerts(Array(501).fill(created.alert)), false);
+  const fullAlertList = Array.from({ length: 500 }, (_, index) => ({
+    ...created.alert, id: "pa_full_" + index
+  }));
+  assert.equal(PriceAlerts.createAlert(fullAlertList, { ...base, id: "pa_extra" }).ok, false,
+    "the app must not create a 501st alert");
 
   console.log("PASS: close-price crossing alerts, date monotonicity, input validation, backup validation, and removal");
 }
