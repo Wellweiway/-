@@ -104,7 +104,7 @@
     if (!preset || typeof preset !== "object" || Array.isArray(preset)) return false;
     if (typeof preset.id !== "string" || !/^sc_[A-Za-z0-9_-]{1,80}$/.test(preset.id)) return false;
     if (typeof preset.name !== "string" || !preset.name.trim() ||
-        preset.name.trim().length > 40 || /[\\u0000-\\u001f]/.test(preset.name)) return false;
+        preset.name.trim().length > 40 || /[\u0000-\u001f]/.test(preset.name)) return false;
     const normalized = normalizeCriteria(preset.criteria);
     return normalized.errors.length === 0;
   }
@@ -129,7 +129,7 @@
       return { ok: false, reason: "已儲存的選股條件格式有誤；為避免覆蓋資料，無法新增。" };
     }
     const label = typeof name === "string" ? name.trim() : "";
-    if (!label || label.length > 40 || /[\\u0000-\\u001f]/.test(label)) {
+    if (!label || label.length > 40 || /[\u0000-\u001f]/.test(label)) {
       return { ok: false, reason: "條件組合名稱需為 1 到 40 個字元。" };
     }
     if (presets.length >= 50) {
