@@ -65,6 +65,38 @@ async function main() {
   });
   await assert.rejects(() => wrongCodeClient.loadStockHistory("2330", "TWSE"), /格式或股票代碼/);
 
+  const impossibleDateClient = createClient({
+    months: ["2026-02"],
+    fetchImpl: async () => ({
+      status: 200, ok: true,
+      json: async () => ({
+        schema_version: 1, market: "TWSE", code: "2330", price_basis: "raw",
+        bars: [{ data_date: "2026-02-31", status: "normal", close: 100, volume: 1000 }]
+      })
+    })
+  });
+  await assert.rejects(
+    () => impossibleDateClient.loadStockHistory("2330", "TWSE"),
+    /日期不符合月份/,
+    "R2 must reject impossible calendar dates even when they match the month prefix"
+  );
+
+  const impossibleLeapDayClient = createClient({
+    months: ["2025-02"],
+    fetchImpl: async () => ({
+      status: 200, ok: true,
+      json: async () => ({
+        schema_version: 1, market: "TWSE", code: "2330", price_basis: "raw",
+        bars: [{ data_date: "2025-02-29", status: "normal", close: 100, volume: 1000 }]
+      })
+    })
+  });
+  await assert.rejects(
+    () => impossibleLeapDayClient.loadStockHistory("2330", "TWSE"),
+    /日期不符合月份/,
+    "R2 must reject non-leap-year February 29"
+  );
+
   const corsClient = createClient({ fetchImpl: async () => { throw new TypeError("Failed to fetch"); } });
   await assert.rejects(
     () => corsClient.loadStockHistory("2330", "TWSE"),

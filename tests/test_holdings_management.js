@@ -96,4 +96,30 @@ assert.equal(unreadableRestore.rollbackFailed, undefined);
 assert.deepEqual(Object.fromEntries(unreadableStorage.values), oldState,
   "if the pre-restore snapshot cannot be read, no write may begin");
 
+const validBackup = {
+  v: 1,
+  wl: ["2317", "0050"],
+  hd: [{ code: "2330", sh: 100, avg: 950.5 }],
+  tg: { "2330": { t: 1200, s: 900 } }
+};
+assert.equal(HoldingsManagement.validateBackup(validBackup), true);
+assert.equal(HoldingsManagement.validateBackup({
+  v: 1, wl: ["2317"], hd: [{ code: "2330", sh: "100", avg: "950.5" }],
+  tg: { "2330": { t: "1200", s: null } }
+}), true, "valid legacy numeric strings remain restorable");
+for (const invalidBackup of [
+  { ...validBackup, hd: [{ code: "2330", sh: "1e309", avg: 950 }] },
+  { ...validBackup, hd: [{ code: "2330", sh: 100, avg: "Infinity" }] },
+  { ...validBackup, hd: [{ code: "2330", sh: true, avg: 950 }] },
+  { ...validBackup, tg: { "2330": { t: "1e309", s: 900 } } },
+  { ...validBackup, tg: { "2330": { t: 1200, s: "Infinity" } } },
+  { ...validBackup, tg: { "2330": { t: true, s: null } } },
+  { ...validBackup, tg: { "2330": [] } },
+  { ...validBackup, wl: ["2330", ""] },
+  { ...validBackup, hd: [{ code: "2330", sh: 1.5, avg: 950 }] }
+]) {
+  assert.equal(HoldingsManagement.validateBackup(invalidBackup), false,
+    "backup with non-finite, boolean, malformed or non-integer portfolio values must be rejected");
+}
+
 console.log("PASS: edit/delete holdings, validation, immutable updates, and atomic multi-key storage restore");

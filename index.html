@@ -786,8 +786,7 @@ $('hiImport').onclick=()=>{
 };
 $('th').oninput=rh;$('dm').oninput=rdv;$('dy').oninput=rdv;
 $('bx').onclick=()=>{$('bt').value=JSON.stringify({v:1,wl:LS.get('wl'),hd:LS.get('hd'),tg:LS.obj('tg'),syncConflictBackup:(()=>{try{return JSON.parse(localStorage.getItem('stockAppState.syncConflictBackup.v1')||'null')}catch(e){return null}})(),preGoogleLoginBackup:(()=>{try{return JSON.parse(localStorage.getItem('stockAppState.preGoogleLoginBackup.v1')||'null')}catch(e){return null}})()});$('bt').select();try{navigator.clipboard.writeText($('bt').value)}catch(e){}};
-const OKC=c=>typeof c==='string'&&/^[0-9A-Za-z]{2,8}$/.test(c);
-function chk(o){return !!o&&o.v===1&&Array.isArray(o.wl)&&Array.isArray(o.hd)&&o.wl.every(OKC)&&o.hd.every(x=>x&&OKC(x.code)&&+x.sh>0&&+x.sh==Math.floor(+x.sh)&&+x.avg>0)&&(o.tg===undefined||(o.tg!==null&&typeof o.tg==='object'&&!Array.isArray(o.tg)&&Object.keys(o.tg).every(k=>{const x=o.tg[k];return OKC(k)&&x&&(x.t==null||+x.t>0)&&(x.s==null||+x.s>0)})))}
+function chk(o){return HoldingsManagement.validateBackup(o)}
 $('bi').onclick=()=>{
  let o;
  try{o=JSON.parse($('bt').value)}catch(e){return alert('格式不正確,無法還原')}

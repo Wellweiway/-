@@ -76,5 +76,42 @@ function writeStorageAtomically(storage, values) {
   }
 }
 
-const HoldingsManagement = { updateHolding, removeHolding, writeStorageAtomically };
+function validStockCode(value) {
+  return typeof value === "string" && /^[0-9A-Za-z]{2,8}$/.test(value);
+}
+
+function finitePositive(value) {
+  if (typeof value !== "number" && typeof value !== "string") return false;
+  if (typeof value === "string" && value.trim() === "") return false;
+  const number = Number(value);
+  return Number.isFinite(number) && number > 0;
+}
+
+function validHoldingRecord(item) {
+  return !!item && typeof item === "object" && !Array.isArray(item) &&
+    validStockCode(item.code) && Number.isSafeInteger(Number(item.sh)) &&
+    Number(item.sh) > 0 && finitePositive(item.avg);
+}
+
+function validTargetMap(targets) {
+  if (!targets || typeof targets !== "object" || Array.isArray(targets)) return false;
+  return Object.keys(targets).every(code => {
+    const item = targets[code];
+    return validStockCode(code) && !!item && typeof item === "object" && !Array.isArray(item) &&
+      (item.t == null || finitePositive(item.t)) &&
+      (item.s == null || finitePositive(item.s));
+  });
+}
+
+function validateBackup(backup) {
+  return !!backup && typeof backup === "object" && !Array.isArray(backup) &&
+    backup.v === 1 && Array.isArray(backup.wl) && backup.wl.every(validStockCode) &&
+    Array.isArray(backup.hd) && backup.hd.every(validHoldingRecord) &&
+    (backup.tg === undefined || validTargetMap(backup.tg));
+}
+
+const HoldingsManagement = {
+  updateHolding, removeHolding, writeStorageAtomically,
+  validateBackup, validHoldingRecord, validTargetMap
+};
 if (typeof module !== "undefined") module.exports = HoldingsManagement;

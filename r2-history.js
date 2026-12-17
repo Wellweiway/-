@@ -30,6 +30,16 @@
     return months;
   }
 
+  function validDate(value) {
+    if (typeof value !== "string") return false;
+    const match = /^([0-9]{4})-([0-9]{2})-([0-9]{2})$/.exec(value);
+    if (!match) return false;
+    const year = Number(match[1]), month = Number(match[2]), day = Number(match[3]);
+    const parsed = new Date(Date.UTC(year, month - 1, day));
+    return parsed.getUTCFullYear() === year && parsed.getUTCMonth() === month - 1 &&
+      parsed.getUTCDate() === day;
+  }
+
   function validateDocument(document, code, market, month) {
     if (!document || document.schema_version !== 1 ||
         document.code !== code || document.market !== market ||
@@ -39,9 +49,8 @@
     const seen = new Set();
     const bars = [];
     for (const bar of document.bars) {
-      if (!bar || typeof bar.data_date !== "string" ||
-          !bar.data_date.startsWith(month + "-") ||
-          !/^\d{4}-\d{2}-\d{2}$/.test(bar.data_date)) {
+      if (!bar || !validDate(bar.data_date) ||
+          !bar.data_date.startsWith(month + "-")) {
         throw new Error("R2 歷史檔案日期不符合月份：" + month);
       }
       if (seen.has(bar.data_date)) {
@@ -57,7 +66,7 @@
       bars.push({
         data_date: bar.data_date,
         close: bar.close,
-        volume: typeof bar.volume === "number" && Number.isFinite(bar.volume) ? bar.volume : null
+        volume: typeof bar.volume === "number" && Number.isFinite(bar.volume) && bar.volume >= 0 ? bar.volume : null
       });
     }
     return bars;

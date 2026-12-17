@@ -1,10 +1,40 @@
 (function (root) {
   "use strict";
 
+  function finiteNumeric(value) {
+    if (value === null || value === undefined || typeof value === "boolean") return null;
+    if (typeof value === "string" && value.trim() === "") return null;
+    let number;
+    try {
+      number = Number(value);
+    } catch (error) {
+      return null;
+    }
+    return Number.isFinite(number) ? number : null;
+  }
+
+  function validDate(value) {
+    if (typeof value !== "string") return false;
+    const match = /^([0-9]{4})-([0-9]{2})-([0-9]{2})$/.exec(value);
+    if (!match) return false;
+    const year = Number(match[1]), month = Number(match[2]), day = Number(match[3]);
+    const parsed = new Date(Date.UTC(year, month - 1, day));
+    return parsed.getUTCFullYear() === year && parsed.getUTCMonth() === month - 1 &&
+      parsed.getUTCDate() === day;
+  }
+
   function validNumbers(values) {
     if (!Array.isArray(values)) return null;
-    const numbers = values.map(Number);
-    return numbers.every(Number.isFinite) ? numbers : null;
+    const numbers = [];
+    for (let index = 0; index < values.length; index += 1) {
+      // Array.map/every skip sparse slots, which could otherwise leak undefined
+      // into indicator arithmetic and silently produce NaN values.
+      if (!(index in values)) return null;
+      const number = finiteNumeric(values[index]);
+      if (number === null) return null;
+      numbers.push(number);
+    }
+    return numbers;
   }
 
   function wilderRsi14(values) {
@@ -49,20 +79,17 @@
     const merged = new Map();
     if (Array.isArray(monthlyBars)) {
       monthlyBars.forEach(bar => {
-        if (!bar || typeof bar.data_date !== "string" ||
-            !/^\d{4}-\d{2}-\d{2}$/.test(bar.data_date)) return;
-        const value = Number(bar.close);
-        if (!Number.isFinite(value) || value <= 0) return;
+        if (!bar || !validDate(bar.data_date)) return;
+        const value = finiteNumeric(bar.close);
+        if (value === null || value <= 0) return;
         merged.set(bar.data_date, { date: bar.data_date, v: value, source: "R2" });
       });
     }
     if (Array.isArray(seriesValues) && Array.isArray(dates) &&
         seriesValues.length === dates.length) {
       seriesValues.forEach((raw, index) => {
-        const date = dates[index], value = Number(raw);
-        if (raw == null || typeof date !== "string" ||
-            !/^\d{4}-\d{2}-\d{2}$/.test(date) ||
-            !Number.isFinite(value) || value <= 0) return;
+        const date = dates[index], value = finiteNumeric(raw);
+        if (!validDate(date) || value === null || value <= 0) return;
         merged.set(date, { date, v: value, source: "daily" });
       });
     }
