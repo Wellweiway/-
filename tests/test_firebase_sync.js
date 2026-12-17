@@ -872,6 +872,45 @@ async function testFirestoreUnavailableShowsChineseRecoveryGuidance() {
     "recovery should remain read-only when both copies already match");
 }
 
+async function testCommonFirestoreErrorsHaveDistinctChineseGuidance() {
+  const cases = [
+    ["deadline-exceeded", "Firebase 請求逾時"],
+    ["permission-denied", "Firestore 權限拒絕"],
+    ["unauthenticated", "Firebase 登入憑證已失效"],
+    ["resource-exhausted", "Firebase 資源或請求額度不足"],
+    ["failed-precondition", "Firebase 前置條件不符"]
+  ];
+  for (const [code, expectedMessage] of cases) {
+    const local = {
+      hd: [{ code: "2330", sh: 10, avg: 900 }],
+      wl: ["2317"],
+      tg: { "2330": { t: 1000, s: 900 } }
+    };
+    const cloud = clone(local);
+    const user = { uid: "google-user", isAnonymous: false };
+    const h = makeHarness({
+      local, cloudByUid: { "google-user": cloud }, initialUser: user,
+      beforeRead() {
+        const error = new Error("simulated " + code);
+        error.code = code;
+        throw error;
+      }
+    });
+    await h.ready();
+
+    assert.ok(h.message.textContent.includes(expectedMessage),
+      code + " must have its own actionable Traditional Chinese explanation");
+    assert.ok(h.message.textContent.includes(code),
+      code + " must remain visible for technical troubleshooting");
+    assert.equal(h.writes.length, 0,
+      code + " must never trigger a cloud write while comparison has failed");
+    assert.deepEqual(h.cloud.get("google-user"), cloud,
+      code + " must preserve the cloud copy");
+    assert.deepEqual(JSON.parse(h.storage.getItem("hd")), local.hd,
+      code + " must preserve local holdings");
+  }
+}
+
 async function testLocalChangeReconciliationOutageShowsChineseErrorAndPreservesBothCopies() {
   const local = {
     hd: [{ code: "2330", sh: 10, avg: 900 }],
@@ -1695,6 +1734,7 @@ async function testFirebaseSyncRejectsUnsafeLocalShareCounts() {
   await testAuthObserverFailurePausesSyncAndReconnectsWithoutDuplicateListeners();
   await testAuthObserverErrorDuringStartupDoesNotActivateStaleUser();
   await testFirestoreUnavailableShowsChineseRecoveryGuidance();
+  await testCommonFirestoreErrorsHaveDistinctChineseGuidance();
   await testLocalChangeReconciliationOutageShowsChineseErrorAndPreservesBothCopies();
   await testAuthObserverFailureAbortsPendingCloudTransaction();
   await testAnonymousStartupDoesNotUploadBeforeGoogleLink();
@@ -1726,7 +1766,7 @@ async function testFirebaseSyncRejectsUnsafeLocalShareCounts() {
   assert.match(source, /auth\.setPersistence\(firebase\.auth\.Auth\.Persistence\.LOCAL\)/);
   assert.match(html, /stockAppState\.preGoogleLoginBackup\.v1/);
 
-  console.log("PASS: Firebase sync behavior (account safety, Auth observer recovery, Chinese network-error and re-comparison failure guidance, strict payload validation, atomic restore, cross-tab protection, ambiguous-write verification, and explicit offline recovery)");
+  console.log("PASS: Firebase sync behavior (account safety, Auth observer recovery, Chinese Auth/Firestore error guidance and safe re-comparison failure, strict payload validation, atomic restore, cross-tab protection, ambiguous-write verification, and explicit offline recovery)");
 })().catch(error => {
   console.error(error);
   process.exitCode = 1;
