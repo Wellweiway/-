@@ -1142,6 +1142,47 @@ async function testPendingTransactionAbortsWhenLocalDataChanges() {
 }
 
 
+async function testOversizedPayloadIsRejectedBeforeAnyFirestoreTransaction() {
+  const hugeMemo = "持股備註".repeat(190000);
+  const local = {
+    hd: [{ code: "2330", sh: 10, avg: 900, memo: hugeMemo }],
+    wl: ["2317"],
+    tg: { "2330": { t: 1000, s: 900 } }
+  };
+  const user = { uid: "google-user", isAnonymous: false };
+  const h = makeHarness({
+    local,
+    cloudByUid: {},
+    initialUser: user
+  });
+  await h.ready();
+
+  assert.match(h.message.textContent, /本機同步資料超過雲端文件安全容量/);
+  assert.equal(h.writes.length, 0,
+    "an oversized payload must be rejected before a Firestore transaction can write");
+  assert.equal(h.cloud.has("google-user"), false,
+    "oversized local data must not create or partially replace a cloud document");
+  const preserved = JSON.parse(h.storage.getItem("hd"));
+  assert.equal(preserved[0].memo, hugeMemo,
+    "the local oversized record must remain unchanged for manual backup/recovery");
+}
+
+async function testUnicodePayloadUnderGuardStillSyncs() {
+  const local = {
+    hd: [{ code: "2330", sh: 10, avg: 900, memo: "繁體中文備註".repeat(2000) }],
+    wl: ["2317"],
+    tg: { "2330": { t: 1000, s: 900 } }
+  };
+  const user = { uid: "google-user", isAnonymous: false };
+  const h = makeHarness({ local, cloudByUid: {}, initialUser: user });
+  await h.ready();
+
+  assert.equal(h.writes.length, 1,
+    "a valid Unicode payload comfortably below the safety limit must still sync");
+  assert.deepEqual(h.cloud.get("google-user"), local);
+  assert.match(h.message.textContent, /已建立首次備份/);
+}
+
 async function testFirebaseSyncRejectsUnsafeShareCounts() {
   const local = {
     hd: [{ code: "2330", sh: 10, avg: 900 }],
@@ -1242,6 +1283,8 @@ async function testFirebaseSyncRejectsUnsafeLocalShareCounts() {
   await testExistingGoogleAccountSwitchCreatesPreLoginBackup();
   await testMalformedLocalJsonFailsClosed();
   await testInvalidCloudNestedRecordsFailClosed();
+  await testOversizedPayloadIsRejectedBeforeAnyFirestoreTransaction();
+  await testUnicodePayloadUnderGuardStillSyncs();
   await testFirebaseSyncRejectsUnsafeShareCounts();
   await testFirebaseSyncRejectsInvertedTargetAndStop();
   await testFirebaseSyncRejectsUnsafeLocalShareCounts();
