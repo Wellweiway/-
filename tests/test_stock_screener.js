@@ -42,6 +42,14 @@ function main() {
   const sortByPe = StockScreener.runScreener(stocks, { sortBy: "pe" });
   assert.deepEqual(sortByPe.results.slice(0, 3).map(stock => stock.code), ["2317", "2454", "2330"]);
 
+
+  const percentSorted = StockScreener.runScreener([
+    { code: "1001", mk: "上市", close: 102, chg: 2 },
+    { code: "1002", mk: "上市", close: 105, chg: 1 }
+  ], { sortBy: "change" });
+  assert.deepEqual(percentSorted.results.map(stock => stock.code), ["1001", "1002"],
+    "change sorting must compare percentage returns, not raw point changes");
+
   const zeroValues = StockScreener.runScreener([
     { code: "0001", mk: "上市", ind: "X", pe: 10, pb: 1, eps: 0, ry: -5, dy: 0, vol: 0, chg: 0 }
   ], { minEps: 0, minRevenueGrowth: -5, minDividendYield: 0, minVolume: 0 });
