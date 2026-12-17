@@ -35,6 +35,30 @@ function markAsCachedSnapshot(response, state) {
   });
 }
 
+async function cachedLegacyPublicSnapshot(key, publicCache) {
+  const names = await caches.keys();
+  for (const cacheName of names) {
+    if (!cacheName.startsWith("taiwan-stock-app-shell-")) continue;
+    const legacyCache = await caches.open(cacheName);
+    const response = await legacyCache.match(key);
+    if (!response || !response.ok) continue;
+
+    // Reuse the preserved legacy copy when network or quota failure prevents
+    // the normal cache migration. If the write now succeeds, retire the
+    // duplicate legacy entry; otherwise leave its only copy untouched.
+    try {
+      await publicCache.put(key, response.clone());
+      await legacyCache.delete(key);
+    } catch (cacheError) {
+      // The old shell cache remains the durable fallback until a later retry.
+    }
+
+    const offline = self.navigator && self.navigator.onLine === false;
+    return markAsCachedSnapshot(response, offline ? "offline" : "cached");
+  }
+  return null;
+}
+
 async function cachedPublicSnapshot(request) {
   const cache = await caches.open(PUBLIC_DATA_CACHE_NAME);
   const key = new URL(request.url).href;
@@ -46,6 +70,10 @@ async function cachedPublicSnapshot(request) {
 
   try {
     const response = await fetch(request);
+    if (response.status >= 500) {
+      const legacy = await cachedLegacyPublicSnapshot(key, cache);
+      if (legacy) return legacy;
+    }
     // A successful network response must remain usable even when the browser
     // refuses to persist another cache entry (for example, quota exhaustion).
     if (response.status === 200 && response.type !== "opaque") {
@@ -58,6 +86,8 @@ async function cachedPublicSnapshot(request) {
     }
     return response;
   } catch (error) {
+    const legacy = await cachedLegacyPublicSnapshot(key, cache);
+    if (legacy) return legacy;
     return new Response("No cached public market snapshot is available.", {
       status: 503,
       headers: { "Content-Type": "text/plain; charset=utf-8" }
