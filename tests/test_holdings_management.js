@@ -143,6 +143,27 @@ const validBackup = {
   tg: { "2330": { t: 1200, s: 900 } }
 };
 assert.equal(HoldingsManagement.validateBackup(validBackup), true);
+const extendedBackup = {
+  ...validBackup,
+  hd: [{ code: "2330", sh: "100", avg: "950.5", memo: "不可丟失的持股備註", source: "legacy-import" }],
+  tg: { "2330": { t: "1200", s: "900", note: "使用者自訂風險規則" } }
+};
+const restoredPortfolio = HoldingsManagement.backupPortfolioRestoreValues(extendedBackup);
+assert.deepEqual(restoredPortfolio.hd, [{
+  code: "2330", sh: 100, avg: 950.5,
+  memo: "不可丟失的持股備註", source: "legacy-import"
+}], "restoring numeric-string backups must preserve extension fields on holding records");
+assert.deepEqual(restoredPortfolio.tg, {
+  "2330": { t: 1200, s: 900, note: "使用者自訂風險規則" }
+}, "restoring target/stop maps must preserve extension fields while normalizing numeric values");
+assert.deepEqual(restoredPortfolio.wl, validBackup.wl);
+assert.deepEqual(HoldingsManagement.backupPortfolioRestoreValues({
+  v: 1, wl: [], hd: [], tg: undefined
+}), { wl: [], hd: [], tg: {} },
+  "legacy backups without a target map must restore to an empty map");
+assert.throws(() => HoldingsManagement.backupPortfolioRestoreValues({
+  ...validBackup, hd: [{ code: "2330", sh: 0, avg: 950 }]
+}), /持股備份格式不正確/);
 assert.equal(HoldingsManagement.validateBackup({
   v: 1, wl: ["2317"], hd: [{ code: "2330", sh: "100", avg: "950.5" }],
   tg: { "2330": { t: "1200", s: null } }
