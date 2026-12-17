@@ -29,6 +29,110 @@ nav button{flex:1;border:0;background:none;color:var(--mu);font-size:11.5px;padd
 .up{color:var(--up)}.dn{color:var(--dn)}.px{font:700 36px "Hiragino Mincho ProN",serif}.star{border:0;background:none;font-size:28px;color:var(--ac2)}.tpl{font-size:14px;margin-top:4px}.hold{padding:16px 0;border-bottom:1px dashed var(--bd)}.nm{font-size:19px}.px2{font:700 22px "Hiragino Mincho ProN",serif}.pl{font-size:17px;font-weight:600}.pc{font-size:14px;font-weight:500}
 .hb{display:grid;grid-template-columns:repeat(3,1fr);gap:14px 8px;margin-top:12px;padding:12px;background:var(--bg);border-radius:12px}.hb span{display:block;font-size:12.5px;color:var(--mu)}.hb b{font-size:18px;font-variant-numeric:tabular-nums}.acts{margin-top:10px;font-size:14px}.lk{color:var(--ac);text-decoration:underline;margin-left:6px}.big2{font:700 20px "Hiragino Mincho ProN",serif}.it{padding:10px 0;border-bottom:1px dashed var(--bd)}
 details{margin-top:6px}summary{color:var(--ac);font-size:13px}
+
+/* UI refinement: readable typography, consistent spacing, responsive layout and keyboard focus */
+:root{
+ --bg:#111722;--fg:#edf2f8;--mu:#aeb9c8;--bd:#303c4d;--ac:#9bc9e8;--ac2:#ee987f;
+ --wa:#f0c36f;--bad:#ff918b;--ok:#85d9a7;--cd:#1a2330;--sh:0 10px 28px rgba(0,0,0,.18);
+ --up:#ff8980;--dn:#70d9a0;--radius:18px;--content:1160px;
+ color-scheme:dark;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth;text-size-adjust:100%;-webkit-text-size-adjust:100%}
+body{
+ font-family:Inter,"Noto Sans TC","PingFang TC","Microsoft JhengHei",system-ui,sans-serif;
+ font-size:16px;line-height:1.65;letter-spacing:.01em;
+ background:radial-gradient(ellipse at 12% 0%,rgba(91,139,177,.12),transparent 38%),var(--bg);
+ color:var(--fg);padding-bottom:calc(104px + env(safe-area-inset-bottom));
+}
+header{height:clamp(148px,20vw,190px);border-radius:0 0 24px 24px;border-bottom:1px solid rgba(238,152,127,.7)}
+header .tx{max-width:var(--content);margin:0 auto;padding:calc(24px + env(safe-area-inset-top)) 24px 0;color:#213c50}
+header h1{font-family:"Noto Serif TC","Songti TC",serif;font-size:clamp(25px,3vw,32px);letter-spacing:.08em}
+header p{font-size:13px;line-height:1.5}
+main{width:min(100% - 32px,var(--content));margin:0 auto;padding:0 0 24px}
+.card{
+ margin-top:16px;padding:clamp(16px,2vw,22px);border:1px solid var(--bd);border-left:1px solid var(--bd);
+ border-radius:var(--radius);background:linear-gradient(145deg,rgba(255,255,255,.025),transparent 55%),var(--cd);
+ box-shadow:var(--sh);min-width:0;
+}
+h2{font-family:"Noto Sans TC","PingFang TC",sans-serif;font-size:17px;line-height:1.45;font-weight:750;letter-spacing:.025em;margin:0 0 12px;color:var(--ac)}
+h2:before{font-size:9px;margin-right:9px}
+h3{font-size:15px;line-height:1.5}
+label{font-size:13px;font-weight:600;letter-spacing:.01em;margin:11px 0 5px}
+input,select,textarea{
+ font:inherit;font-size:16px;line-height:1.45;min-height:44px;padding:10px 12px;
+ border:1px solid #3b4a5d;border-radius:11px;background:#121a25;color:var(--fg);
+}
+input::placeholder,textarea::placeholder{color:#8290a2;opacity:1}
+input:focus,select:focus,textarea:focus{outline:2px solid var(--ac);outline-offset:2px;border-color:var(--ac)}
+.g{gap:12px}
+.btn{
+ min-height:46px;margin-top:14px;padding:11px 16px;border:1px solid transparent;border-radius:12px;
+ background:linear-gradient(135deg,#a6d0ec,#7faecc);color:#122235;
+ font:700 15px/1.4 "Noto Sans TC","PingFang TC",sans-serif;letter-spacing:.035em;
+ box-shadow:0 5px 14px rgba(90,145,185,.16);cursor:pointer;transition:transform .16s ease,filter .16s ease,box-shadow .16s ease;
+}
+.btn:hover{filter:brightness(1.06);box-shadow:0 7px 18px rgba(90,145,185,.22)}
+.btn:active{transform:translateY(1px);box-shadow:none}
+.btn.sm{min-height:40px;padding:8px 12px;font-size:14px}
+.mu{font-size:13px;line-height:1.65;color:var(--mu)}
+.pill{font-size:12px;padding:3px 9px;border-radius:999px}
+table{font-size:14px;line-height:1.55}
+td{padding:8px 6px;border-bottom:1px solid rgba(174,185,200,.14)}
+.big{font-size:29px;font-variant-numeric:tabular-nums}
+.big2{font-size:21px;font-variant-numeric:tabular-nums}
+.px{font-size:36px;font-variant-numeric:tabular-nums}
+.px2{font-size:23px;font-variant-numeric:tabular-nums}
+.hb{gap:14px 10px;padding:14px}
+.hb span{font-size:12px;line-height:1.5}
+.hb b{font-size:18px;font-variant-numeric:tabular-nums}
+nav{
+ left:50%;right:auto;transform:translateX(-50%);width:min(calc(100% - 24px),720px);
+ bottom:calc(10px + env(safe-area-inset-bottom));padding:7px;gap:4px;
+ border:1px solid rgba(155,201,232,.18);border-radius:20px;
+ background:rgba(26,35,48,.94);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);
+ box-shadow:0 12px 32px rgba(0,0,0,.36);z-index:1000;
+}
+nav button{min-width:0;min-height:48px;padding:4px 2px;font-size:12px;font-weight:600;cursor:pointer}
+nav button b{font-size:20px;line-height:1.25}
+nav button.on{color:#ffd0bf;background:rgba(238,152,127,.13)}
+.sg{padding:12px;border:1px solid var(--bd);border-radius:10px!important;margin:5px 0;background:rgba(255,255,255,.025)}
+details{padding-top:2px}
+summary{font-size:14px;font-weight:650;padding:5px 0;cursor:pointer}
+a{overflow-wrap:anywhere}
+button:focus-visible,a:focus-visible,summary:focus-visible{outline:2px solid var(--ac);outline-offset:3px}
+[hidden]{display:none!important}
+@media(min-width:900px){
+ main{padding-top:4px}
+ section.on{max-width:100%}
+ .card{margin-top:18px}
+}
+@media(max-width:600px){
+ body{font-size:15px;padding-bottom:calc(100px + env(safe-area-inset-bottom))}
+ main{width:calc(100% - 24px)}
+ header{height:150px}
+ header .tx{padding-left:18px;padding-right:18px}
+ .card{padding:15px;margin-top:12px;border-radius:15px}
+ h2{font-size:16px;margin-bottom:10px}
+ .g{gap:9px}
+ label{font-size:12.5px}
+ .hb{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;padding:12px}
+ .hb b{font-size:17px}
+ .px{font-size:31px}
+ nav{width:calc(100% - 16px);bottom:calc(6px + env(safe-area-inset-bottom));padding:5px;gap:2px}
+ nav button{font-size:10.5px;min-height:46px}
+ nav button b{font-size:19px}
+ table{font-size:13px}
+ td{padding:7px 4px}
+}
+@media(max-width:360px){
+ main{width:calc(100% - 20px)}
+ .g{grid-template-columns:1fr}
+ nav button{font-size:10px}
+}
+@media(prefers-reduced-motion:reduce){
+ *,*::before,*::after{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}
+}
 </style></head><body>
 <header><svg class="art" viewBox="0 0 400 150" preserveAspectRatio="xMidYMax slice"><defs><linearGradient id="sk" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f5cfb8"/><stop offset="1" stop-color="#fdf1dc"/></linearGradient></defs>
 <rect width="400" height="150" fill="url(#sk)"/><circle cx="318" cy="52" r="24" fill="#c8452d"/>
