@@ -1266,7 +1266,8 @@ $('hiImport').onclick=()=>{
 };
 $('th').oninput=rh;$('dm').oninput=rdv;$('dy').oninput=rdv;
 function readOptionalBackupStorage(key,validator){
- const raw=localStorage.getItem(key);
+ let raw;
+ try{raw=localStorage.getItem(key)}catch(error){return{ok:false,reason:'無法讀取本機備份儲存空間'};}
  if(raw===null)return{ok:true,value:null};
  let value;
  try{value=JSON.parse(raw)}catch(error){return{ok:false,reason:'本機備份不是有效 JSON'};}
@@ -1274,6 +1275,8 @@ function readOptionalBackupStorage(key,validator){
  return validator(value)?{ok:true,value}:{ok:false,reason:'本機備份欄位不完整或格式錯誤'};
 }
 $('bx').onclick=()=>{
+ const portfolioState=HoldingsManagement.readSyncPayloadFromStorage(localStorage);
+ if(!portfolioState.ok)return alert('持股備份失敗：'+portfolioState.reason+'；原始資料未變更，請先修復本機資料。');
  const paState=readAppListStorage('pa',PriceAlerts.validateAlerts);
  if(!paState.ok)return alert('價格提醒備份失敗：'+paState.reason+' 請先檢查資料。');
  const scState=readAppListStorage('sc',StockScreener.validatePresets);
@@ -1283,7 +1286,7 @@ $('bx').onclick=()=>{
  const accountState=readOptionalBackupStorage('stockAppState.preGoogleLoginBackup.v1',HoldingsManagement.validateAccountSwitchBackup);
  if(!accountState.ok)return alert('Google 登入前備份匯出失敗：'+accountState.reason+'；原始備份未變更。');
  $('bt').value=JSON.stringify({
-  v:1,wl:LS.get('wl'),hd:LS.get('hd'),tg:LS.obj('tg'),
+  v:1,wl:portfolioState.value.wl,hd:portfolioState.value.hd,tg:portfolioState.value.tg,
   pa:paState.value,sc:scState.value,
   syncConflictBackup:conflictState.value,
   preGoogleLoginBackup:accountState.value
