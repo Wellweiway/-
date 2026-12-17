@@ -115,4 +115,35 @@ const invalidSizing = positionSizing({
 assert.equal(invalidSizing.valid, false);
 assert.equal(invalidSizing.shares, 0);
 
+
+const dailyPnl = HoldingsRisk.dailyChangeTotal([
+  { shares: 100, change: 2 },
+  { shares: 50, change: -1 },
+  { shares: 10, change: 0 }
+]);
+assert.deepEqual(dailyPnl, { valid: true, value: 140 },
+  "daily P&L must include positive, negative, and zero observations");
+assert.equal(HoldingsRisk.dailyChangeTotal([
+  { shares: 100, change: 2 },
+  { shares: 50, change: null }
+]).valid, false, "one missing quote change invalidates the portfolio daily total");
+assert.equal(HoldingsRisk.dailyChangeTotal([
+  { shares: true, change: 2 }
+]).valid, false, "boolean share counts must not enter daily P&L");
+
+const weightedYield = HoldingsRisk.weightedDividendYield([
+  { marketValue: 10000, yieldPct: 2 },
+  { marketValue: 30000, yieldPct: 0 },
+  { etf: true, marketValue: 50000, yieldPct: null }
+]);
+assert.deepEqual(weightedYield, { valid: true, value: 0.5 },
+  "zero-yield stocks remain in the denominator and ETFs are excluded");
+assert.equal(HoldingsRisk.weightedDividendYield([
+  { marketValue: 10000, yieldPct: 2 },
+  { marketValue: 30000, yieldPct: null }
+]).valid, false, "a missing non-ETF yield must suppress the portfolio estimate");
+assert.equal(HoldingsRisk.weightedDividendYield([
+  { marketValue: 10000, yieldPct: -1 }
+]).valid, false, "negative dividend yield observations are not accepted");
+
 console.log("PASS: strict portfolio arithmetic and risk-constrained position sizing");
