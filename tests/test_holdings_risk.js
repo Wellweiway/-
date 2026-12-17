@@ -1,6 +1,7 @@
 "use strict";
 const assert = require("node:assert/strict");
-const { marketValue, concentrationReduction, positionSizing } = require("../holdings-risk.js");
+const HoldingsRisk = require("../holdings-risk.js");
+const { marketValue, concentrationReduction, positionSizing } = HoldingsRisk;
 const Costs = require("../costs.js");
 const params = { rate: 0.001425, disc: 1, minFee: 20, tax: 0.003 };
 
