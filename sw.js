@@ -46,7 +46,16 @@ async function cachedPublicSnapshot(request) {
 
   try {
     const response = await fetch(request);
-    if (response.ok) await cache.put(key, response.clone());
+    // A successful network response must remain usable even when the browser
+    // refuses to persist another cache entry (for example, quota exhaustion).
+    if (response.status === 200 && response.type !== "opaque") {
+      try {
+        await cache.put(key, response.clone());
+      } catch (cacheError) {
+        // Caching is an optimization; it must not turn a live quote request
+        // into a failed request.
+      }
+    }
     return response;
   } catch (error) {
     return new Response("No cached public market snapshot is available.", {
@@ -60,8 +69,12 @@ async function networkFirst(request, cacheKey) {
   const cache = await caches.open(CACHE_NAME);
   try {
     const response = await fetch(request);
-    if (response.ok) {
-      await cache.put(cacheKey, response.clone());
+    if (response.status === 200 && response.type !== "opaque") {
+      try {
+        await cache.put(cacheKey, response.clone());
+      } catch (cacheError) {
+        // Keep serving the successful network response when storage is full.
+      }
       return response;
     }
     if (response.status >= 500) {
@@ -94,6 +107,9 @@ self.addEventListener("activate", event => {
 
     // Migrate public snapshots written by older workers before removing their
     // shell caches. A newer entry already in the dedicated public-data cache wins.
+    // If quota prevents a migration, retain that old cache so its only snapshot
+    // is not deleted; a later activation can retry the migration.
+    const retainShellCaches = new Set();
     for (const cacheName of existingCaches) {
       if (!cacheName.startsWith("taiwan-stock-app-shell-")) continue;
       const oldCache = await caches.open(cacheName);
@@ -102,7 +118,14 @@ self.addEventListener("activate", event => {
         if (!isPublicSnapshot(url)) continue;
         if (!await publicCache.match(url.href)) {
           const response = await oldCache.match(request);
-          if (response && response.ok) await publicCache.put(url.href, response.clone());
+          if (response && response.ok) {
+            try {
+              await publicCache.put(url.href, response.clone());
+            } catch (cacheError) {
+              retainShellCaches.add(cacheName);
+              continue;
+            }
+          }
         }
         await oldCache.delete(request);
       }
@@ -110,7 +133,8 @@ self.addEventListener("activate", event => {
 
     const keys = await caches.keys();
     await Promise.all(keys
-      .filter(key => key.startsWith("taiwan-stock-app-shell-") && key !== CACHE_NAME)
+      .filter(key => key.startsWith("taiwan-stock-app-shell-") &&
+        key !== CACHE_NAME && !retainShellCaches.has(key))
       .map(key => caches.delete(key)));
     await self.clients.claim();
   })());
