@@ -7,6 +7,28 @@ const original = [
   { code: "2330", sh: 100, avg: 900, note: "keep" },
   { code: "0050", sh: 1000, avg: 150 }
 ];
+assert.equal(HoldingsManagement.isPortfolioStorageKey("hd"), true);
+assert.equal(HoldingsManagement.isPortfolioStorageKey("wl"), true);
+assert.equal(HoldingsManagement.isPortfolioStorageKey("tg"), true);
+assert.equal(HoldingsManagement.isPortfolioStorageKey("pa"), false);
+assert.equal(HoldingsManagement.validPortfolioStorageValue("hd", [
+  { code: "2330", sh: 100, avg: 900 }
+]), true);
+assert.equal(HoldingsManagement.validPortfolioStorageValue("hd", [
+  { code: "2330", sh: Number.MAX_SAFE_INTEGER + 1, avg: 900 }
+]), false);
+assert.equal(HoldingsManagement.validPortfolioStorageValue("hd", null), false);
+assert.equal(HoldingsManagement.validPortfolioStorageValue("wl", ["2317", "0050"]), true);
+assert.equal(HoldingsManagement.validPortfolioStorageValue("wl", ["2317", "invalid code"]), false);
+assert.equal(HoldingsManagement.validPortfolioStorageValue("tg", {
+  "2330": { t: 1200, s: 900 }
+}), true);
+assert.equal(HoldingsManagement.validPortfolioStorageValue("tg", {
+  "2330": { t: 900, s: 1000 }
+}), false);
+assert.equal(HoldingsManagement.validPortfolioStorageValue("pa", { legacy: true }), true,
+  "non-portfolio keys retain their existing storage behavior");
+
 const changed = updateHolding(original, 0, "200", "950.5");
 assert.equal(changed.ok, true);
 assert.deepEqual(changed.holdings[0], { code: "2330", sh: 200, avg: 950.5, note: "keep" });
