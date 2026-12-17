@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import math
 import pathlib
 import re
 import subprocess
@@ -124,6 +125,10 @@ def check_inline_javascript() -> None:
     if result.returncode:
         fail("Official-data ingestion tests failed:\\n" + result.stderr + result.stdout)
     print(result.stdout.strip())
+    result = subprocess.run([sys.executable, str(ROOT / "tests" / "test_build_series.py")], capture_output=True, text=True)
+    if result.returncode:
+        fail("Historical close-series parsing tests failed:\\n" + result.stderr + result.stdout)
+    print(result.stdout.strip())
     result = subprocess.run([sys.executable, str(ROOT / "tests" / "test_preview_build.py")], capture_output=True, text=True)
     if result.returncode:
         fail("Safe preview build tests failed:\\n" + result.stderr + result.stdout)
@@ -221,7 +226,9 @@ def check_series() -> None:
         if not isinstance(values, list) or len(values) != len(dates):
             fail(f"Series length mismatch for {code}")
         for value in values:
-            if value is not None and (not isinstance(value, (int, float)) or value <= 0):
+            if value is not None and (
+                type(value) not in (int, float) or not math.isfinite(value) or value <= 0
+            ):
                 fail(f"Invalid close value for {code}: {value!r}")
     print(f"PASS: historical series shape ({len(dates)} dates, {len(closes)} symbols)")
 
