@@ -223,7 +223,7 @@ def check_inline_javascript() -> None:
         if required not in sync:
             fail(f"Expected sync-safety marker is missing: {required}")
     worker = (ROOT / "sw.js").read_text(encoding="utf-8")
-    for required in ("taiwan-stock-app-shell-v5", "./price-alerts.js", "./stock-screener.js", "./industry-heatmap.js"):
+    for required in ("taiwan-stock-app-shell-v6", "cache quota", "retainShellCaches", "response.type !== \"opaque\"", "./price-alerts.js", "./stock-screener.js", "./industry-heatmap.js"):
         if required not in worker:
             fail("PWA app-shell cache is missing a required version/module: " + required)
     print("PASS: PWA shell cache version and new offline modules")
