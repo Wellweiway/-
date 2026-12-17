@@ -752,6 +752,12 @@ def process(cfg, whitelists, fetch_date, now_iso, first_seen, fetch):
                     payload
                 )
 
+        else:
+            # The source was fetched successfully even when its records did not change.
+            # Refresh only the latest snapshot metadata; never create a duplicate
+            # daily-history entry for an unchanged payload.
+            write_json(latest_path, payload)
+
         st["result"] = (
             "ok" if changed
             else "unchanged"

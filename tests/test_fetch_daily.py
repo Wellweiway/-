@@ -2,15 +2,19 @@
 """Focused tests for official TWSE T86 fallback and field normalization."""
 from __future__ import annotations
 
+import hashlib
+import json
+import os
 import pathlib
 import sys
+import tempfile
 import unittest
 from urllib.parse import parse_qs, urlparse
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from scripts.fetch_daily import fetch_twse_t86
+from scripts.fetch_daily import D, fetch_twse_t86, process, read_json, write_json
 
 
 class TwseT86Tests(unittest.TestCase):
@@ -76,3 +80,63 @@ class TwseT86Tests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class UnchangedSnapshotMetadataTests(unittest.TestCase):
+    def test_refreshes_latest_fetch_time_without_duplicating_history(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            previous_cwd = os.getcwd()
+            os.chdir(temporary)
+            try:
+                now_iso = "2026-12-17T13:00:00+08:00"
+                records = []
+                content_hash = hashlib.sha256(
+                    json.dumps(
+                        records,
+                        ensure_ascii=False,
+                        sort_keys=True
+                    ).encode("utf-8")
+                ).hexdigest()
+                write_json(
+                    "data/latest/twse_notice.json",
+                    {
+                        "meta": {
+                            "name": "twse_notice",
+                            "fetched_at": "2026-10-20T14:21:46.805383+08:00",
+                            "data_date": None,
+                            "content_hash": content_hash,
+                        },
+                        "records": records,
+                    },
+                )
+
+                config = D(
+                    "twse_notice",
+                    "twse",
+                    "/announcement/notice",
+                    "daily",
+                    "Date",
+                    allow_empty=True,
+                    filt=False,
+                )
+                status, fetched_records = process(
+                    config,
+                    {},
+                    "2026-12-17",
+                    now_iso,
+                    {},
+                    lambda url: [],
+                )
+
+                latest = read_json("data/latest/twse_notice.json")
+                self.assertEqual(status["result"], "unchanged")
+                self.assertEqual(fetched_records, [])
+                self.assertEqual(latest["meta"]["fetched_at"], now_iso)
+                self.assertEqual(latest["meta"]["content_hash"], content_hash)
+                self.assertEqual(latest["records"], [])
+                self.assertFalse(
+                    pathlib.Path("data/history").exists(),
+                    "unchanged daily snapshots must not create duplicate history",
+                )
+            finally:
+                os.chdir(previous_cwd)
