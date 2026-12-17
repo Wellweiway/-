@@ -1,6 +1,7 @@
 "use strict";
 const assert = require("node:assert/strict");
-const { updateHolding, removeHolding, writeStorageAtomically } = require("../holdings-management.js");
+const HoldingsManagement = require("../holdings-management.js");
+const { updateHolding, removeHolding, writeStorageAtomically } = HoldingsManagement;
 
 const original = [
   { code: "2330", sh: 100, avg: 900, note: "keep" },
