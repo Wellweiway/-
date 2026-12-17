@@ -35,6 +35,7 @@ class FakeCache {
     }
   }
   async put(key, response) {
+    if (this.failWrites) throw new Error("simulated cache quota exceeded");
     this.entries.set(normalizeKey(key), response.clone());
   }
   async match(key) {
@@ -212,6 +213,56 @@ async function main() {
   const reused = await dispatchFetch(getRequest(unknownUrl));
   assert.equal(reused.headers.get("X-App-Data-Cache"), "offline");
   assert.equal(await reused.text(), "first downloaded snapshot");
+
+  // Cache quota exhaustion must not hide a successful live response.
+  self.navigator.onLine = true;
+  networkOnline = true;
+  shell.failWrites = true;
+  const freshModuleUrl = "./market-overview.js";
+  networkResponses.set(normalizeKey(freshModuleUrl), {
+    status: 200,
+    body: "fresh module served despite shell-cache quota"
+  });
+  const freshModule = await dispatchFetch(getRequest(freshModuleUrl));
+  assert.equal(freshModule.status, 200);
+  assert.equal(await freshModule.text(), "fresh module served despite shell-cache quota",
+    "a failed cache write must not replace a successful network response with an older cache entry");
+  shell.failWrites = false;
+
+  publicAfterActivate.failWrites = true;
+  const quotaSnapshotUrl = "data/latest/quota_test.json";
+  networkResponses.set(normalizeKey(quotaSnapshotUrl), {
+    status: 200,
+    body: "live snapshot despite public-cache quota"
+  });
+  const liveWithoutCache = await dispatchFetch(getRequest(quotaSnapshotUrl));
+  assert.equal(liveWithoutCache.status, 200,
+    "a public snapshot should still load when its cache write exceeds browser quota");
+  assert.equal(await liveWithoutCache.text(), "live snapshot despite public-cache quota");
+  assert.equal(await publicAfterActivate.match(quotaSnapshotUrl), undefined,
+    "a failed public-cache write must not create a partial cache entry");
+  publicAfterActivate.failWrites = false;
+
+  // A failed migration must retain the old cache so the only copy of a public
+  // snapshot is not destroyed during worker activation.
+  const quotaOldShellName = "taiwan-stock-app-shell-v3";
+  const quotaOldShell = new FakeCache(quotaOldShellName);
+  const quotaLegacyUrl = "data/latest/legacy_quota_snapshot.json";
+  quotaOldShell.entries.set(normalizeKey(quotaLegacyUrl),
+    new Response("only legacy snapshot copy", { status: 200 }));
+  caches.stores.set(quotaOldShellName, quotaOldShell);
+  publicAfterActivate.failWrites = true;
+  await dispatchActivate();
+  assert.ok(caches.stores.has(quotaOldShellName),
+    "worker activation must retain an old shell cache when snapshot migration is blocked");
+  assert.equal(await (await quotaOldShell.match(quotaLegacyUrl)).text(),
+    "only legacy snapshot copy", "a failed migration must keep its original snapshot intact");
+  publicAfterActivate.failWrites = false;
+  await dispatchActivate();
+  assert.ok(!caches.stores.has(quotaOldShellName),
+    "a later successful activation should clean up the obsolete shell cache");
+  assert.equal(await (await publicAfterActivate.match(quotaLegacyUrl)).text(),
+    "only legacy snapshot copy", "the retained legacy snapshot must migrate after storage recovers");
 
   const ignoredRequests = [
     getRequest("https://api.example.test/private/holdings"),
