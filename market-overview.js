@@ -1,11 +1,12 @@
 (function (root) {
   "use strict";
 
+  const Numbers = typeof module !== "undefined" && module.exports
+    ? require("./numeric-values.js")
+    : root.AppNumbers;
+
   function number(value) {
-    if (typeof value === "number") return Number.isFinite(value) ? value : null;
-    if (typeof value !== "string" || value.trim() === "") return null;
-    const parsed = Number(value.replace(/,/g, "").trim());
-    return Number.isFinite(parsed) ? parsed : null;
+    return Numbers ? Numbers.parse(value) : null;
   }
 
   function validDate(value) {
