@@ -1,4 +1,4 @@
-import json, os, re
+import json, math, os, re
 
 KEEP = 60
 SRC = [
@@ -16,12 +16,22 @@ def load(p):
         return None
 
 
+NUMBER_PATTERN = re.compile(
+    r"^[+-]?(?:(?:[0-9]{1,3}(?:,[0-9]{3})+|[0-9]+)(?:\\.[0-9]*)?|\\.[0-9]+)(?:[eE][+-]?[0-9]+)?$"
+)
+
+
 def num(x):
-    try:
-        v = float(str(x).replace(",", "").strip())
-        return v if v > 0 else None
-    except Exception:
+    if x is None or isinstance(x, bool):
         return None
+    text = str(x).strip()
+    if not text or not NUMBER_PATTERN.fullmatch(text):
+        return None
+    try:
+        value = float(text.replace(",", ""))
+    except (TypeError, ValueError, OverflowError):
+        return None
+    return value if math.isfinite(value) and value > 0 else None
 
 
 def run():
