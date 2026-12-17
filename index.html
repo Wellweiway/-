@@ -146,6 +146,11 @@ button:focus-visible,a:focus-visible,summary:focus-visible{outline:2px solid var
 .price-alert-item:last-child{border-bottom:0}
 #paSuggestions .sg{cursor:pointer}
 #paCreate{margin-top:12px}
+.screener-table-wrap{max-width:100%;overflow-x:auto;-webkit-overflow-scrolling:touch}
+.screener-table-wrap table{min-width:760px}
+.screener-table-wrap th{padding:8px 6px;text-align:left;color:var(--mu);font-size:12px;white-space:nowrap}
+.screener-table-wrap td{white-space:nowrap;padding:8px 6px}
+.screener-table-wrap a{color:var(--ac);font-weight:700}
 </style></head><body>
 <header><svg class="art" viewBox="0 0 400 150" preserveAspectRatio="xMidYMax slice"><defs><linearGradient id="sk" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f5cfb8"/><stop offset="1" stop-color="#fdf1dc"/></linearGradient></defs>
 <rect width="400" height="150" fill="url(#sk)"/><circle cx="318" cy="52" r="24" fill="#c8452d"/>
@@ -183,7 +188,25 @@ button:focus-visible,a:focus-visible,summary:focus-visible{outline:2px solid var
 
 <section id="r"><div class="card"><h2>前 20 名候選(基本面體質評分)</h2>
 <div class="mu">使用上方「投資條件」。這是依公開評分公式排序的研究名單,<b>不是預估獲利最多的名單</b>:目前沒有可驗證的報酬預測模型,評分也沒有經過回測。</div>
-<button class="btn" id="rankBtn">產生排行榜</button></div><div id="rout"></div></section>
+<button class="btn" id="rankBtn">產生排行榜</button></div><div id="rout"></div>
+<div class="card" id="customScreener">
+ <h2>自訂選股器</h2>
+ <div class="mu">自行設定估值、獲利、營收、殖利率與成交量條件。套用篩選後可查看符合條件的股票，再點代號進入完整分析。這是條件篩選，不是獲利預測。</div>
+ <div class="g">
+  <div><label for="scMarket">市場</label><select id="scMarket"><option value="all">全部市場</option><option value="上市">上市</option><option value="上櫃">上櫃</option><option value="上市ETF">上市 ETF</option></select></div>
+  <div><label for="scIndustry">產業</label><select id="scIndustry"><option value="all">全部產業</option></select></div>
+  <div><label for="scMaxPe">本益比上限</label><input id="scMaxPe" type="number" min="0.01" step="any" placeholder="不限"></div>
+  <div><label for="scMaxPb">股價淨值比上限</label><input id="scMaxPb" type="number" min="0.01" step="any" placeholder="不限"></div>
+  <div><label for="scMinEps">EPS 下限</label><input id="scMinEps" type="number" step="any" placeholder="不限"></div>
+  <div><label for="scMinGrowth">營收年增下限 (%)</label><input id="scMinGrowth" type="number" step="any" placeholder="不限"></div>
+  <div><label for="scMinYield">殖利率下限 (%)</label><input id="scMinYield" type="number" min="0" step="any" placeholder="不限"></div>
+  <div><label for="scMinVolume">成交量下限（股）</label><input id="scMinVolume" type="number" min="0" step="1" placeholder="不限"></div>
+  <div><label for="scSort">排序方式</label><select id="scSort"><option value="volume">成交量由高至低</option><option value="growth">營收年增由高至低</option><option value="yield">殖利率由高至低</option><option value="pe">本益比由低至高</option><option value="change">漲幅由高至低</option></select></div>
+ </div>
+ <div class="g" style="margin-top:8px"><button class="btn" type="button" onclick="runCustomScreener()">套用條件</button><button class="btn sm" type="button" onclick="resetCustomScreener()">清除條件</button></div>
+ <div id="scSummary" class="mu" role="status" aria-live="polite" style="margin-top:10px"></div>
+ <div id="scResults" style="margin-top:8px"></div>
+</div></section>
 
 <section id="w" class="on"><div class="card"><h2>台股市場概況</h2><div id="marketPulse" class="mu">載入市場資料…</div></div><div class="card"><h2>美股／全球市場來源</h2><div class="mu">此處提供官方或指數管理人來源連結；目前不將有再散布限制的美股指數資料直接複製到公開資料庫。請確認頁面資料日期與延遲。</div><div class="g" style="margin-top:8px"><a class="sg" style="display:block;color:var(--ac);text-decoration:none" href="https://indexes.nasdaq.com/Index/History/SOX" target="_blank" rel="noopener">SOX 費城半導體指數（Nasdaq）</a><a class="sg" style="display:block;color:var(--ac);text-decoration:none" href="https://fred.stlouisfed.org/series/NASDAQCOM" target="_blank" rel="noopener">NASDAQ Composite</a><a class="sg" style="display:block;color:var(--ac);text-decoration:none" href="https://fred.stlouisfed.org/series/NASDAQ100" target="_blank" rel="noopener">NASDAQ-100</a><a class="sg" style="display:block;color:var(--ac);text-decoration:none" href="https://fred.stlouisfed.org/series/SP500" target="_blank" rel="noopener">S&amp;P 500</a><a class="sg" style="display:block;color:var(--ac);text-decoration:none" href="https://fred.stlouisfed.org/series/VIXCLS" target="_blank" rel="noopener">VIX 波動率指數</a><a class="sg" style="display:block;color:var(--ac);text-decoration:none" href="https://fred.stlouisfed.org/series/DGS10" target="_blank" rel="noopener">美國 10 年期公債殖利率</a><a class="sg" style="display:block;color:var(--ac);text-decoration:none" href="https://cpx.cbc.gov.tw/API/DataAPI/Get?FileName=BP01D01en" target="_blank" rel="noopener">中央銀行 USD/TWD 匯率資料</a><a class="sg" style="display:block;color:var(--ac);text-decoration:none" href="https://investor.tsmc.com/english/shareholder-services/stock-quotes" target="_blank" rel="noopener">TSM ADR（台積電投資人網站）</a><a class="sg" style="display:block;color:var(--ac);text-decoration:none" href="https://www.nasdaq.com/market-activity/stocks/nvda" target="_blank" rel="noopener">NVDA</a><a class="sg" style="display:block;color:var(--ac);text-decoration:none" href="https://www.nasdaq.com/market-activity/stocks/avgo" target="_blank" rel="noopener">AVGO</a><a class="sg" style="display:block;color:var(--ac);text-decoration:none" href="https://www.nasdaq.com/market-activity/stocks/amd" target="_blank" rel="noopener">AMD</a><a class="sg" style="display:block;color:var(--ac);text-decoration:none" href="https://www.nasdaq.com/market-activity/stocks/mu" target="_blank" rel="noopener">MU</a></div><div class="mu" style="margin-top:8px">NASDAQ／S&amp;P 指數資料可能有著作權與再散布限制；本頁只連結來源，不宣稱提供即時報價。</div></div><div class="card"><h2>搜尋股票 / ETF</h2><input id="s" placeholder="輸入代號或名稱(例:2330、台積電、0050)" autocomplete="off"></div><div id="res"></div>
 <div class="card"><h2>我的自選</h2><div id="wl" class="mu"></div></div>
@@ -239,6 +262,7 @@ button:focus-visible,a:focus-visible,summary:focus-visible{outline:2px solid var
 <script src="research-scoring.js"></script>
 <script src="technical-indicators.js"></script>
 <script src="price-alerts.js"></script>
+<script src="stock-screener.js"></script>
 <script>
 const $=id=>document.getElementById(id),N=x=>AppNumbers.parse(x);
 const f=(x,d=0)=>x==null?'資料不足':x.toLocaleString('zh-TW',{maximumFractionDigits:d,minimumFractionDigits:d});
@@ -456,6 +480,57 @@ function checkPriceAlerts(){
   const summary=result.triggered.map(item=>item.name+'（'+item.code+'）').join('、');
   $('paNotice').textContent='本次新觸發 '+result.triggered.length+' 筆：'+summary+'。請查看提醒紀錄與資料日期。';
  }
+}
+
+
+function populateScreenerIndustries(){
+ const select=$('scIndustry');if(!select)return;
+ const previous=select.value||'all';
+ const industries=Array.from(new Set(Object.values(S).map(stock=>stock.ind).filter(value=>typeof value==='string'&&value.trim())))
+  .sort((a,b)=>a.localeCompare(b,'zh-Hant'));
+ select.innerHTML='<option value="all">全部產業</option>'+industries.map(name=>'<option value="'+escapePriceAlertText(name)+'">'+escapePriceAlertText(name)+'</option>').join('');
+ if(industries.includes(previous))select.value=previous;
+}
+function screenerNumber(id,label){
+ const raw=$(id).value.trim();
+ if(!raw)return null;
+ const value=N(raw);
+ if(value===null)throw new Error(label+'必須是有效數字。');
+ return value;
+}
+function runCustomScreener(){
+ let criteria;
+ try{
+  criteria={
+   market:$('scMarket').value,industry:$('scIndustry').value,sortBy:$('scSort').value,
+   maxPe:screenerNumber('scMaxPe','本益比上限'),
+   maxPb:screenerNumber('scMaxPb','股價淨值比上限'),
+   minEps:screenerNumber('scMinEps','EPS 下限'),
+   minRevenueGrowth:screenerNumber('scMinGrowth','營收年增下限'),
+   minDividendYield:screenerNumber('scMinYield','殖利率下限'),
+   minVolume:screenerNumber('scMinVolume','成交量下限')
+  };
+ }catch(error){return alert(error.message)}
+ const result=StockScreener.runScreener(Object.values(S),criteria,100);
+ if(!result.ok)return alert(result.errors.join('\\n'));
+ const missingLabels={pe:'本益比',pb:'股價淨值比',eps:'EPS',ry:'營收年增率',dy:'殖利率',vol:'成交量'};
+ const missing=Object.entries(result.missing).map(([key,count])=>(missingLabels[key]||key)+'缺資料 '+count+' 檔').join('；');
+ $('scSummary').textContent='符合 '+result.totalMatches+' 檔／篩選母體 '+result.scanned+' 檔。'+
+  (result.excludedMissing?'因條件欄位缺資料而排除 '+result.excludedMissing+' 檔。':'')+
+  (missing?'各欄位缺資料：'+missing+'。':'')+
+  (result.totalMatches>100?'目前只顯示前 100 檔。':'');
+ if(!result.results.length){$('scResults').innerHTML='<div class="mu">沒有符合條件的股票。可以放寬條件或清除部分限制。</div>';return}
+ const rows=result.results.map(stock=>'<tr>'+
+  '<td><a href="#" onclick="pick(\\''+stock.code+'\\');return false">'+stock.code+'</a><div class="mu">'+escapePriceAlertText(stock.name||'')+'</div></td>'+
+  '<td>'+escapePriceAlertText(stock.mk||'')+'</td>'+
+  '<td>'+f(stock.close,2)+'</td><td>'+f(stock.pe,2)+'</td><td>'+f(stock.pb,2)+'</td>'+
+  '<td>'+f(stock.eps,2)+'</td><td>'+f(stock.ry,1)+'</td><td>'+f(stock.dy,2)+'</td><td>'+f(stock.vol)+'</td></tr>').join('');
+ $('scResults').innerHTML='<div class="screener-table-wrap"><table><thead><tr><th>股票</th><th>市場</th><th>收盤</th><th>PE</th><th>PB</th><th>EPS</th><th>營收年增%</th><th>殖利率%</th><th>成交量</th></tr></thead><tbody>'+rows+'</tbody></table></div>';
+}
+function resetCustomScreener(){
+ ['scMaxPe','scMaxPb','scMinEps','scMinGrowth','scMinYield','scMinVolume'].forEach(id=>$(id).value='');
+ $('scMarket').value='all';$('scIndustry').value='all';$('scSort').value='volume';
+ $('scSummary').textContent='已清除條件。';$('scResults').innerHTML='';
 }
 
 function find(k){k=k.trim();if(!k)return[];return Object.values(S).filter(s=>s.code.startsWith(k)||(s.name||'').includes(k)).sort((x,y)=>(y.code===k)-(x.code===k)).slice(0,8)}
@@ -1079,7 +1154,7 @@ async function refreshResearchData(){
   // Rebuild all stock objects from the newest known-good source snapshots,
   // never replacing a newer in-memory official snapshot with an older branch bundle.
   if(D.twse_price||D.tpex_price){
-   build();peerStats();checkPriceAlerts();status();marketPulse();rw();rh();
+   build();peerStats();populateScreenerIndustries();checkPriceAlerts();status();marketPulse();rw();rh();
   }else{
    renderPriceAlerts();status();marketPulse();rw();rh();
    $('st').insertAdjacentHTML('afterbegin','<div class="bad">上市與上櫃行情來源均無可用資料；沒有覆蓋既有持股。</div>');
