@@ -17,8 +17,12 @@ for (const [index, shares, average, reason] of [
   [3, 10, 100, /找不到/],
   [0, 0, 100, /股數/],
   [0, 1.5, 100, /股數/],
+  [0, true, 100, /股數/],
+  [0, Number.MAX_SAFE_INTEGER + 1, 100, /股數/],
   [0, 10, 0, /均價/],
-  [0, 10, "abc", /均價/]
+  [0, 10, "abc", /均價/],
+  [0, 10, true, /均價/],
+  [0, 10, "0x10", /均價/]
 ]) {
   const result = updateHolding(original, index, shares, average);
   assert.equal(result.ok, false);
@@ -128,4 +132,4 @@ for (const invalidBackup of [
     "backup with non-finite, boolean, malformed or non-integer portfolio values must be rejected");
 }
 
-console.log("PASS: edit/delete holdings, validation, immutable updates, and atomic multi-key storage restore");
+console.log("PASS: strict holding edits, validation, immutable updates, and atomic multi-key storage restore");
