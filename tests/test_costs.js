@@ -25,4 +25,18 @@ assert.equal(shares, 93, "position size must satisfy investment and loss limits"
 const loss = Costs.trade(100, 90, shares, params);
 assert.ok(-loss.pnl <= 1000, "calculated stop loss must not exceed risk budget");
 
+const boundedByTotalCapital = Costs.size({
+  invest: 20000,
+  capital: 1000,
+  maxLoss: 10000,
+  maxPct: 0,
+  buy: 100,
+  stop: 90,
+  unit: 1
+}, params);
+const boundedTrade = Costs.trade(100, 100, boundedByTotalCapital, params);
+assert.ok(boundedByTotalCapital > 0);
+assert.ok(boundedTrade.bc <= 1000,
+  "zero percent cap disables only the percentage cap; total capital remains an absolute ceiling");
+
 console.log("PASS: transaction fees, tax, net P&L, and position sizing");
