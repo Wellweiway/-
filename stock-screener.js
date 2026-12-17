@@ -97,11 +97,17 @@
       if (eligible) candidates.push(stock);
     });
 
-    const sortField = {
-      volume: "vol", growth: "ry", yield: "dy", pe: "pe", change: "chg"
-    }[criteria.sortBy];
+    const sortValue = stock => {
+      if (criteria.sortBy === "change") {
+        const close = numeric(stock.close), delta = numeric(stock.chg);
+        const previous = close !== null && delta !== null ? close - delta : null;
+        return previous !== null && previous > 0 ? delta / previous * 100 : null;
+      }
+      const field = { volume: "vol", growth: "ry", yield: "dy", pe: "pe" }[criteria.sortBy];
+      return numeric(stock[field]);
+    };
     candidates.sort((a, b) => {
-      const av = numeric(a[sortField]), bv = numeric(b[sortField]);
+      const av = sortValue(a), bv = sortValue(b);
       if (av === null && bv === null) return String(a.code || "").localeCompare(String(b.code || ""));
       if (av === null) return 1;
       if (bv === null) return -1;
