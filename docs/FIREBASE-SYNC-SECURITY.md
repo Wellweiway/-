@@ -35,6 +35,7 @@ Client-side deletion of `appData` is denied. The app has no cloud-delete feature
 - If a transaction fails with an ambiguous network result, the app performs a read-only cloud check before reporting the outcome. A matching cloud payload confirms the write; a different payload returns to conflict resolution; an unavailable read keeps both copies and requires an explicit re-comparison. It never blindly resends the write.
 - Browser offline / online events pause cloud readiness. Returning online only offers the explicit re-comparison action; it does not trigger automatic upload or overwrite.
 - If Firebase Auth's state observer reports an error, the app invalidates the active session, disables the old account context, unsubscribes the failed listener, and requires an explicit reconnect. Reconnecting replaces the listener rather than accumulating duplicate observers.
+- Common Auth and Firestore network / permission / timeout / quota errors are presented with Traditional Chinese recovery guidance while retaining their error codes for support and debugging. A failed re-comparison never writes either local or cloud data.
 
 ## Verification
 
