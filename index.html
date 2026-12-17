@@ -429,11 +429,12 @@ function escapePriceAlertText(value){
 }
 function renderPriceAlerts(){
  const box=$('paList');if(!box)return;
- const alerts=LS.get('pa');
- if(!Array.isArray(alerts)||!PriceAlerts.validateAlerts(alerts)){
-  box.innerHTML='<div class="mu bad">價格提醒資料格式異常；為避免遺失，尚未刪除或覆蓋資料。請先匯出備份。</div>';
+ const state=readAppListStorage('pa',PriceAlerts.validateAlerts);
+ if(!state.ok){
+  box.innerHTML='<div class="mu bad">價格提醒資料格式異常：'+escapePriceAlertText(state.reason)+' 請勿繼續新增或刪除。</div>';
   return;
  }
+ const alerts=state.value;
  if(!alerts.length){box.innerHTML='<div class="mu">目前沒有收盤價提醒。</div>';return}
  const active=alerts.filter(item=>item.status==='active');
  const triggered=alerts.filter(item=>item.status==='triggered').sort((a,b)=>String(b.triggeredDate).localeCompare(String(a.triggeredDate)));
@@ -475,7 +476,9 @@ function createPriceAlert(){
  if(!(stock.close>0)||!PortfolioDataStatus.isFreshEnoughForRisk(stock.pd,Date.now(),5)){
   return alert('這檔股票目前沒有足夠新鮮的有效收盤資料，暫時不能建立提醒。');
  }
- const result=PriceAlerts.createAlert(LS.get('pa'),{
+ const current=readAppListStorage('pa',PriceAlerts.validateAlerts);
+ if(!current.ok)return alert(current.reason+' 請先檢查或匯出備份。');
+ const result=PriceAlerts.createAlert(current.value,{
   id:'pa_'+Date.now().toString(36)+'_'+Math.random().toString(36).slice(2,8),
   code:stock.code,name:stock.name,market:stock.mk,
   direction:$('paDirection').value,target:N($('paTarget').value),
@@ -488,13 +491,16 @@ function createPriceAlert(){
  $('paNotice').textContent='已建立提醒。基準收盤 '+stock.pd+'／'+f(stock.close,2)+' 元；將在後續取得較新收盤資料時檢查。';
 }
 function deletePriceAlert(id){
- const result=PriceAlerts.removeAlert(LS.get('pa'),id);
+ const current=readAppListStorage('pa',PriceAlerts.validateAlerts);
+ if(!current.ok)return alert(current.reason+' 請先檢查或匯出備份。');
+ const result=PriceAlerts.removeAlert(current.value,id);
  if(!result.ok)return alert(result.reason);
  if(LS.set('pa',result.alerts))renderPriceAlerts();
 }
 function checkPriceAlerts(){
- const alerts=LS.get('pa');
- if(!Array.isArray(alerts)||!PriceAlerts.validateAlerts(alerts)){renderPriceAlerts();return}
+ const state=readAppListStorage('pa',PriceAlerts.validateAlerts);
+ if(!state.ok){renderPriceAlerts();return}
+ const alerts=state.value;
  const quotes={};
  alerts.forEach(item=>{
   const stock=S[item.code];
@@ -568,12 +574,13 @@ function runCustomScreener(){
 }
 function renderSavedScreenerPresets(){
  const select=$('scPreset');if(!select)return;
- const presets=LS.get('sc');
- if(!Array.isArray(presets)||!StockScreener.validatePresets(presets)){
-  $('scPresetStatus').textContent='已儲存的條件資料格式異常；為避免遺失，沒有自動刪除。請先匯出備份。';
+ const state=readAppListStorage('sc',StockScreener.validatePresets);
+ if(!state.ok){
+  $('scPresetStatus').textContent='已儲存的條件資料格式異常：'+escapePriceAlertText(state.reason)+'請勿新增、載入或刪除。';
   select.innerHTML='<option value="">條件資料需要檢查</option>';
   return;
  }
+ const presets=state.value;
  const selected=select.value;
  select.innerHTML='<option value="">選擇一組條件（'+presets.length+'/50）</option>'+
   presets.map(preset=>'<option value="'+preset.id+'">'+escapePriceAlertText(preset.name)+'</option>').join('');
@@ -586,7 +593,9 @@ function saveCustomScreenerPreset(){
  catch(error){return alert(error.message)}
  const name=prompt('請為這組選股條件命名（最多 40 字）');
  if(name===null)return;
- const result=StockScreener.savePreset(LS.get('sc'),name,criteria,
+ const current=readAppListStorage('sc',StockScreener.validatePresets);
+ if(!current.ok)return alert(current.reason+' 請先檢查或匯出備份。');
+ const result=StockScreener.savePreset(current.value,name,criteria,
   'sc_'+Date.now().toString(36)+'_'+Math.random().toString(36).slice(2,8));
  if(!result.ok)return alert(result.reason);
  if(!LS.set('sc',result.presets))return;
@@ -595,8 +604,9 @@ function saveCustomScreenerPreset(){
  $('scPresetStatus').textContent='已儲存「'+result.preset.name+'」。';
 }
 function loadCustomScreenerPreset(){
- const id=$('scPreset').value,presets=LS.get('sc');
- if(!StockScreener.validatePresets(presets))return renderSavedScreenerPresets();
+ const id=$('scPreset').value,state=readAppListStorage('sc',StockScreener.validatePresets);
+ if(!state.ok)return renderSavedScreenerPresets();
+ const presets=state.value;
  const preset=presets.find(item=>item.id===id);
  if(!preset)return alert('請先選擇一組已儲存的條件。');
  const criteria=preset.criteria;
@@ -614,8 +624,9 @@ function loadCustomScreenerPreset(){
  runCustomScreener();
 }
 function deleteCustomScreenerPreset(){
- const id=$('scPreset').value,presets=LS.get('sc');
- if(!StockScreener.validatePresets(presets))return renderSavedScreenerPresets();
+ const id=$('scPreset').value,state=readAppListStorage('sc',StockScreener.validatePresets);
+ if(!state.ok)return renderSavedScreenerPresets();
+ const presets=state.value;
  const preset=presets.find(item=>item.id===id);
  if(!preset)return alert('請先選擇一組已儲存的條件。');
  if(!confirm('確定刪除選股條件「'+preset.name+'」？'))return;
@@ -756,6 +767,17 @@ function marketPulse(){
 
 const LS={get(k){try{return JSON.parse(localStorage.getItem(k))||[]}catch(e){return[]}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v));return true}catch(e){alert('這個瀏覽器無法儲存資料(可能是無痕模式)');return false}}};
 LS.obj=k=>{try{const v=JSON.parse(localStorage.getItem(k));return v&&typeof v==='object'&&!Array.isArray(v)?v:{}}catch(e){return{}}};
+function readAppListStorage(key,validator){
+ try{
+  const raw=localStorage.getItem(key);
+  if(raw===null)return{ok:true,value:[]};
+  const value=JSON.parse(raw);
+  if(!validator(value))return{ok:false,value:null,reason:'本機資料格式不符合預期，為避免遺失沒有自動清除或覆蓋。'};
+  return{ok:true,value};
+ }catch(error){
+  return{ok:false,value:null,reason:'本機資料無法解析，為避免遺失沒有自動清除或覆蓋。'};
+ }
+}
 const ruleTP=(b,etf,c)=>{const st=dn(b*(1-STOP[c.h]*PF[c.pf]/100),etf);return{stop:st,tgt:up(b+2*(b-st),etf)}};
 const rvd=()=>{const d=DAYS[$('hold').value],x=new Date();if(d==null)return'每季檢視';x.setDate(x.getDate()+d);return x.toLocaleDateString('zh-TW',{month:'numeric',day:'numeric'})};
 const tgOf=c=>LS.obj('tg')[c]||{};
@@ -1234,7 +1256,19 @@ $('hiImport').onclick=()=>{
  }
 };
 $('th').oninput=rh;$('dm').oninput=rdv;$('dy').oninput=rdv;
-$('bx').onclick=()=>{$('bt').value=JSON.stringify({v:1,wl:LS.get('wl'),hd:LS.get('hd'),tg:LS.obj('tg'),pa:LS.get('pa'),sc:LS.get('sc'),syncConflictBackup:(()=>{try{return JSON.parse(localStorage.getItem('stockAppState.syncConflictBackup.v1')||'null')}catch(e){return null}})(),preGoogleLoginBackup:(()=>{try{return JSON.parse(localStorage.getItem('stockAppState.preGoogleLoginBackup.v1')||'null')}catch(e){return null}})()});$('bt').select();try{navigator.clipboard.writeText($('bt').value)}catch(e){}};
+$('bx').onclick=()=>{
+ const paState=readAppListStorage('pa',PriceAlerts.validateAlerts);
+ if(!paState.ok)return alert('價格提醒備份失敗：'+paState.reason+' 請先檢查資料。');
+ const scState=readAppListStorage('sc',StockScreener.validatePresets);
+ if(!scState.ok)return alert('選股條件備份失敗：'+scState.reason+' 請先檢查資料。');
+ $('bt').value=JSON.stringify({
+  v:1,wl:LS.get('wl'),hd:LS.get('hd'),tg:LS.obj('tg'),
+  pa:paState.value,sc:scState.value,
+  syncConflictBackup:(()=>{try{return JSON.parse(localStorage.getItem('stockAppState.syncConflictBackup.v1')||'null')}catch(e){return null}})(),
+  preGoogleLoginBackup:(()=>{try{return JSON.parse(localStorage.getItem('stockAppState.preGoogleLoginBackup.v1')||'null')}catch(e){return null}})()
+ });
+ $('bt').select();try{navigator.clipboard.writeText($('bt').value)}catch(e){}
+};
 function chk(o){return HoldingsManagement.validateBackup(o)&&(o.pa===undefined||PriceAlerts.validateAlerts(o.pa))&&(o.sc===undefined||StockScreener.validatePresets(o.sc))}
 $('bi').onclick=()=>{
  let o;
