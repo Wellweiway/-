@@ -702,6 +702,11 @@
     }
   }
 
+  function currentObservedUser() {
+    if (typeof authObserverUnsubscribe !== "function" || !auth) return null;
+    return auth.currentUser || null;
+  }
+
   async function waitForRestoredUser() {
     // A previous observer may have terminated after an error. Never leave
     // duplicate listeners behind when the user explicitly reconnects.
@@ -780,7 +785,7 @@
   if (typeof window.addEventListener === "function") {
     window.addEventListener("storage", event => {
       if (applying || !event || (event.key !== null && keys.indexOf(event.key) === -1)) return;
-      const user = auth && auth.currentUser;
+      const user = currentObservedUser();
       ready = false;
       if (user) updateAuthControls(user);
       say("偵測到其他分頁修改本機持股／自選／目標價；雲端操作已暫停，請重新比較後再同步", true);
@@ -788,7 +793,7 @@
 
     window.addEventListener("app-local-sync-data-changed", () => {
       if (applying) return;
-      const user = auth && auth.currentUser;
+      const user = currentObservedUser();
       if (!user) return;
       ready = false;
       updateAuthControls(user);
@@ -797,15 +802,15 @@
 
     window.addEventListener("offline", () => {
       ready = false;
-      const user = auth && auth.currentUser;
-      updateAuthControls(user || null);
+      const user = currentObservedUser();
+      updateAuthControls(user);
       say("網路已中斷；雲端操作已暫停，本機資料不受影響。恢復連線後請重新比較", true);
     });
 
     window.addEventListener("online", () => {
       ready = false;
-      const user = auth && auth.currentUser;
-      updateAuthControls(user || null);
+      const user = currentObservedUser();
+      updateAuthControls(user);
       say(user
         ? "網路已恢復；尚未執行同步，請按「重新比較雲端資料」確認最新狀態"
         : "網路已恢復；請按「重新連線」恢復雲端服務", true);
