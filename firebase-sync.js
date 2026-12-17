@@ -19,6 +19,57 @@
   if (header) header.insertAdjacentElement("afterend", box);
 
   const keys = ["hd", "wl", "tg"];
+  // Firestore documents have a hard 1 MiB limit. Keep a conservative client
+  // budget to leave room for Firestore's map/field/document encoding overhead.
+  const MAX_SYNC_PAYLOAD_BYTES = 700 * 1024;
+
+  function utf8ByteLength(value) {
+    let bytes = 0;
+    for (let index = 0; index < value.length; index += 1) {
+      const code = value.charCodeAt(index);
+      if (code <= 0x7f) {
+        bytes += 1;
+      } else if (code <= 0x7ff) {
+        bytes += 2;
+      } else if (code >= 0xd800 && code <= 0xdbff &&
+          index + 1 < value.length &&
+          value.charCodeAt(index + 1) >= 0xdc00 &&
+          value.charCodeAt(index + 1) <= 0xdfff) {
+        bytes += 4;
+        index += 1;
+      } else {
+        bytes += 3;
+      }
+    }
+    return bytes;
+  }
+
+  function assertSyncPayloadWithinLimit(payload) {
+    let serialized;
+    try {
+      serialized = JSON.stringify(payload);
+    } catch (cause) {
+      const error = new Error("同步資料無法安全序列化；已取消雲端寫入");
+      error.code = "sync/payload-unserializable";
+      error.cause = cause;
+      throw error;
+    }
+    if (typeof serialized !== "string") {
+      const error = new Error("同步資料無法安全序列化；已取消雲端寫入");
+      error.code = "sync/payload-unserializable";
+      throw error;
+    }
+    const sizeBytes = utf8ByteLength(serialized);
+    if (sizeBytes > MAX_SYNC_PAYLOAD_BYTES) {
+      const error = new Error("同步資料超過雲端文件安全容量");
+      error.code = "sync/payload-too-large";
+      error.sizeBytes = sizeBytes;
+      error.maxBytes = MAX_SYNC_PAYLOAD_BYTES;
+      throw error;
+    }
+    return sizeBytes;
+  }
+
   let db = null;
   let auth = null;
   let uid = null;
@@ -252,6 +303,7 @@
     const targetUid = user && user.uid;
     if (!db || !targetUid) throw new Error("尚未取得登入帳號");
     ensureCurrentSession(user, version);
+    assertSyncPayloadWithinLimit(payload);
     const ref = db.collection("users").doc(targetUid)
       .collection("private").doc("appData");
 
@@ -340,6 +392,10 @@
             ? "本機資料在交易開始前又被修改；舊快照未寫入雲端，正在重新比較…"
             : "偵測到另一台裝置已更新雲端；本次覆寫已取消，正在重新讀取最新版本…", true);
           await reconcileAfterLocalChange(user, version);
+          return;
+        }
+        if (e && e.code === "sync/payload-too-large") {
+          say("同步資料超過雲端文件安全容量；沒有寫入雲端，本機資料與衝突備份均保留。請先匯出完整備份，再檢查是否有不必要的大型備註欄位。", true);
           return;
         }
         say("更新雲端失敗；本機資料與衝突快照仍保留", true);
@@ -499,6 +555,8 @@
       console.error("Firebase data reconciliation error:", e);
       if (e && e.code === "sync/local-data-invalid") {
         say("本機持股／自選／目標價資料格式異常（" + (e.storageKey || "資料內容") + "）；已暫停雲端同步，沒有覆寫本機或雲端資料。請先使用 App 備份功能保存資料", true);
+      } else if (e && e.code === "sync/payload-too-large") {
+        say("本機同步資料超過雲端文件安全容量；沒有寫入雲端，完整本機資料仍保留。請先匯出完整備份，再檢查是否有不必要的大型備註欄位", true);
       } else if (e && e.code === "sync/local-apply-failed") {
         say("套用雲端資料失敗；" + (e.rollbackFailed ? "本機回復不完整，請立即匯出備份" : "本機資料已回復") + "。雲端資料未變更", true);
       } else {
