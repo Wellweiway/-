@@ -66,6 +66,51 @@ class FakeStorage {
   removeItem(key) { this.values.delete(String(key)); }
 }
 
+const coreWriteRecord = [{ code: "2330", sh: 100, avg: 900 }];
+const corruptJsonPortfolioStorage = new FakeStorage({ hd: "{broken-json" });
+const blockedCorruptWrite = HoldingsManagement.writePortfolioStorageValue(
+  corruptJsonPortfolioStorage, "hd", coreWriteRecord
+);
+assert.equal(blockedCorruptWrite.ok, false);
+assert.equal(blockedCorruptWrite.code, "portfolio/existing-json-invalid");
+assert.equal(corruptJsonPortfolioStorage.getItem("hd"), "{broken-json",
+  "a write must not replace malformed existing portfolio JSON with a fresh array");
+
+const corruptShapePortfolioStorage = new FakeStorage({ wl: "null" });
+const blockedWrongShapeWrite = HoldingsManagement.writePortfolioStorageValue(
+  corruptShapePortfolioStorage, "wl", ["2317"]
+);
+assert.equal(blockedWrongShapeWrite.ok, false);
+assert.equal(blockedWrongShapeWrite.code, "portfolio/existing-value-invalid");
+assert.equal(corruptShapePortfolioStorage.getItem("wl"), "null",
+  "a write must not replace an existing core key with the wrong JSON type");
+
+const invalidNewPortfolioStorage = new FakeStorage({ tg: "{}" });
+const blockedInvalidNewValue = HoldingsManagement.writePortfolioStorageValue(
+  invalidNewPortfolioStorage, "tg", { "2330": { t: 900, s: 1000 } }
+);
+assert.equal(blockedInvalidNewValue.ok, false);
+assert.equal(blockedInvalidNewValue.code, "portfolio/invalid-new-value");
+assert.equal(invalidNewPortfolioStorage.getItem("tg"), "{}");
+
+const validPortfolioStorage = new FakeStorage({ hd: JSON.stringify(coreWriteRecord) });
+const validPortfolioWrite = HoldingsManagement.writePortfolioStorageValue(
+  validPortfolioStorage, "hd", [{ code: "2330", sh: 200, avg: 950 }]
+);
+assert.equal(validPortfolioWrite.ok, true);
+assert.deepEqual(JSON.parse(validPortfolioStorage.getItem("hd")), [
+  { code: "2330", sh: 200, avg: 950 }
+]);
+
+const unreadablePortfolioStorage = new FakeStorage({ hd: JSON.stringify(coreWriteRecord) });
+unreadablePortfolioStorage.getItem = () => { throw new Error("simulated read permission failure"); };
+assert.equal(HoldingsManagement.writePortfolioStorageValue(
+  unreadablePortfolioStorage, "hd", [{ code: "2330", sh: 300, avg: 925 }]
+).code, "portfolio/storage-read-failed");
+assert.deepEqual(unreadablePortfolioStorage.values.get("hd"), JSON.stringify(coreWriteRecord),
+  "storage read failures must block the write and retain the prior bytes");
+
+
 const validLocalStorage = new FakeStorage({
   hd: JSON.stringify([{ code: "2330", sh: 100, avg: 900 }]),
   wl: JSON.stringify(["2317"]),
