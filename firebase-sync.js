@@ -234,7 +234,7 @@
       if (readError && readError.code === "sync/local-data-invalid") {
         say("本機資料在同步結果查證期間發生格式異常；已停止同步，請先匯出備份", true);
       } else {
-        say("目前無法確認雲端寫入結果（可能是網路中斷）；本機資料與衝突快照均保留。網路恢復後請按「重新比較雲端資料」，不會自動重送", true);
+        say("目前無法確認雲端寫入結果（" + firebaseServiceErrorText(readError) + "）；本機資料與衝突快照均保留。網路恢復後請按「重新比較雲端資料」，不會自動重送", true);
       }
     }
   }
@@ -463,7 +463,7 @@
       } catch (e) {
         if (!sessionIsCurrent(user, version)) return;
         console.error("Cloud refresh before load failed:", e);
-        say("重新確認雲端資料失敗，已取消載入；本機資料未變更", true);
+        say("重新確認雲端資料失敗（" + firebaseServiceErrorText(e) + "），已取消載入；本機資料未變更", true);
         return;
       }
       if (!sessionIsCurrent(user, version)) return;
@@ -608,7 +608,7 @@
       } else if (e && e.code === "sync/local-apply-failed") {
         say("套用雲端資料失敗；" + (e.rollbackFailed ? "本機回復不完整，請立即匯出備份" : "本機資料已回復") + "。雲端資料未變更", true);
       } else {
-        say("讀取雲端失敗：" + (e.code || e.message || String(e)), true);
+        say("讀取雲端失敗：" + firebaseServiceErrorText(e), true);
       }
     }
   }
@@ -624,6 +624,21 @@
     if (code === "auth/popup-blocked") return "登入視窗被瀏覽器封鎖；請允許此網站開啟彈出視窗後重試。";
     if (code === "auth/popup-closed-by-user") return "你已關閉登入視窗，資料沒有變更。";
     if (code === "auth/unauthorized-domain") return "目前網站網域尚未加入 Firebase Authentication 的授權網域。";
+    if (code === "auth/network-request-failed") return "網路連線中斷或瀏覽器無法連線 Firebase；資料仍保留，請確認網路後重新連線。";
+    if (code === "auth/too-many-requests") return "登入嘗試次數過多，請稍後再試；本機資料不受影響。";
+    if (code === "auth/user-disabled") return "此 Google／Firebase 帳號目前遭停用，請確認帳號狀態。";
+    if (code === "auth/web-storage-unsupported") return "瀏覽器不允許 Firebase 使用本機登入儲存空間；請改用一般瀏覽模式並允許網站儲存資料。";
+    return code || (e && e.message) || String(e);
+  }
+
+  function firebaseServiceErrorText(e) {
+    const code = e && e.code ? e.code : "";
+    if (code === "unavailable") return "Firebase 暫時無法連線（unavailable）；請確認網路後重新比較";
+    if (code === "deadline-exceeded") return "Firebase 請求逾時（deadline-exceeded）；資料未被自動覆寫，請稍後重新比較";
+    if (code === "permission-denied") return "Firestore 權限拒絕（permission-denied）；請檢查 Firebase 專案與安全規則，資料仍保留";
+    if (code === "unauthenticated") return "Firebase 登入憑證已失效（unauthenticated）；請重新連線後比較資料";
+    if (code === "resource-exhausted") return "Firebase 資源或請求額度不足（resource-exhausted）；資料仍保留，請稍後再試";
+    if (code === "failed-precondition") return "Firebase 前置條件不符（failed-precondition）；請確認專案設定後重試";
     return code || (e && e.message) || String(e);
   }
 
