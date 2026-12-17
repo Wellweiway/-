@@ -58,8 +58,13 @@
         excludedMissing += 1;
         return;
       }
-      const quoteTimestamp = Date.parse(stock.pd + "T00:00:00Z");
-      const ageDays = Math.floor((now - quoteTimestamp) / 86400000);
+      const [quoteYear, quoteMonth, quoteDay] = stock.pd.split("-").map(Number);
+      const quoteTimestamp = Date.UTC(quoteYear, quoteMonth - 1, quoteDay);
+      const taiwanNow = new Date(now + 8 * 60 * 60 * 1000);
+      const taiwanToday = Date.UTC(
+        taiwanNow.getUTCFullYear(), taiwanNow.getUTCMonth(), taiwanNow.getUTCDate()
+      );
+      const ageDays = Math.floor((taiwanToday - quoteTimestamp) / 86400000);
       if (ageDays < 0 || ageDays > maxAgeDays) {
         excludedStale += 1;
         return;
