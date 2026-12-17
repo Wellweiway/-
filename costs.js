@@ -12,7 +12,7 @@ function size(o,p){
  let c=Math.min(o.invest/o.buy,o.capital/o.buy,o.maxLoss/(o.buy-o.stop));
  if(o.maxPct)c=Math.min(c,o.capital*o.maxPct/100/o.buy);
  c=Math.floor(c/o.unit)*o.unit;
- const cap=o.maxPct?o.capital*o.maxPct/100:Infinity;
+ const cap=o.maxPct?Math.min(o.capital,o.capital*o.maxPct/100):o.capital;
  const ok=n=>{const t=trade(o.buy,o.stop,n,p);return t.bc<=o.invest+1e-9&&-t.pnl<=o.maxLoss+1e-9&&t.bc<=cap+1e-9};
  while(c>0&&!ok(c))c-=o.unit;
  return Math.max(c,0);
