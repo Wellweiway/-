@@ -236,6 +236,11 @@ function makeHarness({ local, cloudByUid, initialUser, googleUser, linkError, be
         callback({ key, storageArea: storage });
       }
     },
+    emitLocalSyncDataChanged() {
+      for (const callback of windowListeners["app-local-sync-data-changed"] || []) {
+        callback();
+      }
+    },
     async ready() { await delay(); await delay(); }
   };
 }
@@ -1051,6 +1056,46 @@ async function testCrossTabStorageEventPausesOldSyncControls() {
 }
 
 
+async function testSameTabLocalEditsMarkCloudStaleAndRequireFreshComparison() {
+  const local = {
+    hd: [{ code: "2330", sh: 10, avg: 900 }],
+    wl: ["2317"],
+    tg: { "2330": { t: 1000, s: 900 } }
+  };
+  const updatedLocal = {
+    hd: [{ code: "2330", sh: 25, avg: 850 }],
+    wl: ["2454"],
+    tg: { "2330": { t: 1150, s: 1000 } }
+  };
+  const user = { uid: "google-user", isAnonymous: false };
+  const h = makeHarness({
+    local,
+    cloudByUid: { "google-user": local },
+    initialUser: user
+  });
+  await h.ready();
+
+  h.storage.setItem("hd", JSON.stringify(updatedLocal.hd));
+  h.storage.setItem("wl", JSON.stringify(updatedLocal.wl));
+  h.storage.setItem("tg", JSON.stringify(updatedLocal.tg));
+  h.emitLocalSyncDataChanged();
+
+  assert.match(h.message.textContent, /本機持股／自選／目標價已變更；雲端尚未更新/);
+  const compare = h.findButton(h.authArea, "重新比較雲端資料");
+  assert.ok(compare, "a same-tab local edit must leave a manual recompare action available");
+  assert.equal(h.writes.length, 0,
+    "same-tab edits must never trigger an automatic cloud upload");
+
+  await compare.click();
+  assert.match(h.message.textContent, /本機與雲端資料不同/,
+    "a fresh comparison must expose the difference rather than retaining a stale synced status");
+  assert.deepEqual(h.cloud.get("google-user"), local,
+    "recomparing must not overwrite the existing cloud snapshot");
+  assert.deepEqual(JSON.parse(h.storage.getItem("hd")), updatedLocal.hd,
+    "the updated local holdings must remain untouched until the user explicitly chooses a side");
+  assert.equal(h.writes.length, 0);
+}
+
 async function testPendingTransactionAbortsWhenLocalDataChanges() {
   const local = {
     hd: [{ code: "2330", sh: 10, avg: 900 }],
@@ -1206,6 +1251,7 @@ async function testFirebaseSyncRejectsUnsafeLocalShareCounts() {
   await testKeepLocalRejectsLocalChangesAfterConflictComparison();
   await testLoadCloudRejectsLocalChangesAfterConflictComparison();
   await testCrossTabStorageEventPausesOldSyncControls();
+  await testSameTabLocalEditsMarkCloudStaleAndRequireFreshComparison();
   await testPendingTransactionAbortsWhenLocalDataChanges();
 
   // Retain lightweight source guards for destructive operations and required flow.
