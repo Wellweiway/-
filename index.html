@@ -530,12 +530,16 @@ function runCustomScreener(){
    minVolume:screenerNumber('scMinVolume','成交量下限')
   };
  }catch(error){return alert(error.message)}
- const result=StockScreener.runScreener(Object.values(S),criteria,100);
+ const result=StockScreener.runScreener(Object.values(S),criteria,100,{validatePeriods:true,expectedPeriods:RANK_PERIODS,now:Date.now(),maxAgeDays:5});
  if(!result.ok)return alert(result.errors.join('\n'));
  const missingLabels={pe:'本益比',pb:'股價淨值比',eps:'EPS',ry:'營收年增率',dy:'殖利率',vol:'成交量'};
+ const inconsistentLabels={quoteDate:'行情日期過期／無效',valuationDate:'行情與估值日期不一致',revenuePeriod:'營收月份不是最新期／來源日期無效',fiscalPeriod:'EPS 財報期不是最新季／來源日期無效'};
  const missing=Object.entries(result.missing).map(([key,count])=>(missingLabels[key]||key)+'缺資料 '+count+' 檔').join('；');
+ const inconsistent=Object.entries(result.inconsistent||{}).map(([key,count])=>(inconsistentLabels[key]||key)+' '+count+' 檔').join('；');
  $('scSummary').textContent='符合 '+result.totalMatches+' 檔／篩選母體 '+result.scanned+' 檔。'+
   (result.excludedMissing?'因條件欄位缺資料或不可比較而排除 '+result.excludedMissing+' 檔。':'')+
+  (result.excludedInconsistent?'因行情日期或財務期間不一致排除 '+result.excludedInconsistent+' 檔。':'')+
+  (inconsistent?'資料品質：'+inconsistent+'。':'')+
   (missing?'各欄位缺資料／不可比較：'+missing+'。':'')+
   (result.totalMatches>100?'目前只顯示前 100 檔。':'');
  if(!result.results.length){$('scResults').innerHTML='<div class="mu">沒有符合條件的股票。可以放寬條件或清除部分限制。</div>';return}
