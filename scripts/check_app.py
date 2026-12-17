@@ -20,6 +20,17 @@ def fail(message: str) -> None:
 
 def check_inline_javascript() -> None:
     html = (ROOT / "index.html").read_text(encoding="utf-8")
+    for required in (
+        'font-family:Inter,"Noto Sans TC"',
+        "max-width:var(--content)",
+        "@media(max-width:600px)",
+        "@media(max-width:360px)",
+        "@media(prefers-reduced-motion:reduce)",
+        "button:focus-visible",
+        "backdrop-filter:blur(18px)",
+    ):
+        if required not in html:
+            fail("Responsive UI/accessibility styling is missing: " + required)
     refresh_block = html.split("async function refreshResearchData(){", 1)[1].split(
         "document.addEventListener('visibilitychange'", 1
     )[0]
