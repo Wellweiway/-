@@ -872,6 +872,61 @@ async function testFirestoreUnavailableShowsChineseRecoveryGuidance() {
     "recovery should remain read-only when both copies already match");
 }
 
+async function testLocalChangeReconciliationOutageShowsChineseErrorAndPreservesBothCopies() {
+  const local = {
+    hd: [{ code: "2330", sh: 10, avg: 900 }],
+    wl: ["2317"],
+    tg: { "2330": { t: 1000, s: 900 } }
+  };
+  const changedLocal = {
+    hd: [{ code: "2330", sh: 15, avg: 880 }],
+    wl: ["2454"],
+    tg: { "2330": { t: 1050, s: 850 } }
+  };
+  const cloud = {
+    hd: [{ code: "2330", sh: 20, avg: 800 }],
+    wl: ["0050"],
+    tg: { "2330": { t: 1100, s: 950 } }
+  };
+  const user = { uid: "google-user", isAnonymous: false };
+  let h;
+  let readCount = 0;
+  h = makeHarness({
+    local,
+    cloudByUid: { "google-user": cloud },
+    initialUser: user,
+    beforeRead() {
+      readCount += 1;
+      if (readCount > 1) {
+        const error = new Error("simulated outage during conflict refresh");
+        error.code = "unavailable";
+        throw error;
+      }
+    },
+    beforeTransaction() {
+      h.storage.setItem("hd", JSON.stringify(changedLocal.hd));
+      h.storage.setItem("wl", JSON.stringify(changedLocal.wl));
+      h.storage.setItem("tg", JSON.stringify(changedLocal.tg));
+    }
+  });
+  await h.ready();
+
+  const keepLocal = h.findButton(h.message, "保留本機並更新雲端");
+  assert.ok(keepLocal);
+  await keepLocal.click();
+
+  assert.match(h.message.textContent, /重新比較失敗（Firebase 暫時無法連線/);
+  assert.match(h.message.textContent, /unavailable/);
+  assert.equal(h.writes.length, 0,
+    "a local-change race must abort the original cloud write even if the follow-up read also fails");
+  assert.deepEqual(h.cloud.get("google-user"), cloud,
+    "the cloud snapshot must remain unchanged when local-change reconciliation is offline");
+  assert.deepEqual(JSON.parse(h.storage.getItem("hd")), changedLocal.hd,
+    "the user's newer local portfolio must remain untouched");
+  assert.deepEqual(JSON.parse(h.storage.getItem("wl")), changedLocal.wl);
+  assert.deepEqual(JSON.parse(h.storage.getItem("tg")), changedLocal.tg);
+}
+
 async function testAnonymousStartupDoesNotUploadBeforeGoogleLink() {
   const local = {
     hd: [{ code: "2330", sh: 12, avg: 880 }],
@@ -1640,6 +1695,7 @@ async function testFirebaseSyncRejectsUnsafeLocalShareCounts() {
   await testAuthObserverFailurePausesSyncAndReconnectsWithoutDuplicateListeners();
   await testAuthObserverErrorDuringStartupDoesNotActivateStaleUser();
   await testFirestoreUnavailableShowsChineseRecoveryGuidance();
+  await testLocalChangeReconciliationOutageShowsChineseErrorAndPreservesBothCopies();
   await testAuthObserverFailureAbortsPendingCloudTransaction();
   await testAnonymousStartupDoesNotUploadBeforeGoogleLink();
   await testSuccessfulGoogleLinkPreservesAnonymousUid();
@@ -1670,7 +1726,7 @@ async function testFirebaseSyncRejectsUnsafeLocalShareCounts() {
   assert.match(source, /auth\.setPersistence\(firebase\.auth\.Auth\.Persistence\.LOCAL\)/);
   assert.match(html, /stockAppState\.preGoogleLoginBackup\.v1/);
 
-  console.log("PASS: Firebase sync behavior (account safety, Auth observer recovery, Chinese network-error guidance, strict payload validation, atomic restore, cross-tab protection, ambiguous-write verification, and explicit offline recovery)");
+  console.log("PASS: Firebase sync behavior (account safety, Auth observer recovery, Chinese network-error and re-comparison failure guidance, strict payload validation, atomic restore, cross-tab protection, ambiguous-write verification, and explicit offline recovery)");
 })().catch(error => {
   console.error(error);
   process.exitCode = 1;
