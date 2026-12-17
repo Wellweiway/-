@@ -2,7 +2,7 @@
   "use strict";
 
   const SORTS = new Set(["volume", "growth", "yield", "pe", "change"]);
-  const MARKETS = new Set(["all", "上市", "上櫃"]);
+  const MARKETS = new Set(["all", "上市", "上櫃", "上市ETF"]);
 
   function numeric(value) {
     if (value === null || value === undefined || typeof value === "boolean") return null;
