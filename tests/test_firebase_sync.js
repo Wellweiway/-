@@ -1167,6 +1167,40 @@ async function testOversizedPayloadIsRejectedBeforeAnyFirestoreTransaction() {
     "the local oversized record must remain unchanged for manual backup/recovery");
 }
 
+async function testOversizedConflictChoicePreservesBothExistingCopies() {
+  const hugeMemo = "跨裝置備註".repeat(145000);
+  const local = {
+    hd: [{ code: "2330", sh: 10, avg: 900, memo: hugeMemo }],
+    wl: ["2317"],
+    tg: { "2330": { t: 1000, s: 900 } }
+  };
+  const cloud = {
+    hd: [{ code: "2330", sh: 20, avg: 800 }],
+    wl: ["2454"],
+    tg: { "2330": { t: 1100, s: 950 } }
+  };
+  const user = { uid: "google-user", isAnonymous: false };
+  const h = makeHarness({ local, cloudByUid: { "google-user": cloud }, initialUser: user });
+  await h.ready();
+
+  const keepLocal = h.findButton(h.message, "保留本機並更新雲端");
+  assert.ok(keepLocal, "a normal local/cloud conflict must offer the explicit keep-local action");
+  await keepLocal.click();
+
+  assert.equal(h.writes.length, 0,
+    "the keep-local conflict action must stop before Firestore writes for an oversized payload");
+  assert.deepEqual(h.cloud.get("google-user"), cloud,
+    "the existing cloud copy must remain unchanged after the size guard blocks a write");
+  assert.equal(JSON.parse(h.storage.getItem("hd"))[0].memo, hugeMemo,
+    "the complete local record must remain unchanged");
+  const backup = JSON.parse(h.storage.getItem("stockAppState.syncConflictBackup.v1"));
+  assert.deepEqual(backup.cloud, cloud,
+    "the safety backup must retain the original cloud snapshot");
+  assert.equal(backup.local.hd[0].memo, hugeMemo,
+    "the safety backup must retain the full oversized local snapshot");
+  assert.match(h.message.textContent, /同步資料超過雲端文件安全容量/);
+}
+
 async function testUnicodePayloadUnderGuardStillSyncs() {
   const local = {
     hd: [{ code: "2330", sh: 10, avg: 900, memo: "繁體中文備註".repeat(2000) }],
@@ -1284,6 +1318,7 @@ async function testFirebaseSyncRejectsUnsafeLocalShareCounts() {
   await testMalformedLocalJsonFailsClosed();
   await testInvalidCloudNestedRecordsFailClosed();
   await testOversizedPayloadIsRejectedBeforeAnyFirestoreTransaction();
+  await testOversizedConflictChoicePreservesBothExistingCopies();
   await testUnicodePayloadUnderGuardStillSyncs();
   await testFirebaseSyncRejectsUnsafeShareCounts();
   await testFirebaseSyncRejectsInvertedTargetAndStop();
