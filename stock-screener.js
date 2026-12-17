@@ -104,7 +104,7 @@
     if (!preset || typeof preset !== "object" || Array.isArray(preset)) return false;
     if (typeof preset.id !== "string" || !/^sc_[A-Za-z0-9_-]{1,80}$/.test(preset.id)) return false;
     if (typeof preset.name !== "string" || !preset.name.trim() ||
-        preset.name.trim().length > 40 || /[\\u0000-\\u001f]/.test(preset.name)) return false;
+        preset.name.trim().length > 40 || /[\u0000-\u001f]/.test(preset.name)) return false;
     if (!preset.criteria || typeof preset.criteria !== "object" || Array.isArray(preset.criteria)) return false;
     const required = ["market", "industry", "sortBy", "maxPe", "maxPb", "minEps",
       "minRevenueGrowth", "minDividendYield", "minVolume"];
