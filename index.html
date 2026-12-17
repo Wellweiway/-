@@ -788,25 +788,24 @@ const LS={
   }
  },
  set(k,v){
-  try{
-   if(HoldingsManagement.isPortfolioStorageKey(k)){
-    const raw=localStorage.getItem(k);
-    if(raw!==null){
-     let previous;
-     try{previous=JSON.parse(raw)}catch(error){this.warnCorrupt(k);return false}
-     if(!HoldingsManagement.validPortfolioStorageValue(k,previous)){this.warnCorrupt(k);return false}
+  if(HoldingsManagement.isPortfolioStorageKey(k)){
+   const result=HoldingsManagement.writePortfolioStorageValue(localStorage,k,v);
+   if(!result.ok){
+    if(['portfolio/storage-read-failed','portfolio/existing-json-invalid','portfolio/existing-value-invalid'].includes(result.code)){
+     this.warnCorrupt(k);
+    }else if(result.code==='portfolio/invalid-new-value'){
+     alert('要儲存的持股／自選／目標價資料格式不正確，已取消寫入。');
+    }else{
+     alert('這個瀏覽器無法儲存資料(可能是無痕模式或儲存空間不足)');
     }
-    if(!HoldingsManagement.validPortfolioStorageValue(k,v)){
-     this.warnCorrupt(k);return false;
-    }
+    return false;
    }
-   localStorage.setItem(k,JSON.stringify(v));
-   if(HoldingsManagement.isPortfolioStorageKey(k)){
-    try{window.dispatchEvent(new Event('app-local-sync-data-changed'))}
-    catch(eventError){console.warn('雲端同步狀態未能即時更新',eventError)}
-   }
+   try{window.dispatchEvent(new Event('app-local-sync-data-changed'))}
+   catch(eventError){console.warn('雲端同步狀態未能即時更新',eventError)}
    return true;
-  }catch(e){alert('這個瀏覽器無法儲存資料(可能是無痕模式)');return false}
+  }
+  try{localStorage.setItem(k,JSON.stringify(v));return true}
+  catch(e){alert('這個瀏覽器無法儲存資料(可能是無痕模式)');return false}
  },
  obj(k){
   try{
