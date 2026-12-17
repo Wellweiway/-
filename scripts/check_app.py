@@ -28,6 +28,9 @@ def check_inline_javascript() -> None:
         "@media(prefers-reduced-motion:reduce)",
         "button:focus-visible",
         "backdrop-filter:blur(18px)",
+        "section#c.on,section#r.on,section#w.on,section#h.on,section#d.on",
+        "section#w>#res",
+        'content="#111722"',
     ):
         if required not in html:
             fail("Responsive UI/accessibility styling is missing: " + required)
