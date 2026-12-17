@@ -249,7 +249,7 @@
       if (error && error.code === "sync/local-data-invalid") {
         say("本機資料在比較後又發生格式異常；已暫停同步，請先匯出備份", true);
       } else {
-        say("本機資料已變更，但重新比較失敗；兩邊資料均未被覆寫，請重新比較", true);
+        say("本機資料已變更，但重新比較失敗（" + firebaseServiceErrorText(error) + "）；兩邊資料均未被覆寫，請確認網路後重新比較", true);
       }
     }
   }
