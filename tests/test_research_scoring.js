@@ -1,7 +1,8 @@
 "use strict";
 const assert = require("node:assert/strict");
 const {
-  normalizeSourceDate, validTaiwanMonth, validTaiwanFiscalPeriod, hasMatchingQuoteValuationDate,
+  normalizeSourceDate, validTaiwanMonth, validTaiwanFiscalPeriod,
+  latestTaiwanMonth, latestTaiwanFiscalPeriod, hasMatchingQuoteValuationDate,
   hasValidSnapshotDates, hasValidFinancialPeriods, isComplete, score
 } = require("../research-scoring");
 
@@ -29,6 +30,15 @@ assert.equal(validTaiwanFiscalPeriod("115年第5季"), false);
 assert.equal(hasMatchingQuoteValuationDate(complete), true);
 assert.equal(hasValidSnapshotDates(complete), true);
 assert.equal(hasValidFinancialPeriods(complete), true);
+assert.equal(latestTaiwanMonth(["11510", "11511", "11509", "invalid"]), "11511");
+assert.equal(latestTaiwanMonth(["invalid", "11513"]), null);
+assert.equal(latestTaiwanFiscalPeriod(["115年第2季", "115年第3季", "114年第4季"]), "115年第3季");
+assert.equal(latestTaiwanFiscalPeriod(["invalid", "115年第5季"]), null);
+assert.equal(hasValidFinancialPeriods(complete, { revenueMonth: "11511", fiscalPeriod: "115年第3季" }), true);
+assert.equal(hasValidFinancialPeriods(complete, { revenueMonth: "11510", fiscalPeriod: "115年第3季" }), false,
+  "a stock with an older revenue month must not be ranked alongside newer reports");
+assert.equal(hasValidFinancialPeriods(complete, { revenueMonth: "11511", fiscalPeriod: "115年第2季" }), false,
+  "a stock with an older EPS quarter must not be ranked alongside newer reports");
 
 assert.equal(isComplete({ ...complete, dy: null }), false, "missing dividend yield must exclude a stock");
 assert.equal(isComplete({ ...complete, vol: undefined }), false, "missing volume must exclude a stock");
