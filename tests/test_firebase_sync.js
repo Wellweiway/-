@@ -750,6 +750,39 @@ async function testAuthObserverFailurePausesSyncAndReconnectsWithoutDuplicateLis
     "reconnecting to an unchanged cloud account must remain read-only");
 }
 
+async function testCommonAuthErrorsHaveDistinctChineseGuidance() {
+  const cases = [
+    ["auth/network-request-failed", "網路連線中斷"],
+    ["auth/too-many-requests", "登入嘗試次數過多"],
+    ["auth/user-disabled", "帳號目前遭停用"],
+    ["auth/web-storage-unsupported", "瀏覽器不允許 Firebase 使用本機登入儲存空間"]
+  ];
+  for (const [code, expectedMessage] of cases) {
+    const local = {
+      hd: [{ code: "2330", sh: 10, avg: 900 }],
+      wl: ["2317"],
+      tg: { "2330": { t: 1000, s: 900 } }
+    };
+    const user = { uid: "google-user", isAnonymous: false };
+    const h = makeHarness({ local, cloudByUid: { "google-user": local }, initialUser: user });
+    await h.ready();
+
+    h.emitAuthError({ code, message: "simulated " + code });
+    await delay();
+
+    assert.ok(h.message.textContent.includes(expectedMessage),
+      code + " must show a distinct Traditional Chinese recovery explanation");
+    assert.ok(h.message.textContent.includes(code),
+      code + " must remain available for technical troubleshooting");
+    assert.equal(h.writes.length, 0,
+      code + " must not cause any cloud writes");
+    assert.deepEqual(JSON.parse(h.storage.getItem("hd")), local.hd,
+      code + " must preserve the local portfolio");
+    assert.ok(h.findButton(h.authArea, "重新連線"),
+      code + " must leave an explicit reconnect action");
+  }
+}
+
 async function testAuthObserverErrorDuringStartupDoesNotActivateStaleUser() {
   const local = {
     hd: [{ code: "2330", sh: 10, avg: 900 }],
@@ -1732,6 +1765,7 @@ async function testFirebaseSyncRejectsUnsafeLocalShareCounts() {
   await testCrossTabAccountSwitchUsesTheNewUid();
   await testCrossTabSignOutDisablesOldAccountActions();
   await testAuthObserverFailurePausesSyncAndReconnectsWithoutDuplicateListeners();
+  await testCommonAuthErrorsHaveDistinctChineseGuidance();
   await testAuthObserverErrorDuringStartupDoesNotActivateStaleUser();
   await testFirestoreUnavailableShowsChineseRecoveryGuidance();
   await testCommonFirestoreErrorsHaveDistinctChineseGuidance();
