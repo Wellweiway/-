@@ -29,6 +29,7 @@ REQUIRED_FILES = (
     "sw.js",
     "costs.js",
     "holdings-risk.js",
+    "market-overview.js",
     "research-scoring.js",
     "technical-indicators.js",
     "r2-history.js",

@@ -145,6 +145,7 @@ async function main() {
   assert.ok(shell.addedPaths.includes("./manifest.json"));
   assert.ok(shell.addedPaths.includes("./technical-indicators.js"));
   assert.ok(shell.addedPaths.includes("./public-data-snapshot.js"));
+  assert.ok(shell.addedPaths.includes("./market-overview.js"));
   assert.ok(!shell.addedPaths.some(item => item.includes("data/latest/")));
   assert.ok(!shell.addedPaths.some(item => item.includes("data/series/")));
   assert.ok(!shell.addedPaths.some(item => item.includes("data/history/")));
@@ -190,8 +191,8 @@ async function main() {
   assert.equal(navigation.status, 200);
   assert.match(await navigation.text(), /shell:\.\/index\.html/);
 
-  const moduleOffline = await dispatchFetch(getRequest("./technical-indicators.js"));
-  assert.equal(moduleOffline.status, 200, "cached app modules should be available offline");
+  const moduleOffline = await dispatchFetch(getRequest("./market-overview.js"));
+  assert.equal(moduleOffline.status, 200, "market overview module should be cached for offline use");
 
   self.navigator.onLine = true;
   networkOnline = true;

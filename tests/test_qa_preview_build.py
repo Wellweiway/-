@@ -33,6 +33,7 @@ def fixture() -> Path:
 <p>{SYNC_GUIDANCE}</p>
 <script src="costs.js"></script>
 <script src="holdings-risk.js"></script>
+<script src="market-overview.js"></script>
 <script src="research-scoring.js"></script>
 <script src="technical-indicators.js"></script>
 <script src="r2-history.js"></script>
@@ -50,6 +51,7 @@ def fixture() -> Path:
     for name in (
         "costs.js",
         "holdings-risk.js",
+        "market-overview.js",
         "research-scoring.js",
         "technical-indicators.js",
         "r2-history.js",
@@ -155,6 +157,7 @@ def main() -> None:
         assert (output / "public-data-snapshot.js").is_file()
         assert (output / "holdings-image-import.js").is_file()
         assert (output / "holdings-management.js").is_file()
+        assert (output / "market-overview.js").is_file()
         assert not (output / "data/history").exists()
         assert result["project_id"] == "taiwan-stock-research-qa"
 

@@ -24,3 +24,8 @@ The application also compares snapshot dates before accepting a bundled fallback
 
 
 For the compact historical close series, the app also compares the number and first date of valid trading observations when the final trading date is unchanged. A longer same-end-date window can replace a shorter fallback even when the series metadata does not contain a `fetched_at` timestamp. Invalid or out-of-order date arrays are rejected.
+
+
+## Market overview date integrity
+
+The listed (TWSE) and OTC (TPEx) advance/decline counts and share volume are calculated independently from their own source snapshots. A combined total is shown only when both snapshots contain valid calendar dates and those dates match, and both markets have usable change observations. If dates differ or either dataset is missing / invalid, the app shows the two markets separately with a warning instead of adding observations from different trading days. The market summary uses the same Taiwan-calendar freshness classifier as the other market-data warnings.
