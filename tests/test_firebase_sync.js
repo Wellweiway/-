@@ -1469,7 +1469,7 @@ async function testFirebaseSyncRejectsUnsafeLocalShareCounts() {
   assert.match(source, /auth\.setPersistence\(firebase\.auth\.Auth\.Persistence\.LOCAL\)/);
   assert.match(html, /stockAppState\.preGoogleLoginBackup\.v1/);
 
-  console.log("PASS: Firebase sync behavior (account safety, strict payload validation, atomic restore, and cross-tab stale-local protection)");
+  console.log("PASS: Firebase sync behavior (account safety, strict payload validation, atomic restore, cross-tab protection, ambiguous-write verification, and explicit offline recovery)");
 })().catch(error => {
   console.error(error);
   process.exitCode = 1;
