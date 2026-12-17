@@ -118,10 +118,49 @@ function validTargetMap(targets) {
 }
 
 function validSyncPayload(payload) {
-  return !!payload && typeof payload === "object" && !Array.isArray(payload) &&
-    Array.isArray(payload.hd) && payload.hd.every(validHoldingRecord) &&
-    Array.isArray(payload.wl) && payload.wl.every(validStockCode) &&
-    validTargetMap(payload.tg);
+  if (!payload || typeof payload !== "object" || Array.isArray(payload) ||
+      !Array.isArray(payload.hd) || !Array.isArray(payload.wl) ||
+      !payload.wl.every(validStockCode) || !payload.hd.every(item =>
+        validHoldingRecord(item) && typeof item.sh === "number" &&
+        Number.isSafeInteger(item.sh) && typeof item.avg === "number")) {
+    return false;
+  }
+  if (!payload.tg || typeof payload.tg !== "object" || Array.isArray(payload.tg)) return false;
+  return Object.keys(payload.tg).every(code => {
+    const item = payload.tg[code];
+    return validStockCode(code) && !!item && typeof item === "object" && !Array.isArray(item) &&
+      (item.t == null || (typeof item.t === "number" && Number.isFinite(item.t) && item.t > 0)) &&
+      (item.s == null || (typeof item.s === "number" && Number.isFinite(item.s) && item.s > 0)) &&
+      (item.t == null || item.s == null || item.t > item.s);
+  });
+}
+
+function readSyncPayloadFromStorage(storage) {
+  if (!storage || typeof storage.getItem !== "function") {
+    return { ok: false, reason: "無法讀取本機儲存空間" };
+  }
+  const payload = {};
+  for (const [key, fallback] of [["hd", []], ["wl", []], ["tg", {}]]) {
+    let raw;
+    try {
+      raw = storage.getItem(key);
+    } catch (cause) {
+      return { ok: false, reason: "無法讀取本機 " + key + " 資料", cause, key };
+    }
+    if (raw == null) {
+      payload[key] = fallback;
+      continue;
+    }
+    try {
+      payload[key] = JSON.parse(raw);
+    } catch (cause) {
+      return { ok: false, reason: "本機 " + key + " 資料不是有效 JSON", cause, key };
+    }
+  }
+  if (!validSyncPayload(payload)) {
+    return { ok: false, reason: "本機持股、自選或目標價資料格式不正確" };
+  }
+  return { ok: true, value: payload };
 }
 
 function validBackupTimestamp(value) {
@@ -177,7 +216,7 @@ function backupSnapshotRestoreValues(backup) {
 const HoldingsManagement = {
   updateHolding, removeHolding, writeStorageAtomically,
   validateBackup, validHoldingRecord, validTargetMap,
-  validSyncPayload, validateConflictBackup, validateAccountSwitchBackup,
+  validSyncPayload, readSyncPayloadFromStorage, validateConflictBackup, validateAccountSwitchBackup,
   backupSnapshotRestoreValues
 };
 if (typeof module !== "undefined") module.exports = HoldingsManagement;
