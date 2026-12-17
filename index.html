@@ -142,6 +142,10 @@ button:focus-visible,a:focus-visible,summary:focus-visible{outline:2px solid var
   grid-column:1/-1;
  }
 }
+.price-alert-item{padding:12px 0;border-bottom:1px solid rgba(174,185,200,.16);line-height:1.65}
+.price-alert-item:last-child{border-bottom:0}
+#paSuggestions .sg{cursor:pointer}
+#paCreate{margin-top:12px}
 </style></head><body>
 <header><svg class="art" viewBox="0 0 400 150" preserveAspectRatio="xMidYMax slice"><defs><linearGradient id="sk" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f5cfb8"/><stop offset="1" stop-color="#fdf1dc"/></linearGradient></defs>
 <rect width="400" height="150" fill="url(#sk)"/><circle cx="318" cy="52" r="24" fill="#c8452d"/>
@@ -182,7 +186,17 @@ button:focus-visible,a:focus-visible,summary:focus-visible{outline:2px solid var
 <button class="btn" id="rankBtn">產生排行榜</button></div><div id="rout"></div></section>
 
 <section id="w" class="on"><div class="card"><h2>台股市場概況</h2><div id="marketPulse" class="mu">載入市場資料…</div></div><div class="card"><h2>美股／全球市場來源</h2><div class="mu">此處提供官方或指數管理人來源連結；目前不將有再散布限制的美股指數資料直接複製到公開資料庫。請確認頁面資料日期與延遲。</div><div class="g" style="margin-top:8px"><a class="sg" style="display:block;color:var(--ac);text-decoration:none" href="https://indexes.nasdaq.com/Index/History/SOX" target="_blank" rel="noopener">SOX 費城半導體指數（Nasdaq）</a><a class="sg" style="display:block;color:var(--ac);text-decoration:none" href="https://fred.stlouisfed.org/series/NASDAQCOM" target="_blank" rel="noopener">NASDAQ Composite</a><a class="sg" style="display:block;color:var(--ac);text-decoration:none" href="https://fred.stlouisfed.org/series/NASDAQ100" target="_blank" rel="noopener">NASDAQ-100</a><a class="sg" style="display:block;color:var(--ac);text-decoration:none" href="https://fred.stlouisfed.org/series/SP500" target="_blank" rel="noopener">S&amp;P 500</a><a class="sg" style="display:block;color:var(--ac);text-decoration:none" href="https://fred.stlouisfed.org/series/VIXCLS" target="_blank" rel="noopener">VIX 波動率指數</a><a class="sg" style="display:block;color:var(--ac);text-decoration:none" href="https://fred.stlouisfed.org/series/DGS10" target="_blank" rel="noopener">美國 10 年期公債殖利率</a><a class="sg" style="display:block;color:var(--ac);text-decoration:none" href="https://cpx.cbc.gov.tw/API/DataAPI/Get?FileName=BP01D01en" target="_blank" rel="noopener">中央銀行 USD/TWD 匯率資料</a><a class="sg" style="display:block;color:var(--ac);text-decoration:none" href="https://investor.tsmc.com/english/shareholder-services/stock-quotes" target="_blank" rel="noopener">TSM ADR（台積電投資人網站）</a><a class="sg" style="display:block;color:var(--ac);text-decoration:none" href="https://www.nasdaq.com/market-activity/stocks/nvda" target="_blank" rel="noopener">NVDA</a><a class="sg" style="display:block;color:var(--ac);text-decoration:none" href="https://www.nasdaq.com/market-activity/stocks/avgo" target="_blank" rel="noopener">AVGO</a><a class="sg" style="display:block;color:var(--ac);text-decoration:none" href="https://www.nasdaq.com/market-activity/stocks/amd" target="_blank" rel="noopener">AMD</a><a class="sg" style="display:block;color:var(--ac);text-decoration:none" href="https://www.nasdaq.com/market-activity/stocks/mu" target="_blank" rel="noopener">MU</a></div><div class="mu" style="margin-top:8px">NASDAQ／S&amp;P 指數資料可能有著作權與再散布限制；本頁只連結來源，不宣稱提供即時報價。</div></div><div class="card"><h2>搜尋股票 / ETF</h2><input id="s" placeholder="輸入代號或名稱(例:2330、台積電、0050)" autocomplete="off"></div><div id="res"></div>
-<div class="card"><h2>我的自選</h2><div id="wl" class="mu"></div></div></section>
+<div class="card"><h2>我的自選</h2><div id="wl" class="mu"></div></div>
+<div class="card" id="priceAlertPanel">
+ <h2>收盤價提醒</h2>
+ <div class="mu">設定收盤價上穿或下穿提醒。只會在 App 開啟、取得較新的有效收盤資料時檢查；不是盤中即時報價，也不保證 iOS 背景推播。</div>
+ <label for="paCode">股票或 ETF</label><input id="paCode" autocomplete="off" placeholder="輸入代號或名稱，例如 2330"><div id="paSuggestions"></div>
+ <div class="g"><div><label for="paDirection">觸發條件</label><select id="paDirection"><option value="above">收盤價上穿目標價</option><option value="below">收盤價下穿目標價</option></select></div><div><label for="paTarget">目標價格（元）</label><input id="paTarget" type="number" min="0.01" step="any" inputmode="decimal" placeholder="輸入價格"></div></div>
+ <button class="btn" id="paCreate" type="button" onclick="createPriceAlert()">新增收盤價提醒</button>
+ <div id="paNotice" class="mu" role="status" aria-live="polite" style="margin-top:8px"></div>
+ <div id="paList" style="margin-top:8px"></div>
+ <div class="mu" style="margin-top:8px">提醒保存在目前瀏覽器，會隨手動備份文字一併匯出；目前不屬於 Google 雲端同步資料。若長時間未開啟 App，只能依下次取得的最新收盤價判斷，可能無法還原中間每一日的觸價過程。</div>
+</div></section>
 <section id="h"><div class="card"><div class="g"><div><div class="mu">最近一日損益</div><div id="d1" class="big2">—</div><div id="d1p" class="mu"></div></div><div><div class="mu">累積損益(估淨額)</div><div id="d2" class="big2">—</div><div id="d2p" class="mu"></div></div><div><div class="mu">持股市值</div><div id="tv" class="big2">—</div></div><div><div class="mu">成本</div><div id="tc" class="big2">—</div></div></div><div id="tp" class="mu" style="margin-top:8px"></div></div>
 <div class="card" id="portfolioSyncStatus"><h2>庫存與行情資料狀態</h2><div class="mu">狀態載入中…</div></div>
 <div id="hl"></div>
@@ -224,6 +238,7 @@ button:focus-visible,a:focus-visible,summary:focus-visible{outline:2px solid var
 <script src="holdings-management.js"></script>
 <script src="research-scoring.js"></script>
 <script src="technical-indicators.js"></script>
+<script src="price-alerts.js"></script>
 <script>
 const $=id=>document.getElementById(id),N=x=>AppNumbers.parse(x);
 const f=(x,d=0)=>x==null?'資料不足':x.toLocaleString('zh-TW',{maximumFractionDigits:d,minimumFractionDigits:d});
@@ -355,6 +370,94 @@ $('rankBtn').onclick=()=>{const c=cfg();
  <details><summary>評分明細</summary><div class="mu">本益比 ${f(o.sc.p.pe,1)}/15・淨值比 ${f(o.sc.p.pb,1)}/10・EPS ${f(o.sc.p.eps)}/20・營收 ${f(o.sc.p.rv,1)}/25・殖利率 ${f(o.sc.p.dv,1)}/15・成交量 ${f(o.sc.p.lq,1)}/15<br>基本EPS欄位(${s.ep}) ${f(s.eps,2)}・財報資料日 ${s.ed}<br>營收月份 ${s.rm}・營收資料日 ${s.rd}<br>估值資料日 ${s.vd}<br>失效條件:跌破建議停損價、被列處置/注意股、下期營收年增轉負。</div></details>
  <button class="btn sm" onclick="pick('${s.code}')">用此股做完整分析</button></div>`});
  $('rout').innerHTML=h};
+
+function escapePriceAlertText(value){
+ return String(value==null?'':value).replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
+}
+function renderPriceAlerts(){
+ const box=$('paList');if(!box)return;
+ const alerts=LS.get('pa');
+ if(!Array.isArray(alerts)||!PriceAlerts.validateAlerts(alerts)){
+  box.innerHTML='<div class="mu bad">價格提醒資料格式異常；為避免遺失，尚未刪除或覆蓋資料。請先匯出備份。</div>';
+  return;
+ }
+ if(!alerts.length){box.innerHTML='<div class="mu">目前沒有收盤價提醒。</div>';return}
+ const active=alerts.filter(item=>item.status==='active');
+ const triggered=alerts.filter(item=>item.status==='triggered').sort((a,b)=>String(b.triggeredDate).localeCompare(String(a.triggeredDate)));
+ const render=item=>{
+  const stock=S[item.code],price=stock&&stock.close>0?f(stock.close,2):'目前無可用行情';
+  const condition=item.direction==='above'?'收盤價上穿':'收盤價下穿';
+  const status=item.status==='triggered'?'<span class="pill up">已觸發</span>':'<span class="pill">監控中</span>';
+  const event=item.status==='triggered'
+   ?'觸發日期 '+item.triggeredDate+'・觸發收盤 '+f(item.triggeredPrice,2)
+   :'上次檢查 '+item.lastDate+'・收盤 '+f(item.lastPrice,2);
+  return '<div class="price-alert-item">'+
+   '<div class="row"><div><b>'+escapePriceAlertText(item.name)+'</b> <span class="mu">'+item.code+'</span> '+status+'</div>'+
+   '<button class="btn sm" type="button" onclick="deletePriceAlert(\''+item.id+'\')">'+(item.status==='triggered'?'刪除紀錄':'取消提醒')+'</button></div>'+
+   '<div>'+condition+' <b>'+f(item.target,2)+'</b> 元</div>'+
+   '<div class="mu">'+event+'・'+item.market+'</div>'+
+   '<div class="mu">目前行情 '+price+'</div></div>';
+ };
+ box.innerHTML=(active.length?'<div class="mu" style="margin:8px 0 4px">監控中（'+active.length+'）</div>'+active.map(render).join(''):'')+
+  (triggered.length?'<div class="mu" style="margin:12px 0 4px">已觸發紀錄（'+triggered.length+'）</div>'+triggered.map(render).join(''):'');
+}
+function choosePriceAlertStock(code){
+ const stock=S[code];if(!stock)return;
+ $('paCode').value=stock.code+' '+stock.name;
+ $('paSuggestions').innerHTML='';
+ $('paTarget').focus();
+}
+$('paCode').oninput=()=>{
+ const matches=find($('paCode').value);
+ $('paSuggestions').innerHTML=matches.map(stock=>'<div class="sg" onclick="choosePriceAlertStock(\''+stock.code+'\')"><b>'+stock.code+'</b> '+escapePriceAlertText(stock.name)+' <span class="mu">'+stock.mk+'</span></div>').join('');
+};
+function setPriceAlert(code){
+ const stock=S[code];if(!stock)return alert('找不到這檔股票的有效行情資料。');
+ tab('w');choosePriceAlertStock(code);
+ $('priceAlertPanel').scrollIntoView({behavior:'smooth',block:'center'});
+}
+function createPriceAlert(){
+ const raw=$('paCode').value.trim(),code=raw.split(/\s+/)[0],stock=S[code];
+ if(!stock)return alert('請先從搜尋建議中選擇一檔有效的股票或 ETF。');
+ if(!(stock.close>0)||!PortfolioDataStatus.isFreshEnoughForRisk(stock.pd,Date.now(),5)){
+  return alert('這檔股票目前沒有足夠新鮮的有效收盤資料，暫時不能建立提醒。');
+ }
+ const result=PriceAlerts.createAlert(LS.get('pa'),{
+  id:'pa_'+Date.now().toString(36)+'_'+Math.random().toString(36).slice(2,8),
+  code:stock.code,name:stock.name,market:stock.mk,
+  direction:$('paDirection').value,target:N($('paTarget').value),
+  currentPrice:stock.close,lastDate:stock.pd,createdAt:new Date().toISOString()
+ });
+ if(!result.ok)return alert(result.reason);
+ if(!LS.set('pa',result.alerts))return;
+ $('paTarget').value='';
+ renderPriceAlerts();
+ $('paNotice').textContent='已建立提醒。基準收盤 '+stock.pd+'／'+f(stock.close,2)+' 元；將在後續取得較新收盤資料時檢查。';
+}
+function deletePriceAlert(id){
+ const result=PriceAlerts.removeAlert(LS.get('pa'),id);
+ if(!result.ok)return alert(result.reason);
+ if(LS.set('pa',result.alerts))renderPriceAlerts();
+}
+function checkPriceAlerts(){
+ const alerts=LS.get('pa');
+ if(!Array.isArray(alerts)||!PriceAlerts.validateAlerts(alerts)){renderPriceAlerts();return}
+ const quotes={};
+ alerts.forEach(item=>{
+  const stock=S[item.code];
+  if(!stock||!(stock.close>0)||!PortfolioDataStatus.isFreshEnoughForRisk(stock.pd,Date.now(),5))return;
+  quotes[item.code]={price:stock.close,date:stock.pd};
+ });
+ const result=PriceAlerts.evaluate(alerts,quotes);
+ if(result.invalid){renderPriceAlerts();return}
+ if(result.changed&&!LS.set('pa',result.alerts)){renderPriceAlerts();return}
+ renderPriceAlerts();
+ if(result.triggered.length){
+  const summary=result.triggered.map(item=>item.name+'（'+item.code+'）').join('、');
+  $('paNotice').textContent='本次新觸發 '+result.triggered.length+' 筆：'+summary+'。請查看提醒紀錄與資料日期。';
+ }
+}
+
 function find(k){k=k.trim();if(!k)return[];return Object.values(S).filter(s=>s.code.startsWith(k)||(s.name||'').includes(k)).sort((x,y)=>(y.code===k)-(x.code===k)).slice(0,8)}
 $('code').oninput=()=>{const m=find($('code').value);$('sug').innerHTML=m.map(s=>`<div class="sg" onclick="chooseS('${s.code}')"><b>${s.code}</b> ${s.name} <span class="mu">${s.mk}・${f(s.close,2)}</span></div>`).join('')};
 function chooseS(c){$('code').value=c+' '+S[c].name;$('sug').innerHTML='';$('buy').value=''}
@@ -684,6 +787,7 @@ function show(s){const p=chgp(s),w=LS.get('wl').includes(s.code),pr=s.close!=nul
 $('s').oninput=()=>{const k=$('s').value.trim();if(!k){$('res').innerHTML='';return}const m=find(k);$('res').innerHTML=m.length?m.map(show).join(''):'<div class="card mu">找不到(只收錄上市櫃一般股票與上市 ETF)</div>'};
 function tw(c){let a=LS.get('wl');a=a.includes(c)?a.filter(x=>x!=c):a.concat(c);LS.set('wl',a);$('s').oninput();rw()}
 function rw(){const a=LS.get('wl').filter(c=>S[c]);$('wl').innerHTML=a.length?a.map(c=>{const s=S[c],p=chgp(s);return `<div class="it"><div class="row" onclick="$('s').value='${c}';$('s').oninput();scrollTo(0,0)"><div><b>${s.name}</b> <span class="mu">${c}</span></div><div class="${cc(s.chg)}" style="text-align:right"><b>${f(s.close,2)}</b> <span class="mu ${cc(s.chg)}">${p==null?'':(p>0?'+':'')+f(p,2)+'%'}</span></div></div>${tpl(s,s.close)}</div>`}).join(''):'還沒有自選股,搜尋後按「☆」加入。'}
+renderPriceAlerts();
 $('hs').oninput=()=>{const m=find($('hs').value);$('hsug').innerHTML=m.map(s=>`<div class="sg" onclick="$('hs').value='${s.code} ${s.name}';$('hsug').innerHTML=''"><b>${s.code}</b> ${s.name} <span class="mu">${s.mk}</span></div>`).join('')};
 $('hsv').onclick=()=>{const v=$('hs').value.trim(),c=v.split(/\s+/)[0],m=find(v),s=S[c]||(m.length==1?m[0]:null),n=N($('hn').value),a=N($('ha').value);
  if(!s||!(n>0)||!(a>0)||n!=Math.floor(n))return alert('請輸入有效的股票、整數股數與成交均價');
@@ -913,8 +1017,8 @@ $('hiImport').onclick=()=>{
  }
 };
 $('th').oninput=rh;$('dm').oninput=rdv;$('dy').oninput=rdv;
-$('bx').onclick=()=>{$('bt').value=JSON.stringify({v:1,wl:LS.get('wl'),hd:LS.get('hd'),tg:LS.obj('tg'),syncConflictBackup:(()=>{try{return JSON.parse(localStorage.getItem('stockAppState.syncConflictBackup.v1')||'null')}catch(e){return null}})(),preGoogleLoginBackup:(()=>{try{return JSON.parse(localStorage.getItem('stockAppState.preGoogleLoginBackup.v1')||'null')}catch(e){return null}})()});$('bt').select();try{navigator.clipboard.writeText($('bt').value)}catch(e){}};
-function chk(o){return HoldingsManagement.validateBackup(o)}
+$('bx').onclick=()=>{$('bt').value=JSON.stringify({v:1,wl:LS.get('wl'),hd:LS.get('hd'),tg:LS.obj('tg'),pa:LS.get('pa'),syncConflictBackup:(()=>{try{return JSON.parse(localStorage.getItem('stockAppState.syncConflictBackup.v1')||'null')}catch(e){return null}})(),preGoogleLoginBackup:(()=>{try{return JSON.parse(localStorage.getItem('stockAppState.preGoogleLoginBackup.v1')||'null')}catch(e){return null}})()});$('bt').select();try{navigator.clipboard.writeText($('bt').value)}catch(e){}};
+function chk(o){return HoldingsManagement.validateBackup(o)&&(o.pa===undefined||PriceAlerts.validateAlerts(o.pa))}
 $('bi').onclick=()=>{
  let o;
  try{o=JSON.parse($('bt').value)}catch(e){return alert('格式不正確,無法還原')}
@@ -926,6 +1030,7 @@ $('bi').onclick=()=>{
   restoredTargets[k]={t:o.tg[k].t==null?null:+o.tg[k].t,s:o.tg[k].s==null?null:+o.tg[k].s};
  });
  const values={wl:o.wl,hd:restoredHoldings,tg:restoredTargets};
+ if(o.pa!==undefined)values.pa=o.pa;
  const conflict=o.syncConflictBackup;
  if(conflict&&conflict.local&&conflict.cloud&&
     Array.isArray(conflict.local.hd)&&Array.isArray(conflict.local.wl)&&
@@ -946,7 +1051,7 @@ $('bi').onclick=()=>{
    ?'還原失敗，而且原始資料回復也不完整。請勿重新載入或繼續編輯，先檢查並匯出目前資料。'
    :'還原失敗；原本自選、持股與目標價均已保留。請確認瀏覽器儲存空間後重試。');
  }
- rw();rh();alert('已還原');
+ rw();rh();renderPriceAlerts();alert('已還原');
 };
 function tab(t){document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.t==t));document.querySelectorAll('section').forEach(s=>s.classList.toggle('on',s.id==t))}
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>tab(b.dataset.t));
@@ -974,9 +1079,9 @@ async function refreshResearchData(){
   // Rebuild all stock objects from the newest known-good source snapshots,
   // never replacing a newer in-memory official snapshot with an older branch bundle.
   if(D.twse_price||D.tpex_price){
-   build();peerStats();status();marketPulse();rw();rh();
+   build();peerStats();checkPriceAlerts();status();marketPulse();rw();rh();
   }else{
-   status();marketPulse();rw();rh();
+   renderPriceAlerts();status();marketPulse();rw();rh();
    $('st').insertAdjacentHTML('afterbegin','<div class="bad">上市與上櫃行情來源均無可用資料；沒有覆蓋既有持股。</div>');
   }
   return DATA_REFRESH.failedFiles.length===0&&DATA_REFRESH.fallbackFiles.length===0&&!DATA_REFRESH.seriesFailed&&!DATA_REFRESH.seriesUsingFallback;
