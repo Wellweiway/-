@@ -1304,13 +1304,10 @@ $('bi').onclick=()=>{
  const values={wl:o.wl,hd:restoredHoldings,tg:restoredTargets};
  if(o.pa!==undefined)values.pa=o.pa;
  if(o.sc!==undefined)values.sc=o.sc;
- const conflict=o.syncConflictBackup;
- if(conflict&&HoldingsManagement.validateConflictBackup(conflict)){
-  values['stockAppState.syncConflictBackup.v1']=conflict;
- }
- const account=o.preGoogleLoginBackup;
- if(account&&HoldingsManagement.validateAccountSwitchBackup(account)){
-  values['stockAppState.preGoogleLoginBackup.v1']=account;
+ try{
+  Object.assign(values,HoldingsManagement.backupSnapshotRestoreValues(o));
+ }catch(error){
+  return alert('備份中的帳號／衝突快照無法還原：'+error.message);
  }
  const result=HoldingsManagement.writeStorageAtomically(localStorage,values);
  if(!result.ok){
