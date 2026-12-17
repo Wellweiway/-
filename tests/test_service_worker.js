@@ -54,8 +54,10 @@ class FakeCacheStorage {
   constructor() {
     this.stores = new Map();
     this.deleted = [];
+    this.failOpen = new Set();
   }
   async open(name) {
+    if (this.failOpen.has(name)) throw new Error("simulated Cache Storage unavailable");
     if (!this.stores.has(name)) this.stores.set(name, new FakeCache(name));
     return this.stores.get(name);
   }
@@ -253,6 +255,30 @@ async function main() {
     "a failed public-cache write must not create a partial cache entry");
   publicAfterActivate.failWrites = false;
 
+  // Cache Storage may be unavailable altogether (not just full). Both data
+  // and shell requests must still use the network instead of failing early.
+  caches.failOpen.add(PUBLIC_CACHE);
+  const uncachedButOnlineUrl = "data/latest/cache_api_unavailable.json";
+  networkResponses.set(normalizeKey(uncachedButOnlineUrl), {
+    status: 200,
+    body: "network works without Cache Storage"
+  });
+  const directPublic = await dispatchFetch(getRequest(uncachedButOnlineUrl));
+  assert.equal(directPublic.status, 200);
+  assert.equal(await directPublic.text(), "network works without Cache Storage");
+  caches.failOpen.delete(PUBLIC_CACHE);
+
+  caches.failOpen.add(SHELL_CACHE);
+  const directShellUrl = "./industry-heatmap.js";
+  networkResponses.set(normalizeKey(directShellUrl), {
+    status: 200,
+    body: "shell resource works without Cache Storage"
+  });
+  const directShell = await dispatchFetch(getRequest(directShellUrl));
+  assert.equal(directShell.status, 200);
+  assert.equal(await directShell.text(), "shell resource works without Cache Storage");
+  caches.failOpen.delete(SHELL_CACHE);
+
   const partialSnapshotUrl = "data/latest/partial_snapshot.json";
   networkResponses.set(normalizeKey(partialSnapshotUrl), {
     status: 206,
@@ -323,7 +349,7 @@ async function main() {
       "private, external, historical, and non-GET requests must not be intercepted: " + request.url);
   }
 
-  console.log("PASS: Service Worker cache migration, legacy snapshot fallback, quota-safe live responses, retryable migration, and privacy boundaries");
+  console.log("PASS: Service Worker cache migration, legacy snapshot fallback, quota and Cache Storage failure recovery, retryable migration, and privacy boundaries");
 }
 
 main().catch(error => {
