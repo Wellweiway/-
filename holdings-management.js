@@ -80,17 +80,28 @@ function validStockCode(value) {
   return typeof value === "string" && /^[0-9A-Za-z]{2,8}$/.test(value);
 }
 
+function numericValue(value) {
+  if (typeof value === "number") return Number.isFinite(value) ? value : null;
+  if (typeof value !== "string") return null;
+  const text = value.trim();
+  if (!/^[+-]?(?:\\d+\\.?\\d*|\\.\\d+)(?:[eE][+-]?\\d+)?$/.test(text)) return null;
+  const number = Number(text);
+  return Number.isFinite(number) ? number : null;
+}
+
 function finitePositive(value) {
-  if (typeof value !== "number" && typeof value !== "string") return false;
-  if (typeof value === "string" && value.trim() === "") return false;
-  const number = Number(value);
-  return Number.isFinite(number) && number > 0;
+  const number = numericValue(value);
+  return number !== null && number > 0;
+}
+
+function positiveSafeInteger(value) {
+  const number = numericValue(value);
+  return number !== null && Number.isSafeInteger(number) && number > 0;
 }
 
 function validHoldingRecord(item) {
   return !!item && typeof item === "object" && !Array.isArray(item) &&
-    validStockCode(item.code) && Number.isSafeInteger(Number(item.sh)) &&
-    Number(item.sh) > 0 && finitePositive(item.avg);
+    validStockCode(item.code) && positiveSafeInteger(item.sh) && finitePositive(item.avg);
 }
 
 function validTargetMap(targets) {
