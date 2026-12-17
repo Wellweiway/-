@@ -39,6 +39,7 @@ def fixture() -> Path:
 <script src="technical-indicators.js"></script>
 <script src="price-alerts.js"></script>
 <script src="stock-screener.js"></script>
+<script src="industry-heatmap.js"></script>
 <script src="r2-history.js"></script>
 <script src="portfolio-data-status.js"></script>
 <script src="public-data-snapshot.js"></script>
@@ -65,6 +66,7 @@ def fixture() -> Path:
         "holdings-management.js",
         "price-alerts.js",
         "stock-screener.js",
+        "industry-heatmap.js",
         "sw.js",
         "firebase-sync.js",
         "icon-180.png",
@@ -166,6 +168,7 @@ def main() -> None:
         assert (output / "holdings-management.js").is_file()
         assert (output / "price-alerts.js").is_file()
         assert (output / "stock-screener.js").is_file()
+        assert (output / "industry-heatmap.js").is_file()
         assert (output / "market-overview.js").is_file()
         assert not (output / "data/history").exists()
         assert result["project_id"] == "taiwan-stock-research-qa"
