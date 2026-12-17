@@ -78,8 +78,7 @@ class TwseT86Tests(unittest.TestCase):
         self.assertEqual(len(calls), 8)
 
 
-if __name__ == "__main__":
-    unittest.main()
+
 
 
 class UnchangedSnapshotMetadataTests(unittest.TestCase):
@@ -140,3 +139,6 @@ class UnchangedSnapshotMetadataTests(unittest.TestCase):
                 )
             finally:
                 os.chdir(previous_cwd)
+
+if __name__ == "__main__":
+    unittest.main()
