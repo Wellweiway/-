@@ -151,6 +151,17 @@ button:focus-visible,a:focus-visible,summary:focus-visible{outline:2px solid var
 .screener-table-wrap th{padding:8px 6px;text-align:left;color:var(--mu);font-size:12px;white-space:nowrap}
 .screener-table-wrap td{white-space:nowrap;padding:8px 6px}
 .screener-table-wrap a{color:var(--ac);font-weight:700}
+.industry-heatmap{display:flex;flex-wrap:wrap;gap:9px;align-items:stretch}
+.industry-tile{flex:1 1 145px;min-width:135px;min-height:108px;display:flex;flex-direction:column;align-items:flex-start;justify-content:space-between;gap:7px;padding:12px;border:1px solid var(--bd);border-radius:13px;color:var(--fg);text-align:left;cursor:pointer;transition:transform .15s ease,filter .15s ease}
+.industry-tile:hover{transform:translateY(-2px);filter:brightness(1.08)}
+.industry-tile-name{font-size:13px;font-weight:700;line-height:1.4}
+.industry-tile-return{font-size:21px;font-variant-numeric:tabular-nums}
+.industry-tile-meta{font-size:11px;color:var(--fg);opacity:.85}
+.heat-strong-up{background:color-mix(in srgb,#e16d65 40%,var(--cd))}
+.heat-up{background:color-mix(in srgb,#e16d65 22%,var(--cd))}
+.heat-flat{background:color-mix(in srgb,#9ca8b7 12%,var(--cd))}
+.heat-down{background:color-mix(in srgb,#49b57b 22%,var(--cd))}
+.heat-strong-down{background:color-mix(in srgb,#49b57b 40%,var(--cd))}
 </style></head><body>
 <header><svg class="art" viewBox="0 0 400 150" preserveAspectRatio="xMidYMax slice"><defs><linearGradient id="sk" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f5cfb8"/><stop offset="1" stop-color="#fdf1dc"/></linearGradient></defs>
 <rect width="400" height="150" fill="url(#sk)"/><circle cx="318" cy="52" r="24" fill="#c8452d"/>
@@ -208,7 +219,14 @@ button:focus-visible,a:focus-visible,summary:focus-visible{outline:2px solid var
  <div id="scResults" style="margin-top:8px"></div>
 </div></section>
 
-<section id="w" class="on"><div class="card"><h2>台股市場概況</h2><div id="marketPulse" class="mu">載入市場資料…</div></div><div class="card"><h2>美股／全球市場來源</h2><div class="mu">此處提供官方或指數管理人來源連結；目前不將有再散布限制的美股指數資料直接複製到公開資料庫。請確認頁面資料日期與延遲。</div><div class="g" style="margin-top:8px"><a class="sg" style="display:block;color:var(--ac);text-decoration:none" href="https://indexes.nasdaq.com/Index/History/SOX" target="_blank" rel="noopener">SOX 費城半導體指數（Nasdaq）</a><a class="sg" style="display:block;color:var(--ac);text-decoration:none" href="https://fred.stlouisfed.org/series/NASDAQCOM" target="_blank" rel="noopener">NASDAQ Composite</a><a class="sg" style="display:block;color:var(--ac);text-decoration:none" href="https://fred.stlouisfed.org/series/NASDAQ100" target="_blank" rel="noopener">NASDAQ-100</a><a class="sg" style="display:block;color:var(--ac);text-decoration:none" href="https://fred.stlouisfed.org/series/SP500" target="_blank" rel="noopener">S&amp;P 500</a><a class="sg" style="display:block;color:var(--ac);text-decoration:none" href="https://fred.stlouisfed.org/series/VIXCLS" target="_blank" rel="noopener">VIX 波動率指數</a><a class="sg" style="display:block;color:var(--ac);text-decoration:none" href="https://fred.stlouisfed.org/series/DGS10" target="_blank" rel="noopener">美國 10 年期公債殖利率</a><a class="sg" style="display:block;color:var(--ac);text-decoration:none" href="https://cpx.cbc.gov.tw/API/DataAPI/Get?FileName=BP01D01en" target="_blank" rel="noopener">中央銀行 USD/TWD 匯率資料</a><a class="sg" style="display:block;color:var(--ac);text-decoration:none" href="https://investor.tsmc.com/english/shareholder-services/stock-quotes" target="_blank" rel="noopener">TSM ADR（台積電投資人網站）</a><a class="sg" style="display:block;color:var(--ac);text-decoration:none" href="https://www.nasdaq.com/market-activity/stocks/nvda" target="_blank" rel="noopener">NVDA</a><a class="sg" style="display:block;color:var(--ac);text-decoration:none" href="https://www.nasdaq.com/market-activity/stocks/avgo" target="_blank" rel="noopener">AVGO</a><a class="sg" style="display:block;color:var(--ac);text-decoration:none" href="https://www.nasdaq.com/market-activity/stocks/amd" target="_blank" rel="noopener">AMD</a><a class="sg" style="display:block;color:var(--ac);text-decoration:none" href="https://www.nasdaq.com/market-activity/stocks/mu" target="_blank" rel="noopener">MU</a></div><div class="mu" style="margin-top:8px">NASDAQ／S&amp;P 指數資料可能有著作權與再散布限制；本頁只連結來源，不宣稱提供即時報價。</div></div><div class="card"><h2>搜尋股票 / ETF</h2><input id="s" placeholder="輸入代號或名稱(例:2330、台積電、0050)" autocomplete="off"></div><div id="res"></div>
+<section id="w" class="on"><div class="card"><h2>台股市場概況</h2><div id="marketPulse" class="mu">載入市場資料…</div></div>
+<div class="card" id="industryHeatmapPanel">
+ <h2>產業輪動熱圖</h2>
+ <div class="mu">每格代表一個產業；顏色依當日個股漲跌幅中位數，格子面積依有效股票數。上市與上櫃分開計算，不是市值加權，也不是買賣建議。</div>
+ <label for="hmMarket">市場</label><select id="hmMarket"><option value="上市">上市</option><option value="上櫃">上櫃</option></select>
+ <div id="hmSummary" class="mu" role="status" aria-live="polite" style="margin-top:8px"></div>
+ <div id="industryHeatmap" class="industry-heatmap" style="margin-top:10px"></div>
+</div><div class="card"><h2>美股／全球市場來源</h2><div class="mu">此處提供官方或指數管理人來源連結；目前不將有再散布限制的美股指數資料直接複製到公開資料庫。請確認頁面資料日期與延遲。</div><div class="g" style="margin-top:8px"><a class="sg" style="display:block;color:var(--ac);text-decoration:none" href="https://indexes.nasdaq.com/Index/History/SOX" target="_blank" rel="noopener">SOX 費城半導體指數（Nasdaq）</a><a class="sg" style="display:block;color:var(--ac);text-decoration:none" href="https://fred.stlouisfed.org/series/NASDAQCOM" target="_blank" rel="noopener">NASDAQ Composite</a><a class="sg" style="display:block;color:var(--ac);text-decoration:none" href="https://fred.stlouisfed.org/series/NASDAQ100" target="_blank" rel="noopener">NASDAQ-100</a><a class="sg" style="display:block;color:var(--ac);text-decoration:none" href="https://fred.stlouisfed.org/series/SP500" target="_blank" rel="noopener">S&amp;P 500</a><a class="sg" style="display:block;color:var(--ac);text-decoration:none" href="https://fred.stlouisfed.org/series/VIXCLS" target="_blank" rel="noopener">VIX 波動率指數</a><a class="sg" style="display:block;color:var(--ac);text-decoration:none" href="https://fred.stlouisfed.org/series/DGS10" target="_blank" rel="noopener">美國 10 年期公債殖利率</a><a class="sg" style="display:block;color:var(--ac);text-decoration:none" href="https://cpx.cbc.gov.tw/API/DataAPI/Get?FileName=BP01D01en" target="_blank" rel="noopener">中央銀行 USD/TWD 匯率資料</a><a class="sg" style="display:block;color:var(--ac);text-decoration:none" href="https://investor.tsmc.com/english/shareholder-services/stock-quotes" target="_blank" rel="noopener">TSM ADR（台積電投資人網站）</a><a class="sg" style="display:block;color:var(--ac);text-decoration:none" href="https://www.nasdaq.com/market-activity/stocks/nvda" target="_blank" rel="noopener">NVDA</a><a class="sg" style="display:block;color:var(--ac);text-decoration:none" href="https://www.nasdaq.com/market-activity/stocks/avgo" target="_blank" rel="noopener">AVGO</a><a class="sg" style="display:block;color:var(--ac);text-decoration:none" href="https://www.nasdaq.com/market-activity/stocks/amd" target="_blank" rel="noopener">AMD</a><a class="sg" style="display:block;color:var(--ac);text-decoration:none" href="https://www.nasdaq.com/market-activity/stocks/mu" target="_blank" rel="noopener">MU</a></div><div class="mu" style="margin-top:8px">NASDAQ／S&amp;P 指數資料可能有著作權與再散布限制；本頁只連結來源，不宣稱提供即時報價。</div></div><div class="card"><h2>搜尋股票 / ETF</h2><input id="s" placeholder="輸入代號或名稱(例:2330、台積電、0050)" autocomplete="off"></div><div id="res"></div>
 <div class="card"><h2>我的自選</h2><div id="wl" class="mu"></div></div>
 <div class="card" id="priceAlertPanel">
  <h2>收盤價提醒</h2>
@@ -263,6 +281,7 @@ button:focus-visible,a:focus-visible,summary:focus-visible{outline:2px solid var
 <script src="technical-indicators.js"></script>
 <script src="price-alerts.js"></script>
 <script src="stock-screener.js"></script>
+<script src="industry-heatmap.js"></script>
 <script>
 const $=id=>document.getElementById(id),N=x=>AppNumbers.parse(x);
 const f=(x,d=0)=>x==null?'資料不足':x.toLocaleString('zh-TW',{maximumFractionDigits:d,minimumFractionDigits:d});
@@ -536,6 +555,49 @@ function resetCustomScreener(){
  $('scMarket').value='all';$('scIndustry').value='all';$('scSort').value='volume';
  $('scSummary').textContent='已清除條件。';$('scResults').innerHTML='';
 }
+
+
+function renderIndustryHeatmap(){
+ const market=$('hmMarket')&&$('hmMarket').value||'上市';
+ const box=$('industryHeatmap'),summary=$('hmSummary');
+ if(!box||!summary)return;
+ const result=IndustryHeatmap.aggregate(Object.values(S),market,{now:Date.now(),maxAgeDays:5});
+ if(!result.ok){
+  summary.textContent=result.reason||'目前無法計算產業熱圖。';
+  box.innerHTML='';
+  return;
+ }
+ summary.textContent=(result.dataDate?'行情日期 '+result.dataDate+'・':'')+
+  '有效股票 '+result.eligibleStocks+' 檔・產業 '+result.groups.length+' 組・缺行情 '+result.excludedMissing+
+  ' 檔・過期 '+result.excludedStale+' 檔・無產業分類 '+result.excludedNoIndustry+' 檔。';
+ if(!result.groups.length){
+  box.innerHTML='<div class="mu">目前沒有足夠新鮮且有效的產業行情資料。</div>';
+  return;
+ }
+ const heatClass=value=>value>=2?'heat-strong-up':value>=0.5?'heat-up':
+  value<=-2?'heat-strong-down':value<=-0.5?'heat-down':'heat-flat';
+ box.innerHTML=result.groups.map(group=>'<button class="industry-tile '+heatClass(group.medianChangePct)+
+  '" type="button" data-market="'+market+'" data-industry="'+escapePriceAlertText(group.industry)+'" style="flex-grow:'+Math.max(1,Math.min(20,group.stockCount))+'">'+
+  '<span class="industry-tile-name">'+escapePriceAlertText(group.industry)+'</span>'+
+  '<b class="industry-tile-return">'+(group.medianChangePct>0?'+':'')+f(group.medianChangePct,2)+'%</b>'+
+  '<span class="industry-tile-meta">上漲 '+group.advances+'・下跌 '+group.declines+'・'+group.stockCount+' 檔</span>'+
+  '</button>').join('');
+ box.querySelectorAll('.industry-tile').forEach(button=>{
+  button.addEventListener('click',()=>{
+   openIndustryScreener(button.dataset.market,button.dataset.industry);
+  });
+ });
+}
+function openIndustryScreener(market,industry){
+ populateScreenerIndustries();
+ $('scMarket').value=market;
+ $('scIndustry').value=industry;
+ $('scSummary').textContent='已帶入 '+market+'・'+industry+'；正在套用條件。';
+ tab('r');
+ runCustomScreener();
+ $('customScreener').scrollIntoView({behavior:'smooth',block:'start'});
+}
+$('hmMarket').onchange=renderIndustryHeatmap;
 
 function find(k){k=k.trim();if(!k)return[];return Object.values(S).filter(s=>s.code.startsWith(k)||(s.name||'').includes(k)).sort((x,y)=>(y.code===k)-(x.code===k)).slice(0,8)}
 $('code').oninput=()=>{const m=find($('code').value);$('sug').innerHTML=m.map(s=>`<div class="sg" onclick="chooseS('${s.code}')"><b>${s.code}</b> ${s.name} <span class="mu">${s.mk}・${f(s.close,2)}</span></div>`).join('')};
@@ -1158,9 +1220,9 @@ async function refreshResearchData(){
   // Rebuild all stock objects from the newest known-good source snapshots,
   // never replacing a newer in-memory official snapshot with an older branch bundle.
   if(D.twse_price||D.tpex_price){
-   build();peerStats();populateScreenerIndustries();checkPriceAlerts();status();marketPulse();rw();rh();
+   build();peerStats();populateScreenerIndustries();checkPriceAlerts();status();marketPulse();renderIndustryHeatmap();rw();rh();
   }else{
-   renderPriceAlerts();status();marketPulse();rw();rh();
+   renderPriceAlerts();status();marketPulse();renderIndustryHeatmap();rw();rh();
    $('st').insertAdjacentHTML('afterbegin','<div class="bad">上市與上櫃行情來源均無可用資料；沒有覆蓋既有持股。</div>');
   }
   return DATA_REFRESH.failedFiles.length===0&&DATA_REFRESH.fallbackFiles.length===0&&!DATA_REFRESH.seriesFailed&&!DATA_REFRESH.seriesUsingFallback;
