@@ -8,6 +8,13 @@ assert.equal(marketValue(123.45, 10), 1234.5);
 assert.equal(marketValue(0, 10), null);
 assert.equal(marketValue(123.45, 0), null);
 assert.equal(marketValue(123.45, 1.5), null);
+assert.equal(marketValue(true, 10), null, "boolean prices are not valid market observations");
+assert.equal(marketValue(123.45, true), null, "boolean share counts are not valid");
+assert.equal(marketValue(123.45, Number.MAX_SAFE_INTEGER + 1), null,
+  "unsafe share counts must not enter portfolio valuation");
+assert.equal(marketValue(1e308, 2), null, "overflowed position values must be rejected");
+assert.equal(marketValue("1,234.5", "10"), 12345,
+  "valid grouped numeric strings remain supported");
 
 const over = concentrationReduction({
   positionValue: 50000, portfolioValue: 100000,
@@ -38,6 +45,18 @@ const invalid = concentrationReduction({
   price: 1000, shares: 50, thresholdPct: 100
 });
 assert.equal(invalid.valid, false);
+assert.equal(concentrationReduction({
+  positionValue: 120000, portfolioValue: 100000,
+  price: 100, shares: 1200, thresholdPct: 30
+}).valid, false, "a position cannot exceed the total portfolio value");
+assert.equal(concentrationReduction({
+  positionValue: true, portfolioValue: 100000,
+  price: 100, shares: 1200, thresholdPct: 30
+}).valid, false, "boolean amounts are not valid");
+assert.equal(concentrationReduction({
+  positionValue: 50000, portfolioValue: 100000,
+  price: 100, shares: Number.MAX_SAFE_INTEGER + 1, thresholdPct: 30
+}).valid, false, "unsafe share counts must be rejected");
 
 const safeSize = positionSizing({
   buy: 100, stop: 90, invest: 20000, capital: 100000,
@@ -78,6 +97,13 @@ const invalidPctSizing = positionSizing({
 }, Costs);
 assert.equal(invalidPctSizing.valid, false);
 
+const invalidBooleanSizing = positionSizing({
+  buy: true, stop: 90, invest: 20000, capital: 100000,
+  maxLoss: 10000, maxPct: false, mode: "auto", params
+}, Costs);
+assert.equal(invalidBooleanSizing.valid, false,
+  "boolean values must not be coerced into investment amounts");
+
 const invalidSizing = positionSizing({
   buy: 100, stop: 100, invest: 20000, capital: 100000,
   maxLoss: 10000, maxPct: 0, mode: "auto", params
@@ -85,4 +111,4 @@ const invalidSizing = positionSizing({
 assert.equal(invalidSizing.valid, false);
 assert.equal(invalidSizing.shares, 0);
 
-console.log("PASS: concentration reduction and risk-constrained position sizing");
+console.log("PASS: strict portfolio arithmetic and risk-constrained position sizing");
