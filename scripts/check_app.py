@@ -211,11 +211,15 @@ def check_inline_javascript() -> None:
     for required in ("function validDate(value)", "!validDate(bar.data_date)"):
         if required not in r2:
             fail("R2 historical date validation is missing: " + required)
+    holdings_management = (ROOT / "holdings-management.js").read_text(encoding="utf-8")
+    for required in ("function validSyncPayload(payload)", "function validateConflictBackup(backup)", "function validateAccountSwitchBackup(backup)", "backup.syncConflictBackup === null", "backup.preGoogleLoginBackup === null"):
+        if required not in holdings_management:
+            fail("Nested backup validation is missing: " + required)
     sync = (ROOT / "firebase-sync.js").read_text(encoding="utf-8")
     for required in ("def fetch_twse_t86(fetch, fetch_date)", "TWSE T86 最近 8 個日曆日", "filt=False, min_rows=300"):
         if required not in (ROOT / "scripts" / "fetch_daily.py").read_text(encoding="utf-8"):
             fail(f"Expected official institutional-flow ingestion marker is missing: {required}")
-    for required in ("function showConflict(local, cloud, user, version)", "function sessionIsCurrent(user, version)", "function ensureCurrentSession(user, version)", "localSnapshotMatches(currentLocal)", "sync/local-changed", "window.addEventListener(\"storage\"", "reconcileAfterLocalChange(user, version)", "auth.currentUser.uid !== result.user.uid", "const BACKUP_KEY", "const ACCOUNT_BACKUP_KEY", "saveConflictBackup(local, cloud)", "saveAccountSwitchBackup(user)", "current.linkWithPopup(provider)", "auth.signInWithCredential(credential)", "waitForRestoredUser()", "auth.setPersistence(firebase.auth.Auth.Persistence.LOCAL)", "Number.isSafeInteger(item.sh)", "takeProfit > stopLoss", "function validateConflictBackup(backup)", "function validateAccountSwitchBackup(backup)", "if (user.isAnonymous)", "匿名帳號尚無雲端備份", "ready = false"):
+    for required in ("function showConflict(local, cloud, user, version)", "function sessionIsCurrent(user, version)", "function ensureCurrentSession(user, version)", "localSnapshotMatches(currentLocal)", "sync/local-changed", "window.addEventListener(\"storage\"", "reconcileAfterLocalChange(user, version)", "auth.currentUser.uid !== result.user.uid", "const BACKUP_KEY", "const ACCOUNT_BACKUP_KEY", "saveConflictBackup(local, cloud)", "saveAccountSwitchBackup(user)", "current.linkWithPopup(provider)", "auth.signInWithCredential(credential)", "waitForRestoredUser()", "auth.setPersistence(firebase.auth.Auth.Persistence.LOCAL)", "Number.isSafeInteger(item.sh)", "takeProfit > stopLoss", "if (user.isAnonymous)", "匿名帳號尚無雲端備份", "ready = false"):
         if required not in sync:
             fail(f"Expected sync-safety marker is missing: {required}")
     worker = (ROOT / "sw.js").read_text(encoding="utf-8")
