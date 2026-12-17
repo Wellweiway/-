@@ -158,12 +158,12 @@ async function main() {
 
   const htmlSource = fs.readFileSync(path.join(__dirname, "..", "index.html"), "utf8");
   const localScriptSources = Array.from(
-    htmlSource.matchAll(/<script\\b[^>]*\\bsrc=["']([^"']+\\.js(?:\\?[^"']*)?)["'][^>]*>/gi),
+    htmlSource.matchAll(/<script\b[^>]*\bsrc=["']([^"']+\.js(?:\?[^"']*)?)["'][^>]*>/gi),
     match => match[1]
-  ).filter(src => !/^https?:\\/\\//i.test(src));
+  ).filter(src => !/^https?:\/\//i.test(src));
   const networkOnlyScripts = new Set(["firebase-config.js", "firebase-sync.js"]);
   for (const src of localScriptSources) {
-    const normalized = src.replace(/^\\.\\//, "");
+    const normalized = src.replace(/^\.\//, "");
     if (networkOnlyScripts.has(normalized)) continue;
     assert.ok(shell.addedPaths.includes("./" + normalized),
       "every local application JavaScript dependency must be in the offline shell cache: " + src);
