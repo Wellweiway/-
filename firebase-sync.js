@@ -76,14 +76,17 @@
   function validHolding(item) {
     return !!item && typeof item === "object" && !Array.isArray(item) &&
       validCode(item.code) &&
-      Number.isInteger(item.sh) && item.sh > 0 &&
+      Number.isSafeInteger(item.sh) && item.sh > 0 &&
       validPositiveNumber(item.avg);
   }
 
   function validTarget(target) {
-    return !!target && typeof target === "object" && !Array.isArray(target) &&
-      (target.t == null || validPositiveNumber(target.t)) &&
-      (target.s == null || validPositiveNumber(target.s));
+    if (!target || typeof target !== "object" || Array.isArray(target) ||
+        (target.t != null && !validPositiveNumber(target.t)) ||
+        (target.s != null && !validPositiveNumber(target.s))) return false;
+    const takeProfit = target.t == null ? null : target.t;
+    const stopLoss = target.s == null ? null : target.s;
+    return takeProfit === null || stopLoss === null || takeProfit > stopLoss;
   }
 
   function valid(p) {
