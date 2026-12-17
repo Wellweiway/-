@@ -1299,12 +1299,8 @@ $('bi').onclick=()=>{
  try{o=JSON.parse($('bt').value)}catch(e){return alert('格式不正確,無法還原')}
  if(!chk(o))return alert('內容不是有效的備份,無法還原');
  if(!confirm('這會取代目前的自選與持股,確定嗎?'))return;
- const restoredHoldings=o.hd.map(x=>({code:x.code,sh:+x.sh,avg:+x.avg}));
- const restoredTargets={};
- Object.keys(o.tg||{}).forEach(k=>{
-  restoredTargets[k]={t:o.tg[k].t==null?null:+o.tg[k].t,s:o.tg[k].s==null?null:+o.tg[k].s};
- });
- const values={wl:o.wl,hd:restoredHoldings,tg:restoredTargets};
+ const portfolioValues=HoldingsManagement.backupPortfolioRestoreValues(o);
+ const values={wl:portfolioValues.wl,hd:portfolioValues.hd,tg:portfolioValues.tg};
  if(o.pa!==undefined)values.pa=o.pa;
  if(o.sc!==undefined)values.sc=o.sc;
  try{
