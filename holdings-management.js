@@ -154,9 +154,30 @@ function validateBackup(backup) {
       validateAccountSwitchBackup(backup.preGoogleLoginBackup));
 }
 
+function backupSnapshotRestoreValues(backup) {
+  if (!backup || typeof backup !== "object" || Array.isArray(backup)) {
+    throw new TypeError("備份內容格式不正確");
+  }
+  const values = {};
+  if (Object.prototype.hasOwnProperty.call(backup, "syncConflictBackup")) {
+    if (backup.syncConflictBackup !== null && !validateConflictBackup(backup.syncConflictBackup)) {
+      throw new TypeError("雲端衝突備份格式不正確");
+    }
+    values["stockAppState.syncConflictBackup.v1"] = backup.syncConflictBackup;
+  }
+  if (Object.prototype.hasOwnProperty.call(backup, "preGoogleLoginBackup")) {
+    if (backup.preGoogleLoginBackup !== null && !validateAccountSwitchBackup(backup.preGoogleLoginBackup)) {
+      throw new TypeError("Google 登入前備份格式不正確");
+    }
+    values["stockAppState.preGoogleLoginBackup.v1"] = backup.preGoogleLoginBackup;
+  }
+  return values;
+}
+
 const HoldingsManagement = {
   updateHolding, removeHolding, writeStorageAtomically,
   validateBackup, validHoldingRecord, validTargetMap,
-  validSyncPayload, validateConflictBackup, validateAccountSwitchBackup
+  validSyncPayload, validateConflictBackup, validateAccountSwitchBackup,
+  backupSnapshotRestoreValues
 };
 if (typeof module !== "undefined") module.exports = HoldingsManagement;
