@@ -51,6 +51,9 @@
     if (!validateAlerts(alerts)) {
       return { ok: false, reason: "目前的提醒資料格式有誤，為避免覆蓋既有資料，無法新增。" };
     }
+    if (alerts.length >= 500) {
+      return { ok: false, reason: "最多只能建立 500 筆價格提醒；請先刪除不再使用的提醒。" };
+    }
     if (!input || typeof input !== "object") {
       return { ok: false, reason: "提醒設定不完整。" };
     }
