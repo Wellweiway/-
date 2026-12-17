@@ -27,8 +27,9 @@ def main() -> None:
     worker = (ROOT / "sw.js").read_text(encoding="utf-8")
     assert "data/latest/" in worker
     assert "X-App-Data-Cache" in worker
-    assert "taiwan-stock-app-shell-v3" in worker
+    assert "taiwan-stock-app-shell-v4" in worker
     assert "price-alerts.js" in worker
+    assert "stock-screener.js" in worker
     assert "taiwan-stock-public-data-v1" in worker
     assert "public-data-snapshot.js" in worker
     assert "cache-first" not in worker.lower() or "cachedPublicSnapshot" in worker
@@ -77,6 +78,7 @@ def main() -> None:
 <script src="research-scoring.js"></script>
 <script src="technical-indicators.js"></script>
 <script src="price-alerts.js"></script>
+<script src="stock-screener.js"></script>
 <script src="r2-history.js"></script>
 <script src="portfolio-data-status.js"></script>
 <script src="public-data-snapshot.js"></script>
@@ -102,6 +104,7 @@ def main() -> None:
         "holdings-image-import.js",
         "holdings-management.js",
             "price-alerts.js",
+            "stock-screener.js",
             "sw.js",
             "icon-180.png",
             "icon-192.png",
@@ -147,6 +150,7 @@ def main() -> None:
         assert (output / "holdings-image-import.js").is_file()
         assert (output / "holdings-management.js").is_file()
         assert (output / "price-alerts.js").is_file()
+        assert (output / "stock-screener.js").is_file()
         assert (output / "market-overview.js").is_file()
         assert not (output / "data/history").exists()
 
