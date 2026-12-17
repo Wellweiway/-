@@ -78,6 +78,8 @@
   let applying = false;
   let starting = false;
   let sessionVersion = 0;
+  let authObserverUnsubscribe = null;
+  let authObserverVersion = 0;
 
   const say = (text, error) => {
     message.textContent = "雲端同步：" + text;
@@ -688,7 +690,24 @@
     }
   }
 
+  function removeAuthStateObserver() {
+    const unsubscribe = authObserverUnsubscribe;
+    authObserverUnsubscribe = null;
+    if (typeof unsubscribe === "function") {
+      try {
+        unsubscribe();
+      } catch (error) {
+        console.error("Firebase Auth observer cleanup failed:", error);
+      }
+    }
+  }
+
   async function waitForRestoredUser() {
+    // A previous observer may have terminated after an error. Never leave
+    // duplicate listeners behind when the user explicitly reconnects.
+    removeAuthStateObserver();
+    const observerVersion = ++authObserverVersion;
+
     return new Promise((resolve, reject) => {
       let firstStateResolved = false;
       let requestedAnonymousLogin = false;
@@ -696,7 +715,8 @@
       // Keep observing auth changes after the initial restore. Firebase Auth
       // persistence is shared across tabs; another tab may switch accounts.
       // Without this observer, this tab could keep writing with a stale UID.
-      auth.onAuthStateChanged(user => {
+      authObserverUnsubscribe = auth.onAuthStateChanged(user => {
+        if (observerVersion !== authObserverVersion) return;
         if (user) {
           if (!firstStateResolved) {
             firstStateResolved = true;
@@ -738,12 +758,21 @@
         updateAuthControls(null);
         say("帳號已登出；本機資料保留，請重新連線後再比較", true);
       }, error => {
-        if (!firstStateResolved) {
-          reject(error);
-        } else {
-          console.error("Firebase Auth state observer error:", error);
-          say("登入狀態監聽失敗：" + authErrorText(error), true);
-        }
+        if (observerVersion !== authObserverVersion) return;
+        removeAuthStateObserver();
+        authObserverVersion += 1;
+        // Auth observation is no longer trustworthy. Invalidate every pending
+        // account operation and require an explicit re-connection.
+        sessionVersion += 1;
+        activeUid = null;
+        uid = null;
+        ready = false;
+        updateAuthControls(null);
+        console.error("Firebase Auth state observer error:", error);
+        const detail = authErrorText(error);
+        const status = "Firebase 登入狀態監聽中斷；雲端操作已停用。請按「重新連線」恢復：" + detail;
+        say(status, true);
+        if (!firstStateResolved) reject(error);
       });
     });
   }
