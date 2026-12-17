@@ -61,6 +61,24 @@ const seriesOlder = {
   closes: { "2330": [1380, 1400] }
 };
 assert.equal(Snapshot.latestSeriesDate(seriesCurrent), "2026-12-15");
+assert.equal(Snapshot.validCloseMap(seriesCurrent.closes, 2), true);
+assert.equal(Snapshot.validCloseMap({}, 2), false, "an empty close map is not a usable historical series");
+assert.equal(Snapshot.validCloseMap({ "2330": [1400] }, 2), false,
+  "each symbol series must align with the complete date axis");
+assert.equal(Snapshot.validCloseMap({ "2330": [1400, Infinity] }, 2), false,
+  "non-finite close values must be rejected");
+assert.equal(Snapshot.validCloseMap({ "2330": [1400, "1450"] }, 2), false,
+  "string close values must be rejected instead of silently coerced");
+assert.equal(Snapshot.validCloseMap({ "2330": [1400, 0] }, 2), false,
+  "zero is not a valid observed closing price");
+assert.equal(Snapshot.shouldReplaceSeries({
+  meta: { dates: ["2026-12-14", "2026-12-16"] },
+  closes: { "2330": [1400] }
+}, seriesCurrent), false, "a malformed newer series must not replace valid cached history");
+assert.equal(Snapshot.shouldReplaceSeries({
+  meta: { dates: ["2026-12-14", "2026-12-16"] },
+  closes: { "2330": [1400, NaN] }
+}, seriesCurrent), false, "a non-finite newer series must not replace valid cached history");
 assert.equal(Snapshot.shouldReplaceSeries(seriesNewer, seriesCurrent), true);
 assert.equal(Snapshot.shouldReplaceSeries(seriesOlder, seriesCurrent), false,
   "a fallback series ending earlier must not replace the newer in-memory series");
