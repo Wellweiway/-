@@ -720,7 +720,7 @@
         if (user) {
           if (!firstStateResolved) {
             firstStateResolved = true;
-            resolve(user);
+            resolve({ user, observerVersion });
             return;
           }
 
@@ -825,8 +825,11 @@
       auth = app.auth();
       db = app.firestore();
       await auth.setPersistence(firebase.auth.Auth.Persistence.LOCAL);
-      const user = await waitForRestoredUser();
-      await activateUser(user, true);
+      const restored = await waitForRestoredUser();
+      if (restored.observerVersion !== authObserverVersion) {
+        throw new Error("Firebase 登入狀態監聽已中斷；請重新連線後再比較資料");
+      }
+      await activateUser(restored.user, true);
     } catch (e) {
       applying = false;
       console.error("Firebase sync error:", e);
