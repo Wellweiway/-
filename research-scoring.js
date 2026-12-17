@@ -1,64 +1,43 @@
 (function (root) {
   "use strict";
-
   const Numbers = typeof module !== "undefined" && module.exports
     ? require("./numeric-values.js")
     : root.AppNumbers;
-
-  function numeric(value) {
-    return Numbers ? Numbers.parse(value) : null;
-  }
-
+  function numeric(value) { return Numbers ? Numbers.parse(value) : null; }
   function validDate(value) {
-    if (typeof value !== "string" || !/^\\d{4}-\\d{2}-\\d{2}$/.test(value)) return false;
+    if (typeof value !== "string" || !/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(value)) return false;
     const parsed = new Date(value + "T00:00:00Z");
     return Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
   }
-
   function validTaiwanMonth(value) {
     if (typeof value !== "string" || !/^[0-9]{2,3}(0[1-9]|1[0-2])$/.test(value)) return false;
     return Number(value.slice(0, -2)) > 0;
   }
-
   function validTaiwanFiscalPeriod(value) {
     return typeof value === "string" && /^[0-9]{2,3}年第[1-4]季$/.test(value);
   }
-
   function hasMatchingQuoteValuationDate(stock) {
     return !!stock && validDate(stock.pd) && validDate(stock.vd) && stock.pd === stock.vd;
   }
-
   function hasValidSnapshotDates(stock) {
     return !!stock && [stock.pd, stock.vd, stock.rd, stock.ed].every(validDate);
   }
-
   function hasValidFinancialPeriods(stock) {
     return !!stock && validTaiwanMonth(stock.rm) && validTaiwanFiscalPeriod(stock.ep);
   }
-
   function hasValidNumbers(stock) {
     if (!stock || typeof stock !== "object") return false;
     const pe = numeric(stock.pe), pb = numeric(stock.pb), eps = numeric(stock.eps);
     const ry = numeric(stock.ry), dy = numeric(stock.dy), vol = numeric(stock.vol);
-    return pe !== null && pe > 0
-      && pb !== null && pb > 0
-      && eps !== null && eps > 0
-      && ry !== null
-      && dy !== null && dy >= 0
-      && vol !== null && vol >= 0;
+    return pe !== null && pe > 0 && pb !== null && pb > 0
+      && eps !== null && eps > 0 && ry !== null
+      && dy !== null && dy >= 0 && vol !== null && vol >= 0;
   }
-
   function isComplete(stock) {
-    return hasValidNumbers(stock)
-      && hasMatchingQuoteValuationDate(stock)
-      && hasValidSnapshotDates(stock)
-      && hasValidFinancialPeriods(stock);
+    return hasValidNumbers(stock) && hasMatchingQuoteValuationDate(stock)
+      && hasValidSnapshotDates(stock) && hasValidFinancialPeriods(stock);
   }
-
-  function clamp(value, min, max) {
-    return Math.max(min, Math.min(max, value));
-  }
-
+  function clamp(value, min, max) { return Math.max(min, Math.min(max, value)); }
   function score(stock) {
     const pe = numeric(stock && stock.pe), pb = numeric(stock && stock.pb);
     const eps = numeric(stock && stock.eps), ry = numeric(stock && stock.ry);
@@ -73,11 +52,9 @@
     };
     return {
       have: [pe, pb, eps, ry, dy, vol].filter(value => value !== null).length,
-      p,
-      t: p.pe + p.pb + p.eps + p.rv + p.dv + p.lq
+      p, t: p.pe + p.pb + p.eps + p.rv + p.dv + p.lq
     };
   }
-
   const api = {
     validDate, validTaiwanMonth, validTaiwanFiscalPeriod,
     hasMatchingQuoteValuationDate, hasValidSnapshotDates,

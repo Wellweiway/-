@@ -15,7 +15,7 @@ assert.equal(score(complete).have, 6);
 assert.equal(score(complete).t, 72.5);
 assert.equal(validTaiwanMonth("11511"), true);
 assert.equal(validTaiwanMonth("11513"), false);
-assert.equal(validTaiwanMonth("202611"), true);
+assert.equal(validTaiwanMonth("202611"), false);
 assert.equal(validTaiwanMonth("11500"), false);
 assert.equal(validTaiwanFiscalPeriod("115年第3季"), true);
 assert.equal(validTaiwanFiscalPeriod("115年第5季"), false);
