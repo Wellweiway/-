@@ -115,6 +115,41 @@ function validPortfolioStorageValue(key, value) {
   return true;
 }
 
+function writePortfolioStorageValue(storage, key, value) {
+  if (!isPortfolioStorageKey(key)) {
+    return { ok: false, code: "portfolio/invalid-key", reason: "不是核心持股資料鍵" };
+  }
+  if (!validPortfolioStorageValue(key, value)) {
+    return { ok: false, code: "portfolio/invalid-new-value", reason: "要儲存的新資料格式不正確" };
+  }
+  if (!storage || typeof storage.getItem !== "function" || typeof storage.setItem !== "function") {
+    return { ok: false, code: "portfolio/storage-unavailable", reason: "無法使用本機儲存空間" };
+  }
+  let raw;
+  try {
+    raw = storage.getItem(key);
+  } catch (cause) {
+    return { ok: false, code: "portfolio/storage-read-failed", reason: "無法讀取既有資料", cause };
+  }
+  if (raw !== null) {
+    let current;
+    try {
+      current = JSON.parse(raw);
+    } catch (cause) {
+      return { ok: false, code: "portfolio/existing-json-invalid", reason: "既有資料不是有效 JSON", cause };
+    }
+    if (!validPortfolioStorageValue(key, current)) {
+      return { ok: false, code: "portfolio/existing-value-invalid", reason: "既有資料格式不正確" };
+    }
+  }
+  try {
+    storage.setItem(key, JSON.stringify(value));
+    return { ok: true };
+  } catch (cause) {
+    return { ok: false, code: "portfolio/storage-write-failed", reason: "本機儲存失敗", cause };
+  }
+}
+
 function validTargetMap(targets) {
   if (!targets || typeof targets !== "object" || Array.isArray(targets)) return false;
   return Object.keys(targets).every(code => {
@@ -252,7 +287,7 @@ function backupSnapshotRestoreValues(backup) {
 const HoldingsManagement = {
   updateHolding, removeHolding, writeStorageAtomically,
   validateBackup, validHoldingRecord, validTargetMap,
-  isPortfolioStorageKey, validPortfolioStorageValue,
+  isPortfolioStorageKey, validPortfolioStorageValue, writePortfolioStorageValue,
   validSyncPayload, readSyncPayloadFromStorage, validateConflictBackup, validateAccountSwitchBackup,
   backupPortfolioRestoreValues, backupSnapshotRestoreValues
 };
