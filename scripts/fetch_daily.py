@@ -612,10 +612,12 @@ def process(cfg, whitelists, fetch_date, now_iso, first_seen, fetch):
                 for r in raw
             ]
 
-            ds = [
-                d for d in ds
-                if d
-            ]
+            invalid_dates = sum(date is None for date in ds)
+            if invalid_dates:
+                raise ValueError(
+                    "資料日期欄位有 %d 筆缺漏或格式無效，拒絕混入無法確認日期的紀錄"
+                    % invalid_dates
+                )
 
             dd = max(ds) if ds else None
 
