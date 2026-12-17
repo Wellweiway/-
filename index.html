@@ -1029,7 +1029,7 @@ function rw(){const a=LS.get('wl').filter(c=>S[c]);$('wl').innerHTML=a.length?a.
 renderPriceAlerts();
 $('hs').oninput=()=>{const m=find($('hs').value);$('hsug').innerHTML=m.map(s=>`<div class="sg" onclick="$('hs').value='${s.code} ${s.name}';$('hsug').innerHTML=''"><b>${s.code}</b> ${s.name} <span class="mu">${s.mk}</span></div>`).join('')};
 $('hsv').onclick=()=>{const v=$('hs').value.trim(),c=v.split(/\s+/)[0],m=find(v),s=S[c]||(m.length==1?m[0]:null),n=N($('hn').value),a=N($('ha').value);
- if(!s||!(n>0)||!(a>0)||n!=Math.floor(n))return alert('請輸入有效的股票、整數股數與成交均價');
+ if(!s||!(n>0)||!Number.isSafeInteger(n)||!(a>0))return alert('請輸入有效的股票、安全整數股數與成交均價');
  const h=LS.get('hd');h.push({code:s.code,sh:n,avg:a});if(LS.set('hd',h)){$('hs').value=$('hn').value=$('ha').value='';rh()}};
 function del(i){
  const h=LS.get('hd'),item=h[i],stock=item&&S[item.code];
@@ -1099,15 +1099,22 @@ function renderPortfolioDataStatus(){
   '<div class="mu" style="margin-top:6px">切回 App 前景且距上次更新超過 5 分鐘時，會嘗試重新抓取公開日資料；更新完成後會重新計算持股市值、損益、集中度與風險提醒。若官方來源暫時失敗，會保留最後可用資料並標示各市場日期；iOS 背景不保證持續執行。</div>';
 }
 function rh(){DATA_REFRESH.lastAnalysisAt=new Date().toISOString();renderPortfolioDataStatus();const h=LS.get('hd'),p=cfg(0).p,L=[];let mv=0,tc=0,tn=0,d1=0,html='',ws=0,wv=0,bad=[],review=[];
- h.forEach((x,i)=>{const s=S[x.code];if(!s||!(s.close>0)){html+=`<div class="card warn">${x.code} 目前沒有行情,無法估值 <button class="btn sm" onclick="del(${i})">刪除</button></div>`;return}
-  const pp={...p,tax:(s.etf?0.1:0.3)/100},t=Costs.trade(x.avg,s.close,x.sh,pp),marketValue=HoldingsRisk.marketValue(s.close,x.sh);
-  if(marketValue==null)return;
+ h.forEach((x,i)=>{const s=S[x.code],shares=N(x.sh),average=N(x.avg);
+  if(!Number.isSafeInteger(shares)||shares<=0||average===null||average<=0){html+=`<div class="card warn">${escapePriceAlertText(String(x.code||''))} 持股股數或均價資料無效，無法安全估值 <button class="btn sm" onclick="editHold(${i})">修正</button> <button class="btn sm" onclick="del(${i})">刪除</button></div>`;return}
+  if(!s||!(s.close>0)){html+=`<div class="card warn">${escapePriceAlertText(String(x.code||''))} 目前沒有行情,無法估值 <button class="btn sm" onclick="editHold(${i})">修改</button> <button class="btn sm" onclick="del(${i})">刪除</button></div>`;return}
+  const pp={...p,tax:(s.etf?0.1:0.3)/100},t=Costs.trade(average,s.close,shares,pp),marketValue=HoldingsRisk.marketValue(s.close,shares);
+  if(marketValue==null){html+=`<div class="card warn">${escapePriceAlertText(String(x.code||''))} 持股市值超出有效數值範圍，無法估值 <button class="btn sm" onclick="editHold(${i})">修正</button> <button class="btn sm" onclick="del(${i})">刪除</button></div>`;return}
   if(s.chg!=null)d1+=s.chg*x.sh;mv+=marketValue;tc+=t.bc;tn+=t.pnl;if(!s.etf&&s.dy>0){ws+=marketValue*s.dy;wv+=marketValue}if(s.al.length)bad.push(s.name+'('+s.al.join('、')+')');L.push({i,x,s,t,pp,marketValue})});
  const th=N($('th').value)||0,hi=[];
  // Missing, stale, or unknown close dates make the portfolio price basis unreliable.
  // Keep approximate values visible, but suppress actionable risk calculations.
  const hasMixedPriceDates=PortfolioDataStatus.compareDates(h.map(x=>S[x.code]&&S[x.code].pd))==='mixed';
- const hasUnreliablePriceHolding=hasMixedPriceDates||h.some(x=>{
+ const hasIncompleteHolding=h.some(x=>{
+  const stock=S[x.code],shares=N(x.sh),average=N(x.avg);
+  return !Number.isSafeInteger(shares)||shares<=0||average===null||average<=0||
+   !stock||!(stock.close>0)||HoldingsRisk.marketValue(stock.close,shares)===null;
+ });
+ const hasUnreliablePriceHolding=hasMixedPriceDates||hasIncompleteHolding||h.some(x=>{
   const stock=S[x.code];
   return !stock||!(stock.close>0)||!PortfolioDataStatus.isFreshEnoughForRisk(stock.pd,Date.now(),5);
  });
@@ -1137,17 +1144,17 @@ function rh(){DATA_REFRESH.lastAnalysisAt=new Date().toISOString();renderPortfol
  <div class="hb">${cell('均價',f(o.x.avg,2))}${cell('市值',f(o.marketValue))}${cell(hasUnreliablePriceHolding?'占比（舊價暫估）':'占比',f(o.sh,1)+'%')}${cell(ut?'目標(自訂)':'目標(規則)',f(tg,2))}${cell(us?'停損(自訂)':'停損(規則)',f(sp,2))}${cell('成本',f(t.bc))}${cell('預估報酬·達標',(a>0?'+':'')+f(a,1)+'%','up')}${cell('預估報酬·停損',f(b,1)+'%','dn')}<div><span>預估達標日期</span><b>無法預估</b><span>檢視日 ${rvd()}</span></div></div>
  ${fvh(s)}${trh(s)}<div class="acts"><a class="lk" style="margin-left:0" onclick="setTP('${s.code}')">自訂目標/停損</a><a class="lk" onclick="pick('${s.code}')">加碼/重新試算</a><a class="lk" onclick="editHold(${o.i})">修改股數/均價</a><a class="lk" onclick="del(${o.i})">刪除這筆</a></div></div>`});
  const e=(id,v,k)=>{$(id).textContent=v;if(k!=null)$(id).className='big2 '+k};
- e('d1',L.length?(hasMixedPriceDates?'資料日期不同':hasUnreliablePriceHolding?'資料過期':(d1>0?'+':'')+f(d1)):'—',hasUnreliablePriceHolding?'':cc(d1));$('d1p').textContent=L.length?(hasMixedPriceDates?'上市與上櫃持股行情日期不同，暫停跨日加總單日損益。':hasUnreliablePriceHolding?'至少一檔持股的收盤資料過期或日期不明，暫停顯示單日損益。':(mv-d1>0?f(d1/(mv-d1)*100,2)+'%(收盤價較昨收)':'')):'';
- e('d2',L.length?(hasMixedPriceDates?'資料日期不同':(tn>0?'+':'')+f(tn)):'—',hasMixedPriceDates?'':cc(tn));$('d2p').textContent=L.length&&tc>0?(hasMixedPriceDates?'上市與上櫃持股行情日期不同，暫停跨日組合損益判讀。':hasUnreliablePriceHolding?'舊收盤價估算；至少一檔持股行情過期或日期未知。':f(tn/tc*100,2)+'%') :'';
- e('tv',L.length?(hasMixedPriceDates?'資料日期不同':f(mv)):'—');e('tc',L.length?f(tc):'—');
+ e('d1',L.length?(hasMixedPriceDates?'資料日期不同':hasIncompleteHolding?'資料不完整':hasUnreliablePriceHolding?'資料過期':(d1>0?'+':'')+f(d1)):'—',hasUnreliablePriceHolding?'':cc(d1));$('d1p').textContent=L.length?(hasMixedPriceDates?'上市與上櫃持股行情日期不同，暫停跨日加總單日損益。':hasIncompleteHolding?'至少一筆持股欄位無效或無法估值，暫停加總單日損益。':hasUnreliablePriceHolding?'至少一檔持股的收盤資料過期或日期不明，暫停顯示單日損益。':(mv-d1>0?f(d1/(mv-d1)*100,2)+'%(收盤價較昨收)':'')):'';
+ e('d2',L.length?(hasMixedPriceDates?'資料日期不同':hasIncompleteHolding?'資料不完整':(tn>0?'+':'')+f(tn)):'—',hasMixedPriceDates||hasIncompleteHolding?'':cc(tn));$('d2p').textContent=L.length&&tc>0?(hasMixedPriceDates?'上市與上櫃持股行情日期不同，暫停跨日組合損益判讀。':hasIncompleteHolding?'持股資料不完整或無法估值，暫停顯示組合損益。':hasUnreliablePriceHolding?'舊收盤價估算；至少一檔持股行情過期或日期未知。':f(tn/tc*100,2)+'%') :'';
+ e('tv',L.length?(hasMixedPriceDates?'資料日期不同':hasIncompleteHolding?'資料不完整':f(mv)):'—');e('tc',L.length?f(tc):'—');
  $('tp').innerHTML=L.length?'最近一日損益=(收盤價−昨收)×股數,收盤後資料,不含當天新買的股數與費用。累積損益已扣估算的買賣手續費與證交稅(0.3%、ETF 0.1%,假設值)。':'還沒有持股,請在下方新增。';
  $('riskAlerts').innerHTML=(hi.concat(bad.length?['⚠ 持有處置/注意股:'+bad.join('、')]:[]).concat(review,concentration)).map(x=>`<div class="w" style="margin:6px 0">${x}</div>`).join('')+(th>0&&th<100?'<div class="mu" style="margin-top:8px">減碼股數以目前收盤價及你設定的單檔占比門檻計算；會先合併同代號的多筆庫存，並以持股市值（不含現金）作為占比母數；減碼後以剩餘持股市值計算。未計價差、手續費、稅費與市場衝擊；不代表應該賣出。</div>':'')||`<div class="mu">${L.length?'目前沒有觸發提醒。':'新增持股後才會檢查。'}</div>`;
- cur={mv:mv,wy:wv>0?ws/wv:null};$('hl').innerHTML=html?`<div class="card"><h2>庫存(${L.length} 檔)</h2>${html}<div class="mu">目標與停損預設用「規則」:依你在「分析」頁選的持有時間與風險偏好,以持股成交均價為基準算出(停損距離固定%,目標=風險報酬1:2),是風險管理規則,<b>不是對行情的預測</b>。達標/停損報酬是已扣估算費稅的情境數字,不是預估會發生。無法預測達標日期,所以改顯示檢視日(持有期結束日)。</div></div>`:'';rdv()}
+ cur={mv:hasUnreliablePriceHolding?null:mv,wy:hasUnreliablePriceHolding?null:(wv>0?ws/wv:null)};$('hl').innerHTML=html?`<div class="card"><h2>庫存(${L.length} 檔)</h2>${html}<div class="mu">目標與停損預設用「規則」:依你在「分析」頁選的持有時間與風險偏好,以持股成交均價為基準算出(停損距離固定%,目標=風險報酬1:2),是風險管理規則,<b>不是對行情的預測</b>。達標/停損報酬是已扣估算費稅的情境數字,不是預估會發生。無法預測達標日期,所以改顯示檢視日(持有期結束日)。</div></div>`:'';rdv()}
 function rdv(){const m=N($('dm').value),y=N($('dy').value);
  if(!(m>0))return $('dv').innerHTML='<div class="mu">請輸入每月想領的金額。</div>';
  const ys=[];if(y>0)ys.push(['你設定',y]);if(cur.wy>0)ys.push(['持股加權殖利率',cur.wy]);[3,5,7].forEach(v=>ys.push(['假設',v]));
  $('dv').innerHTML='<table>'+ys.map(a=>{const need=m*12/(a[1]/100),gap=need-cur.mv;return row(a[0]+' '+f(a[1],2)+'%',f(need)+' 元'+(cur.mv>0?'(還差 '+f(Math.max(gap,0))+')':''))}).join('')+'</table><div class="mu">需要本金=每月金額×12÷殖利率。殖利率不保證、股利每年會變,未扣股利所得稅與二代健保補充保費。「持股加權殖利率」用資料中的殖利率依市值加權(ETF 無此欄位,不計入)。這只是算術,不預測何時能達成。</div>'}
-function parseHold(txt){const out=[],err=[];txt.split(/\r?\n/).forEach((ln,i)=>{ln=ln.trim();if(!ln)return;const k=ln.split(/[\s，、\t]+/);if(k.length<3){err.push(i+1);return}const avg=N(k.pop()),sh=N(k.pop()),key=k.join(''),m=find(key),s=S[key]||(m.length==1?m[0]:m.find(z=>z.name===key));if(!s||!(sh>0)||sh!=Math.floor(sh)||!(avg>0))err.push(i+1);else out.push({code:s.code,sh:sh,avg:avg})});return{out:out,err:err}}
+function parseHold(txt){const out=[],err=[];txt.split(/\r?\n/).forEach((ln,i)=>{ln=ln.trim();if(!ln)return;const k=ln.split(/[\s，、\t]+/);if(k.length<3){err.push(i+1);return}const avg=N(k.pop()),sh=N(k.pop()),key=k.join(''),m=find(key),s=S[key]||(m.length==1?m[0]:m.find(z=>z.name===key));if(!s||!(sh>0)||!Number.isSafeInteger(sh)||!(avg>0))err.push(i+1);else out.push({code:s.code,sh:sh,avg:avg})});return{out:out,err:err}}
 $('bgo').onclick=()=>{const r=parseHold($('bb').value);if(r.err.length)return alert('第 '+r.err.join('、')+' 行無法辨識(找不到股票、股數不是整數或價格有誤),未匯入任何資料');if(!r.out.length)return alert('沒有可匯入的內容');
  const rp=$('bm').value==='rep';if(!confirm((rp?'取代全部持股為 ':'加入 ')+r.out.length+' 筆:\n'+r.out.map(x=>x.code+' '+x.sh+'股 @'+x.avg).join('\n')))return;
  const h=rp?[]:LS.get('hd');if(LS.set('hd',h.concat(r.out))){$('bb').value='';rh()}};
