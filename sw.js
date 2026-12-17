@@ -1,6 +1,6 @@
 "use strict";
 
-const CACHE_NAME = "taiwan-stock-app-shell-v5";
+const CACHE_NAME = "taiwan-stock-app-shell-v6";
 const PUBLIC_DATA_CACHE_NAME = "taiwan-stock-public-data-v1";
 const SHELL_PATHS = [
   "./", "./index.html", "./manifest.json",
