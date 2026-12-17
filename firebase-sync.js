@@ -652,6 +652,15 @@
       if (user) updateAuthControls(user);
       say("偵測到其他分頁修改本機持股／自選／目標價；雲端操作已暫停，請重新比較後再同步", true);
     });
+
+    window.addEventListener("app-local-sync-data-changed", () => {
+      if (applying) return;
+      const user = auth && auth.currentUser;
+      if (!user) return;
+      ready = false;
+      updateAuthControls(user);
+      say("本機持股／自選／目標價已變更；雲端尚未更新，請重新比較後再同步", true);
+    });
   }
 
   async function start() {
