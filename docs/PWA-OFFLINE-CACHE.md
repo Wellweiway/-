@@ -4,7 +4,7 @@ The app registers `sw.js` on HTTPS (and localhost development) so an installed H
 
 ## Separate cache stores
 
-- `taiwan-stock-app-shell-v2`: app shell, manifest, icons, and local JavaScript modules required to render the app.
+- `taiwan-stock-app-shell-v3`: app shell, manifest, icons, and local JavaScript modules required to render the app.
 - `taiwan-stock-public-data-v1`: successfully fetched public market JSON snapshots, including the latest daily files and close-series snapshot.
 
 The public-data cache is intentionally separate from the static shell. The app first requests the current public GitHub snapshot; after a successful response, the page stores it under a same-origin key in the public-data cache. If that request later fails, the local fallback path is served from the last successful public-data cache before the bundled copy is considered. This prevents an older bundled snapshot from overwriting a newer snapshot already saved on the device.
@@ -13,7 +13,7 @@ When an offline cached snapshot is used, the response contains `X-App-Data-Cache
 
 ## Excluded content
 
-- Personal holdings, watchlists, target prices, localStorage, and Firebase user data.
+- Personal holdings, watchlists, target prices, close-price alerts, localStorage, and Firebase user data.
 - Firebase SDK/configuration and authenticated Firestore requests.
 - The five-year R2 archive under `data/history/` and the separate R2 public endpoint.
 
