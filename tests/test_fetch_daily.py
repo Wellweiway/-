@@ -81,6 +81,69 @@ class TwseT86Tests(unittest.TestCase):
 
 
 
+class InvalidSourceDateTests(unittest.TestCase):
+    def test_any_missing_or_invalid_row_date_rejects_snapshot_and_preserves_previous(self):
+        cases = [
+            [
+                {"Code": "2330", "Date": "115/12/16"},
+                {"Code": "2317", "Date": "not-a-date"},
+            ],
+            [
+                {"Code": "2330", "Date": "115/12/16"},
+                {"Code": "2317"},
+            ],
+            [
+                {"Code": "2330", "Date": "115/12/16"},
+                {"Code": "2317", "Date": "2026-02-30"},
+            ],
+        ]
+
+        for records in cases:
+            with self.subTest(records=records), tempfile.TemporaryDirectory() as temporary:
+                previous_cwd = os.getcwd()
+                os.chdir(temporary)
+                try:
+                    previous = {
+                        "meta": {
+                            "name": "twse_price",
+                            "fetched_at": "2026-12-16T15:30:00+08:00",
+                            "data_date": "2026-12-16",
+                            "content_hash": "previous-known-good",
+                        },
+                        "records": [{"Code": "2330", "Date": "115/12/16"}],
+                    }
+                    write_json("data/latest/twse_price.json", previous)
+                    config = D(
+                        "twse_price",
+                        "twse",
+                        "/exchangeReport/STOCK_DAY_ALL",
+                        "daily",
+                        "Date",
+                        filt=False,
+                        min_rows=1,
+                    )
+
+                    status, fetched_records = process(
+                        config,
+                        {},
+                        "2026-12-17",
+                        "2026-12-17T15:30:00+08:00",
+                        {},
+                        lambda url: records,
+                    )
+
+                    self.assertEqual(status["result"], "failed")
+                    self.assertIn("日期欄位", status["error"])
+                    self.assertIsNone(fetched_records)
+                    self.assertEqual(
+                        read_json("data/latest/twse_price.json"),
+                        previous,
+                        "a partially dated response must never replace the known-good snapshot",
+                    )
+                finally:
+                    os.chdir(previous_cwd)
+
+
 class UnchangedSnapshotMetadataTests(unittest.TestCase):
     def test_refreshes_latest_fetch_time_without_duplicating_history(self):
         with tempfile.TemporaryDirectory() as temporary:
