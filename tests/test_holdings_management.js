@@ -44,6 +44,41 @@ class FakeStorage {
   removeItem(key) { this.values.delete(String(key)); }
 }
 
+const validLocalStorage = new FakeStorage({
+  hd: JSON.stringify([{ code: "2330", sh: 100, avg: 900 }]),
+  wl: JSON.stringify(["2317"]),
+  tg: JSON.stringify({ "2330": { t: 1200, s: 900 } })
+});
+assert.deepEqual(HoldingsManagement.readSyncPayloadFromStorage(validLocalStorage), {
+  ok: true,
+  value: {
+    hd: [{ code: "2330", sh: 100, avg: 900 }],
+    wl: ["2317"],
+    tg: { "2330": { t: 1200, s: 900 } }
+  }
+});
+assert.deepEqual(HoldingsManagement.readSyncPayloadFromStorage(new FakeStorage()), {
+  ok: true, value: { hd: [], wl: [], tg: {} }
+}, "missing core keys are valid for a first-use device");
+for (const malformed of [
+  { hd: "{broken", wl: "[]", tg: "{}" },
+  { hd: "null", wl: "[]", tg: "{}" },
+  { hd: "{}", wl: "[]", tg: "{}" },
+  { hd: "[]", wl: "null", tg: "{}" },
+  { hd: "[]", wl: "[]", tg: "[]" },
+  { hd: JSON.stringify([{ code: "2330", sh: Number.MAX_SAFE_INTEGER + 1, avg: 900 }]), wl: "[]", tg: "{}" },
+  { hd: JSON.stringify([{ code: "2330", sh: "100", avg: 900 }]), wl: "[]", tg: "{}" },
+  { hd: "[]", wl: "[]", tg: JSON.stringify({ "2330": { t: 900, s: 1000 } }) }
+]) {
+  const result = HoldingsManagement.readSyncPayloadFromStorage(new FakeStorage(malformed));
+  assert.equal(result.ok, false, "corrupt or non-canonical portfolio storage must fail closed");
+  assert.ok(result.reason);
+}
+const inaccessibleStorage = new FakeStorage();
+inaccessibleStorage.getItem = () => { throw new Error("simulated storage permission failure"); };
+assert.equal(HoldingsManagement.readSyncPayloadFromStorage(inaccessibleStorage).ok, false,
+  "storage access errors must block backup export rather than generating empty backup data");
+
 const oldState = {
   hd: JSON.stringify([{ code: "2330", sh: 100, avg: 900 }]),
   wl: JSON.stringify(["2317"]),
