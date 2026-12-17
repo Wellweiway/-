@@ -1265,16 +1265,28 @@ $('hiImport').onclick=()=>{
  }
 };
 $('th').oninput=rh;$('dm').oninput=rdv;$('dy').oninput=rdv;
+function readOptionalBackupStorage(key,validator){
+ const raw=localStorage.getItem(key);
+ if(raw===null)return{ok:true,value:null};
+ let value;
+ try{value=JSON.parse(raw)}catch(error){return{ok:false,reason:'本機備份不是有效 JSON'};}
+ if(value===null)return{ok:true,value:null};
+ return validator(value)?{ok:true,value}:{ok:false,reason:'本機備份欄位不完整或格式錯誤'};
+}
 $('bx').onclick=()=>{
  const paState=readAppListStorage('pa',PriceAlerts.validateAlerts);
  if(!paState.ok)return alert('價格提醒備份失敗：'+paState.reason+' 請先檢查資料。');
  const scState=readAppListStorage('sc',StockScreener.validatePresets);
  if(!scState.ok)return alert('選股條件備份失敗：'+scState.reason+' 請先檢查資料。');
+ const conflictState=readOptionalBackupStorage('stockAppState.syncConflictBackup.v1',HoldingsManagement.validateConflictBackup);
+ if(!conflictState.ok)return alert('雲端衝突備份匯出失敗：'+conflictState.reason+'；原始備份未變更。');
+ const accountState=readOptionalBackupStorage('stockAppState.preGoogleLoginBackup.v1',HoldingsManagement.validateAccountSwitchBackup);
+ if(!accountState.ok)return alert('Google 登入前備份匯出失敗：'+accountState.reason+'；原始備份未變更。');
  $('bt').value=JSON.stringify({
   v:1,wl:LS.get('wl'),hd:LS.get('hd'),tg:LS.obj('tg'),
   pa:paState.value,sc:scState.value,
-  syncConflictBackup:(()=>{try{return JSON.parse(localStorage.getItem('stockAppState.syncConflictBackup.v1')||'null')}catch(e){return null}})(),
-  preGoogleLoginBackup:(()=>{try{return JSON.parse(localStorage.getItem('stockAppState.preGoogleLoginBackup.v1')||'null')}catch(e){return null}})()
+  syncConflictBackup:conflictState.value,
+  preGoogleLoginBackup:accountState.value
  });
  $('bt').select();try{navigator.clipboard.writeText($('bt').value)}catch(e){}
 };
@@ -1293,17 +1305,11 @@ $('bi').onclick=()=>{
  if(o.pa!==undefined)values.pa=o.pa;
  if(o.sc!==undefined)values.sc=o.sc;
  const conflict=o.syncConflictBackup;
- if(conflict&&conflict.local&&conflict.cloud&&
-    Array.isArray(conflict.local.hd)&&Array.isArray(conflict.local.wl)&&
-    conflict.local.tg&&typeof conflict.local.tg==='object'&&!Array.isArray(conflict.local.tg)&&
-    Array.isArray(conflict.cloud.hd)&&Array.isArray(conflict.cloud.wl)&&
-    conflict.cloud.tg&&typeof conflict.cloud.tg==='object'&&!Array.isArray(conflict.cloud.tg)){
+ if(conflict&&HoldingsManagement.validateConflictBackup(conflict)){
   values['stockAppState.syncConflictBackup.v1']=conflict;
  }
  const account=o.preGoogleLoginBackup;
- if(account&&account.local&&Array.isArray(account.local.hd)&&
-    Array.isArray(account.local.wl)&&account.local.tg&&
-    typeof account.local.tg==='object'&&!Array.isArray(account.local.tg)){
+ if(account&&HoldingsManagement.validateAccountSwitchBackup(account)){
   values['stockAppState.preGoogleLoginBackup.v1']=account;
  }
  const result=HoldingsManagement.writeStorageAtomically(localStorage,values);
