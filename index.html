@@ -133,6 +133,15 @@ button:focus-visible,a:focus-visible,summary:focus-visible{outline:2px solid var
 @media(prefers-reduced-motion:reduce){
  *,*::before,*::after{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}
 }
+
+@media(min-width:900px){
+ section#c.on,section#r.on,section#w.on,section#h.on,section#d.on{
+  display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:18px;align-items:start;
+ }
+ section#c>#out,section#c>details.card,section#r>#rout,section#w>#res,section#w>.card:nth-of-type(3),section#h>#hl{
+  grid-column:1/-1;
+ }
+}
 </style></head><body>
 <header><svg class="art" viewBox="0 0 400 150" preserveAspectRatio="xMidYMax slice"><defs><linearGradient id="sk" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f5cfb8"/><stop offset="1" stop-color="#fdf1dc"/></linearGradient></defs>
 <rect width="400" height="150" fill="url(#sk)"/><circle cx="318" cy="52" r="24" fill="#c8452d"/>
