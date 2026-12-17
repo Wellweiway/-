@@ -100,6 +100,67 @@
     return { criteria, errors };
   }
 
+  function validPreset(preset) {
+    if (!preset || typeof preset !== "object" || Array.isArray(preset)) return false;
+    if (typeof preset.id !== "string" || !/^sc_[A-Za-z0-9_-]{1,80}$/.test(preset.id)) return false;
+    if (typeof preset.name !== "string" || !preset.name.trim() ||
+        preset.name.trim().length > 40 || /[\\u0000-\\u001f]/.test(preset.name)) return false;
+    const normalized = normalizeCriteria(preset.criteria);
+    return normalized.errors.length === 0;
+  }
+
+  function validatePresets(presets) {
+    if (!Array.isArray(presets) || presets.length > 50) return false;
+    const ids = new Set();
+    const names = new Set();
+    return presets.every(preset => {
+      if (!validPreset(preset)) return false;
+      const id = preset.id;
+      const name = preset.name.trim().toLocaleLowerCase();
+      if (ids.has(id) || names.has(name)) return false;
+      ids.add(id);
+      names.add(name);
+      return true;
+    });
+  }
+
+  function savePreset(presets, name, criteria, id) {
+    if (!validatePresets(presets)) {
+      return { ok: false, reason: "已儲存的選股條件格式有誤；為避免覆蓋資料，無法新增。" };
+    }
+    const label = typeof name === "string" ? name.trim() : "";
+    if (!label || label.length > 40 || /[\\u0000-\\u001f]/.test(label)) {
+      return { ok: false, reason: "條件組合名稱需為 1 到 40 個字元。" };
+    }
+    if (presets.length >= 50) {
+      return { ok: false, reason: "最多儲存 50 組條件；請先刪除不再使用的組合。" };
+    }
+    if (presets.some(preset => preset.name.trim().toLocaleLowerCase() === label.toLocaleLowerCase())) {
+      return { ok: false, reason: "已有相同名稱的條件組合，請改用其他名稱。" };
+    }
+    if (typeof id !== "string" || !/^sc_[A-Za-z0-9_-]{1,80}$/.test(id) ||
+        presets.some(preset => preset.id === id)) {
+      return { ok: false, reason: "條件組合識別碼無效或重複，請重新操作。" };
+    }
+    const normalized = normalizeCriteria(criteria);
+    if (normalized.errors.length) {
+      return { ok: false, reason: normalized.errors.join(" ") };
+    }
+    const preset = { id, name: label, criteria: normalized.criteria };
+    const next = presets.concat(preset);
+    return { ok: true, preset, presets: next };
+  }
+
+  function removePreset(presets, id) {
+    if (!validatePresets(presets)) {
+      return { ok: false, reason: "已儲存的選股條件格式有誤；未修改任何資料。" };
+    }
+    if (typeof id !== "string" || !presets.some(preset => preset.id === id)) {
+      return { ok: false, reason: "找不到這組已儲存的選股條件。" };
+    }
+    return { ok: true, presets: presets.filter(preset => preset.id !== id) };
+  }
+
   function runScreener(stocks, input, limit = 100, options = {}) {
     if (!Array.isArray(stocks)) {
       return { ok: false, errors: ["股票資料格式無效。"], results: [], totalMatches: 0, scanned: 0, missing: {} };
@@ -194,7 +255,7 @@
     };
   }
 
-  const api = { numeric, validDate, validRevenueMonth, validFiscalPeriod, quoteIsFresh, normalizeCriteria, runScreener };
+  const api = { numeric, validDate, validRevenueMonth, validFiscalPeriod, quoteIsFresh, normalizeCriteria, validPreset, validatePresets, savePreset, removePreset, runScreener };
   root.StockScreener = api;
   if (typeof module !== "undefined" && module.exports) module.exports = api;
 })(typeof window !== "undefined" ? window : globalThis);
