@@ -44,7 +44,7 @@ class FakeStorage {
 const clone = value => JSON.parse(JSON.stringify(value));
 const delay = () => new Promise(resolve => setTimeout(resolve, 0));
 
-function makeHarness({ local, cloudByUid, initialUser, googleUser, linkError, beforeTransaction, beforeRead, beforeLink, failStorageKey } = {}) {
+function makeHarness({ local, cloudByUid, initialUser, googleUser, linkError, beforeTransaction, afterTransaction, beforeRead, beforeLink, failStorageKey } = {}) {
   const elements = [];
   const header = new FakeElement("header");
   const storage = new FakeStorage({
@@ -121,7 +121,7 @@ function makeHarness({ local, cloudByUid, initialUser, googleUser, linkError, be
     },
     async runTransaction(callback) {
       if (beforeTransaction) await beforeTransaction(cloud);
-      return callback({
+      const result = await callback({
         async get(ref) {
           const payload = cloud.get(ref.uid);
           return {
@@ -134,6 +134,8 @@ function makeHarness({ local, cloudByUid, initialUser, googleUser, linkError, be
           cloud.set(ref.uid, clone(value.payload));
         }
       });
+      if (afterTransaction) await afterTransaction(cloud);
+      return result;
     }
   };
 
@@ -240,6 +242,12 @@ function makeHarness({ local, cloudByUid, initialUser, googleUser, linkError, be
       for (const callback of windowListeners["app-local-sync-data-changed"] || []) {
         callback();
       }
+    },
+    emitOffline() {
+      for (const callback of windowListeners.offline || []) callback();
+    },
+    emitOnline() {
+      for (const callback of windowListeners.online || []) callback();
     },
     async ready() { await delay(); await delay(); }
   };
@@ -1217,6 +1225,127 @@ async function testUnicodePayloadUnderGuardStillSyncs() {
   assert.match(h.message.textContent, /已建立首次備份/);
 }
 
+async function testCommittedTransactionWithLostAcknowledgementIsVerifiedReadOnly() {
+  const local = {
+    hd: [{ code: "2330", sh: 10, avg: 900 }],
+    wl: ["2317"],
+    tg: { "2330": { t: 1000, s: 900 } }
+  };
+  const cloud = {
+    hd: [{ code: "2330", sh: 20, avg: 800 }],
+    wl: ["2454"],
+    tg: { "2330": { t: 1100, s: 950 } }
+  };
+  const user = { uid: "google-user", isAnonymous: false };
+  let loseAcknowledgement = true;
+  const h = makeHarness({
+    local,
+    cloudByUid: { "google-user": cloud },
+    initialUser: user,
+    afterTransaction() {
+      if (!loseAcknowledgement) return;
+      loseAcknowledgement = false;
+      const error = new Error("simulated response lost after server commit");
+      error.code = "unavailable";
+      throw error;
+    }
+  });
+  await h.ready();
+
+  const keepLocal = h.findButton(h.message, "保留本機並更新雲端");
+  assert.ok(keepLocal);
+  await keepLocal.click();
+
+  assert.equal(h.writes.length, 1,
+    "the original compare-and-write transaction should be the only write attempt");
+  assert.deepEqual(h.cloud.get("google-user"), local,
+    "the server-committed payload must remain stored");
+  assert.match(h.message.textContent, /重新讀取已確認本機與雲端一致/,
+    "the app must verify a lost acknowledgement by reading the cloud document");
+  assert.doesNotMatch(h.message.textContent, /更新雲端失敗/,
+    "the app must not misreport a committed transaction as definitely failed");
+}
+
+async function testAmbiguousWriteFailureKeepsBothCopiesAndOffersExplicitRetry() {
+  const local = {
+    hd: [{ code: "2330", sh: 10, avg: 900 }],
+    wl: ["2317"],
+    tg: { "2330": { t: 1000, s: 900 } }
+  };
+  const cloud = {
+    hd: [{ code: "2330", sh: 20, avg: 800 }],
+    wl: ["2454"],
+    tg: { "2330": { t: 1100, s: 950 } }
+  };
+  const user = { uid: "google-user", isAnonymous: false };
+  let readCount = 0;
+  let allowVerificationRead = false;
+  const networkError = () => {
+    const error = new Error("simulated network interruption");
+    error.code = "unavailable";
+    return error;
+  };
+  const h = makeHarness({
+    local,
+    cloudByUid: { "google-user": cloud },
+    initialUser: user,
+    beforeRead() {
+      readCount += 1;
+      if (readCount > 1 && !allowVerificationRead) throw networkError();
+    },
+    beforeTransaction() {
+      throw networkError();
+    }
+  });
+  await h.ready();
+
+  const keepLocal = h.findButton(h.message, "保留本機並更新雲端");
+  assert.ok(keepLocal);
+  await keepLocal.click();
+
+  assert.equal(h.writes.length, 0,
+    "a transaction rejected before commit must not write any cloud data");
+  assert.deepEqual(h.cloud.get("google-user"), cloud,
+    "the existing cloud copy must remain unchanged while verification is offline");
+  assert.deepEqual(JSON.parse(h.storage.getItem("hd")), local.hd,
+    "the local portfolio must remain unchanged after the failed attempt");
+  assert.match(h.message.textContent, /無法確認雲端寫入結果/,
+    "the app must distinguish an unknown result from a confirmed write failure");
+  assert.ok(h.findButton(h.authArea, "重新比較雲端資料"),
+    "the user must have an explicit retry/reconciliation action");
+
+  allowVerificationRead = true;
+  await h.findButton(h.authArea, "重新比較雲端資料").click();
+  assert.match(h.message.textContent, /本機與雲端資料不同/,
+    "a successful explicit retry must refresh and show the still-existing conflict");
+  assert.equal(h.writes.length, 0,
+    "reconciliation must remain read-only when the cloud document already exists");
+  assert.deepEqual(h.cloud.get("google-user"), cloud);
+}
+
+async function testOfflineAndOnlineEventsRequireExplicitRecomparison() {
+  const local = {
+    hd: [{ code: "2330", sh: 10, avg: 900 }],
+    wl: ["2317"],
+    tg: { "2330": { t: 1000, s: 900 } }
+  };
+  const user = { uid: "google-user", isAnonymous: false };
+  const h = makeHarness({ local, cloudByUid: { "google-user": local }, initialUser: user });
+  await h.ready();
+
+  h.emitOffline();
+  assert.match(h.message.textContent, /網路已中斷/,
+    "the offline event must visibly pause cloud operations");
+  assert.ok(h.findButton(h.authArea, "重新比較雲端資料"));
+
+  h.emitOnline();
+  assert.match(h.message.textContent, /網路已恢復；尚未執行同步/,
+    "restoring connectivity must not silently resume synchronization");
+  assert.ok(h.findButton(h.authArea, "重新比較雲端資料"));
+  assert.equal(h.writes.length, 0,
+    "online recovery must require an explicit comparison and never auto-write");
+}
+
 async function testFirebaseSyncRejectsUnsafeShareCounts() {
   const local = {
     hd: [{ code: "2330", sh: 10, avg: 900 }],
@@ -1319,6 +1448,9 @@ async function testFirebaseSyncRejectsUnsafeLocalShareCounts() {
   await testInvalidCloudNestedRecordsFailClosed();
   await testOversizedPayloadIsRejectedBeforeAnyFirestoreTransaction();
   await testOversizedConflictChoicePreservesBothExistingCopies();
+  await testCommittedTransactionWithLostAcknowledgementIsVerifiedReadOnly();
+  await testAmbiguousWriteFailureKeepsBothCopiesAndOffersExplicitRetry();
+  await testOfflineAndOnlineEventsRequireExplicitRecomparison();
   await testUnicodePayloadUnderGuardStillSyncs();
   await testFirebaseSyncRejectsUnsafeShareCounts();
   await testFirebaseSyncRejectsInvertedTargetAndStop();
