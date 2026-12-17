@@ -1,34 +1,52 @@
 "use strict";
 
+function numericInput(value) {
+  if (typeof value === "number") return Number.isFinite(value) ? value : null;
+  if (typeof value !== "string") return null;
+  const text = value.trim();
+  if (!text || !/^[+-]?(?:(?:[0-9]{1,3}(?:,[0-9]{3})+|[0-9]+)(?:[.][0-9]*)?|[.][0-9]+)(?:[eE][+-]?[0-9]+)?$/.test(text)) {
+    return null;
+  }
+  const parsed = Number(text.replace(/,/g, ""));
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
 function marketValue(price, shares) {
-  const p = Number(price);
-  const s = Number(shares);
-  if (!Number.isFinite(p) || !Number.isFinite(s) ||
-      p <= 0 || s <= 0 || !Number.isInteger(s)) return null;
-  return p * s;
+  const p = numericInput(price);
+  const s = numericInput(shares);
+  if (p === null || s === null || p <= 0 ||
+      !Number.isSafeInteger(s) || s <= 0) return null;
+  const value = p * s;
+  return Number.isFinite(value) && value > 0 ? value : null;
 }
 
 function concentrationReduction(input) {
-  const positionValue = Number(input && input.positionValue);
-  const portfolioValue = Number(input && input.portfolioValue);
-  const price = Number(input && input.price);
-  const shares = Number(input && input.shares);
-  const thresholdPct = Number(input && input.thresholdPct);
+  const positionValue = numericInput(input && input.positionValue);
+  const portfolioValue = numericInput(input && input.portfolioValue);
+  const price = numericInput(input && input.price);
+  const shares = numericInput(input && input.shares);
+  const thresholdPct = numericInput(input && input.thresholdPct);
 
   if (![positionValue, portfolioValue, price, shares, thresholdPct].every(Number.isFinite) ||
-      positionValue <= 0 || portfolioValue <= 0 || price <= 0 ||
-      shares <= 0 || !Number.isInteger(shares) ||
+      positionValue <= 0 || portfolioValue <= 0 || positionValue > portfolioValue ||
+      price <= 0 || !Number.isSafeInteger(shares) || shares <= 0 ||
       thresholdPct <= 0 || thresholdPct >= 100) {
     return { sharesToReduce: 0, currentPct: null, projectedPct: null, valid: false };
   }
 
   const currentPct = positionValue / portfolioValue * 100;
+  if (!Number.isFinite(currentPct)) {
+    return { sharesToReduce: 0, currentPct: null, projectedPct: null, valid: false };
+  }
   if (currentPct <= thresholdPct + 1e-9) {
     return { sharesToReduce: 0, currentPct, projectedPct: currentPct, valid: true };
   }
 
   const target = thresholdPct / 100;
   const requiredSaleValue = (positionValue - target * portfolioValue) / (1 - target);
+  if (!Number.isFinite(requiredSaleValue) || requiredSaleValue <= 0) {
+    return { sharesToReduce: 0, currentPct: null, projectedPct: null, valid: false };
+  }
   let sharesToReduce = Math.max(1, Math.ceil(requiredSaleValue / price - 1e-10));
   sharesToReduce = Math.min(shares, sharesToReduce);
 
@@ -53,6 +71,9 @@ function concentrationReduction(input) {
     if (projectedPct <= thresholdPct + 1e-7) break;
   }
 
+  if (!Number.isFinite(projectedPct)) {
+    return { sharesToReduce: 0, currentPct: null, projectedPct: null, valid: false };
+  }
   return {
     sharesToReduce,
     currentPct,
@@ -63,15 +84,19 @@ function concentrationReduction(input) {
 }
 
 function positionSizing(input, costs) {
-  const buy = Number(input && input.buy);
-  const stop = Number(input && input.stop);
+  const buy = numericInput(input && input.buy);
+  const stop = numericInput(input && input.stop);
   const mode = input && input.mode;
   const params = input && input.params;
+  const rawMaxPct = input && input.maxPct;
+  const maxPct = rawMaxPct == null || rawMaxPct === ""
+    ? 0
+    : numericInput(rawMaxPct);
   const base = {
-    invest: Number(input && input.invest),
-    capital: Number(input && input.capital),
-    maxLoss: Number(input && input.maxLoss),
-    maxPct: Number(input && input.maxPct) || 0,
+    invest: numericInput(input && input.invest),
+    capital: numericInput(input && input.capital),
+    maxLoss: numericInput(input && input.maxLoss),
+    maxPct,
     buy,
     stop
   };
@@ -91,7 +116,12 @@ function positionSizing(input, costs) {
     unit = 1;
     shares = costs.size({ ...base, unit: 1 }, params);
   }
-  if (shares > 0) return { shares, unit, riskLimited: false, valid: true };
+  if (shares > 0) {
+    if (!Number.isSafeInteger(shares)) {
+      return { shares: 0, unit, riskLimited: false, valid: false };
+    }
+    return { shares, unit, riskLimited: false, valid: true };
+  }
 
   // Diagnostic only: never return a relaxed quantity as a buy suggestion.
   unit = mode === "1000" ? 1000 : 1;
@@ -99,8 +129,12 @@ function positionSizing(input, costs) {
     ...base, maxLoss: 1e15, maxPct: 0, unit
   }, params);
   return {
-    shares: 0, unit, affordableShares,
-    riskLimited: affordableShares > 0, valid: true
+    shares: 0, unit,
+    affordableShares: Number.isSafeInteger(affordableShares) && affordableShares > 0
+      ? affordableShares
+      : 0,
+    riskLimited: Number.isSafeInteger(affordableShares) && affordableShares > 0,
+    valid: true
   };
 }
 
