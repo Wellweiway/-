@@ -713,6 +713,8 @@ async function testAuthObserverFailurePausesSyncAndReconnectsWithoutDuplicateLis
 
   assert.match(h.message.textContent, /登入狀態監聽中斷/,
     "an Auth observer failure must be visible");
+  assert.match(h.message.textContent, /網路連線中斷/,
+    "common Auth network errors should be explained in Chinese instead of exposing only a raw Firebase code");
   assert.ok(h.findButton(h.authArea, "重新連線"),
     "a failed Auth observer must expose an explicit reconnect action");
   assert.equal(h.authObserverCount(), 0,
@@ -828,6 +830,46 @@ async function testAuthObserverFailureAbortsPendingCloudTransaction() {
     "the existing cloud document must remain unchanged after observer failure");
   assert.match(h.message.textContent, /登入狀態監聽中斷/);
   assert.ok(h.findButton(h.authArea, "重新連線"));
+}
+
+async function testFirestoreUnavailableShowsChineseRecoveryGuidance() {
+  const local = {
+    hd: [{ code: "2330", sh: 10, avg: 900 }],
+    wl: ["2317"],
+    tg: { "2330": { t: 1000, s: 900 } }
+  };
+  const user = { uid: "google-user", isAnonymous: false };
+  let failReads = true;
+  const h = makeHarness({
+    local,
+    cloudByUid: { "google-user": local },
+    initialUser: user,
+    beforeRead() {
+      if (!failReads) return;
+      const error = new Error("simulated Firestore outage");
+      error.code = "unavailable";
+      throw error;
+    }
+  });
+  await h.ready();
+
+  assert.match(h.message.textContent, /Firebase 暫時無法連線/);
+  assert.match(h.message.textContent, /unavailable/);
+  assert.equal(h.writes.length, 0,
+    "a read outage must not create or overwrite any cloud record");
+  assert.deepEqual(JSON.parse(h.storage.getItem("hd")), local.hd,
+    "a read outage must leave local holdings untouched");
+  assert.ok(h.findButton(h.authArea, "重新比較雲端資料"),
+    "the user should have an explicit comparison retry after the outage");
+
+  failReads = false;
+  await h.findButton(h.authArea, "重新比較雲端資料").click();
+  await h.ready();
+
+  assert.match(h.message.textContent, /資料一致/,
+    "an explicit retry after connectivity returns should restore a trusted comparison");
+  assert.equal(h.writes.length, 0,
+    "recovery should remain read-only when both copies already match");
 }
 
 async function testAnonymousStartupDoesNotUploadBeforeGoogleLink() {
@@ -1597,6 +1639,7 @@ async function testFirebaseSyncRejectsUnsafeLocalShareCounts() {
   await testCrossTabSignOutDisablesOldAccountActions();
   await testAuthObserverFailurePausesSyncAndReconnectsWithoutDuplicateListeners();
   await testAuthObserverErrorDuringStartupDoesNotActivateStaleUser();
+  await testFirestoreUnavailableShowsChineseRecoveryGuidance();
   await testAuthObserverFailureAbortsPendingCloudTransaction();
   await testAnonymousStartupDoesNotUploadBeforeGoogleLink();
   await testSuccessfulGoogleLinkPreservesAnonymousUid();
@@ -1627,7 +1670,7 @@ async function testFirebaseSyncRejectsUnsafeLocalShareCounts() {
   assert.match(source, /auth\.setPersistence\(firebase\.auth\.Auth\.Persistence\.LOCAL\)/);
   assert.match(html, /stockAppState\.preGoogleLoginBackup\.v1/);
 
-  console.log("PASS: Firebase sync behavior (account safety, Auth observer startup/recovery/transaction-abort tests, strict payload validation, atomic restore, cross-tab protection, ambiguous-write verification, and explicit offline recovery)");
+  console.log("PASS: Firebase sync behavior (account safety, Auth observer recovery, Chinese network-error guidance, strict payload validation, atomic restore, cross-tab protection, ambiguous-write verification, and explicit offline recovery)");
 })().catch(error => {
   console.error(error);
   process.exitCode = 1;
