@@ -173,6 +173,18 @@ def check_inline_javascript() -> None:
             fail(f"Expected app feature marker is missing: {required}")
     if "約需 35 個交易日以上才算得出 MACD" in html:
         fail("The outdated hard-coded 35-trading-day ranking gate must not return")
+    costs_source = (ROOT / "costs.js").read_text(encoding="utf-8")
+    for required in ("function validParams(p)", "Number.MAX_SAFE_INTEGER/unit",
+                     "let low=0,high=maxUnits", "Math.ceil((high-low)/2)"):
+        if required not in costs_source:
+            fail("Bounded, validated position sizing is missing: " + required)
+    if "while(c>0&&!ok(c))" in costs_source:
+        fail("Unbounded one-unit decrement loop returned to position sizing")
+    fetch_daily = (ROOT / "scripts" / "fetch_daily.py").read_text(encoding="utf-8")
+    for required in ("invalid_dates = sum(date is None for date in ds)",
+                     "拒絕混入無法確認日期的紀錄"):
+        if required not in fetch_daily:
+            fail("Daily source row-date validation is missing: " + required)
     screener = (ROOT / "stock-screener.js").read_text(encoding="utf-8")
     for required in ("function qualityReason(stock, criteria, options, now, maxAgeDays)",
                      'if (options.validatePeriods !== true) return null;',
