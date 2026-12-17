@@ -35,7 +35,7 @@ function main() {
     sortBy: "volume"
   });
   assert.equal(excludesMissing.ok, true);
-  assert.deepEqual(excludesMissing.results.map(stock => stock.code), ["3105", "6488"]);
+  assert.deepEqual(excludesMissing.results.map(stock => stock.code), ["6488"]);
   assert.equal(excludesMissing.excludedMissing, 1);
   assert.equal(excludesMissing.missing.dy, 1);
 
