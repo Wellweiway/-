@@ -1,0 +1,57 @@
+"use strict";
+
+const assert = require("node:assert/strict");
+const IndustryHeatmap = require("../industry-heatmap.js");
+
+const now = Date.parse("2026-12-17T06:00:00.000Z");
+const stocks = [
+  { code: "2330", name: "台積電", mk: "上市", ind: "半導體業", close: 105, chg: 5, vol: 1000, pd: "2026-12-17" },
+  { code: "2454", name: "聯發科", mk: "上市", ind: "半導體業", close: 102, chg: 2, vol: 800, pd: "2026-12-17" },
+  { code: "2317", name: "鴻海", mk: "上市", ind: "其他電子業", close: 98, chg: -2, vol: 500, pd: "2026-12-17" },
+  { code: "6488", name: "環球晶", mk: "上櫃", ind: "半導體業", close: 50, chg: 0, vol: 100, pd: "2026-12-17" },
+  { code: "3105", name: "穩懋", mk: "上櫃", ind: "半導體業", close: 45, chg: -1, vol: 200, pd: "2026-12-17" },
+  { code: "3000", name: "舊資料", mk: "上市", ind: "半導體業", close: 100, chg: 2, vol: 100, pd: "2026-12-01" },
+  { code: "3001", name: "缺資料", mk: "上市", ind: "半導體業", close: 100, chg: null, vol: 100, pd: "2026-12-17" },
+  { code: "3002", name: "無產業", mk: "上市", ind: "", close: 100, chg: 1, vol: 100, pd: "2026-12-17" },
+  { code: "3003", name: "壞前收", mk: "上市", ind: "半導體業", close: 1, chg: 2, vol: 100, pd: "2026-12-17" }
+];
+
+function main() {
+  const listed = IndustryHeatmap.aggregate(stocks, "上市", { now });
+  assert.equal(listed.ok, true);
+  assert.equal(listed.dataDate, "2026-12-17");
+  assert.equal(listed.eligibleStocks, 3);
+  assert.equal(listed.excludedMissing, 2);
+  assert.equal(listed.excludedStale, 1);
+  assert.equal(listed.excludedNoIndustry, 1);
+  assert.deepEqual(listed.groups.map(group => group.industry), ["半導體業", "其他電子業"]);
+  assert.equal(listed.groups[0].stockCount, 2);
+  assert.equal(listed.groups[0].advances, 2);
+  assert.equal(listed.groups[0].medianChangePct, (5 / 100 * 100 + 2 / 100 * 100) / 2);
+  assert.equal(listed.groups[1].declines, 1);
+
+  const otc = IndustryHeatmap.aggregate(stocks, "上櫃", { now });
+  assert.equal(otc.ok, true);
+  assert.equal(otc.eligibleStocks, 2);
+  assert.equal(otc.groups[0].unchanged, 1);
+  assert.equal(otc.groups[0].declines, 1);
+
+  const mixed = IndustryHeatmap.aggregate([
+    { code: "1", mk: "上市", ind: "A", close: 10, chg: 1, pd: "2026-12-16" },
+    { code: "2", mk: "上市", ind: "B", close: 10, chg: 1, pd: "2026-12-17" }
+  ], "上市", { now });
+  assert.equal(mixed.ok, false);
+  assert.ok(mixed.reason.includes("日期不一致"));
+
+  assert.equal(IndustryHeatmap.aggregate(stocks, "上市ETF", { now }).ok, false);
+  assert.equal(IndustryHeatmap.aggregate({}, "上市", { now }).ok, false);
+  assert.equal(IndustryHeatmap.aggregate(stocks, "上市", { now, maxAgeDays: 99 }).ok, false);
+
+  const snapshot = JSON.stringify(stocks);
+  IndustryHeatmap.aggregate(stocks, "上市", { now });
+  assert.equal(JSON.stringify(stocks), snapshot, "aggregation must not mutate stock objects");
+
+  console.log("PASS: industry heatmap median returns, market isolation, freshness, mixed-date rejection, and missing data");
+}
+
+main();
