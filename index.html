@@ -602,6 +602,9 @@ function loadCustomScreenerPreset(){
  const criteria=preset.criteria;
  $('scMarket').value=criteria.market;
  populateScreenerIndustries();
+ if(criteria.industry!=='all'&&!Array.from($('scIndustry').options).some(option=>option.value===criteria.industry)){
+  const option=document.createElement('option');option.value=criteria.industry;option.textContent=criteria.industry;$('scIndustry').add(option);
+ }
  $('scIndustry').value=criteria.industry;
  $('scSort').value=criteria.sortBy;
  const fields={maxPe:'scMaxPe',maxPb:'scMaxPb',minEps:'scMinEps',
@@ -626,7 +629,7 @@ function deleteCustomScreenerPreset(){
 function resetCustomScreener(){
  ['scMaxPe','scMaxPb','scMinEps','scMinGrowth','scMinYield','scMinVolume'].forEach(id=>$(id).value='');
  $('scMarket').value='all';$('scIndustry').value='all';$('scSort').value='volume';
- $('scSummary').textContent='已清除條件。';$('scResults').innerHTML='';
+ $('scPreset').value='';$('scSummary').textContent='已清除條件。';$('scResults').innerHTML='';
 }
 
 
@@ -1296,7 +1299,7 @@ async function refreshResearchData(){
   if(D.twse_price||D.tpex_price){
    build();peerStats();populateScreenerIndustries();renderSavedScreenerPresets();checkPriceAlerts();status();marketPulse();renderIndustryHeatmap();rw();rh();
   }else{
-   renderPriceAlerts();status();marketPulse();renderIndustryHeatmap();rw();rh();
+   renderPriceAlerts();renderSavedScreenerPresets();status();marketPulse();renderIndustryHeatmap();rw();rh();
    $('st').insertAdjacentHTML('afterbegin','<div class="bad">上市與上櫃行情來源均無可用資料；沒有覆蓋既有持股。</div>');
   }
   return DATA_REFRESH.failedFiles.length===0&&DATA_REFRESH.fallbackFiles.length===0&&!DATA_REFRESH.seriesFailed&&!DATA_REFRESH.seriesUsingFallback;
