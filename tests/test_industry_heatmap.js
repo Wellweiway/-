@@ -46,6 +46,13 @@ function main() {
   assert.equal(overflow.eligibleStocks, 0, "overflowed previous closes must be excluded");
   assert.equal(overflow.excludedMissing, 1);
 
+  const taiwanMidnight = IndustryHeatmap.aggregate([
+    { code: "2330", mk: "上市", ind: "半導體業", close: 105, chg: 5, vol: 1000, pd: "2026-12-17" }
+  ], "上市", { now: Date.parse("2026-12-16T16:30:00.000Z"), maxAgeDays: 5 });
+  assert.equal(taiwanMidnight.ok, true);
+  assert.equal(taiwanMidnight.eligibleStocks, 1,
+    "a Taiwan same-day quote must remain fresh just after Taiwan midnight");
+
   const mixed = IndustryHeatmap.aggregate([
     { code: "1", mk: "上市", ind: "A", close: 10, chg: 1, pd: "2026-12-16" },
     { code: "2", mk: "上市", ind: "B", close: 10, chg: 1, pd: "2026-12-17" }
