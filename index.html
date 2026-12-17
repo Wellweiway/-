@@ -191,7 +191,7 @@ button:focus-visible,a:focus-visible,summary:focus-visible{outline:2px solid var
 <button class="btn" id="rankBtn">產生排行榜</button></div><div id="rout"></div>
 <div class="card" id="customScreener">
  <h2>自訂選股器</h2>
- <div class="mu">自行設定估值、獲利、營收、殖利率與成交量條件。套用篩選後可查看符合條件的股票，再點代號進入完整分析。這是條件篩選，不是獲利預測。</div>
+ <div class="mu">自行設定估值、獲利、營收、殖利率與成交量條件。套用篩選後可查看符合條件的股票，再點代號進入完整分析。這是條件篩選，不是獲利預測。各財務欄位依官方來源更新，日期可能不同，請同時核對資料狀態。</div>
  <div class="g">
   <div><label for="scMarket">市場</label><select id="scMarket"><option value="all">全部市場</option><option value="上市">上市</option><option value="上櫃">上櫃</option><option value="上市ETF">上市 ETF</option></select></div>
   <div><label for="scIndustry">產業</label><select id="scIndustry"><option value="all">全部產業</option></select></div>
@@ -201,7 +201,7 @@ button:focus-visible,a:focus-visible,summary:focus-visible{outline:2px solid var
   <div><label for="scMinGrowth">營收年增下限 (%)</label><input id="scMinGrowth" type="number" step="any" placeholder="不限"></div>
   <div><label for="scMinYield">殖利率下限 (%)</label><input id="scMinYield" type="number" min="0" step="any" placeholder="不限"></div>
   <div><label for="scMinVolume">成交量下限（股）</label><input id="scMinVolume" type="number" min="0" step="1" placeholder="不限"></div>
-  <div><label for="scSort">排序方式</label><select id="scSort"><option value="volume">成交量由高至低</option><option value="growth">營收年增由高至低</option><option value="yield">殖利率由高至低</option><option value="pe">本益比由低至高</option><option value="change">漲幅由高至低</option></select></div>
+  <div><label for="scSort">排序方式</label><select id="scSort"><option value="volume">成交量由高至低</option><option value="growth">營收年增由高至低</option><option value="yield">殖利率由高至低</option><option value="pe">本益比由低至高</option><option value="change">漲幅百分比由高至低</option></select></div>
  </div>
  <div class="g" style="margin-top:8px"><button class="btn" type="button" onclick="runCustomScreener()">套用條件</button><button class="btn sm" type="button" onclick="resetCustomScreener()">清除條件</button></div>
  <div id="scSummary" class="mu" role="status" aria-live="polite" style="margin-top:10px"></div>
