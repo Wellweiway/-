@@ -39,6 +39,7 @@ REQUIRED_FILES = (
     "holdings-image-import.js",
     "holdings-management.js",
     "price-alerts.js",
+    "stock-screener.js",
     "manifest.json",
     "icon-180.png",
     "icon-192.png",
