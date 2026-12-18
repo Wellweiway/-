@@ -19,8 +19,16 @@
       parsed.getUTCDate() === day ? value : null;
   }
 
+  function denseArray(values) {
+    if (!Array.isArray(values)) return false;
+    for (let index = 0; index < values.length; index += 1) {
+      if (!Object.prototype.hasOwnProperty.call(values, index)) return false;
+    }
+    return true;
+  }
+
   function summarize(snapshot, volumeField) {
-    const records = snapshot && Array.isArray(snapshot.records) ? snapshot.records : null;
+    const records = snapshot && denseArray(snapshot.records) ? snapshot.records : null;
     const rawDate = snapshot && snapshot.meta ? snapshot.meta.data_date : null;
     const result = {
       available: !!records,
