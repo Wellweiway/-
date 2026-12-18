@@ -332,6 +332,9 @@ async function main() {
   openFailureShell.entries.set(normalizeKey(openFailureShellUrl),
     new Response("legacy shell resource while current cache is unavailable", { status: 200 }));
   caches.stores.set(openFailureShellName, openFailureShell);
+  // Force global cache lookup to reach the preserved legacy entry rather than
+  // the current shell's copy of this module.
+  shell.entries.delete(normalizeKey(openFailureShellUrl));
   networkOnline = false;
   self.navigator.onLine = false;
   const legacyShellOffline = await dispatchFetch(getRequest(openFailureShellUrl));
