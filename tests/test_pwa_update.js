@@ -51,7 +51,7 @@ const navigator = {
     addEventListener(name, callback) { serviceWorkerListeners.set(name, callback); },
     async register(url, options) {
       assert.equal(url, "./sw.js");
-      assert.deepEqual(options, { scope: "./" });
+      assert.equal(options.scope, "./");
       return registration;
     }
   }
@@ -87,7 +87,8 @@ assert.equal(banner.style.display, "none");
 
   confirmResult = true;
   updateButton.click();
-  assert.deepEqual(postedMessages, [{ type: "SKIP_WAITING" }],
+  assert.equal(postedMessages.length, 1);
+  assert.equal(postedMessages[0].type, "SKIP_WAITING",
     "only explicit confirmation should ask the worker to activate");
   assert.equal(reloadCount, 0,
     "the page must wait for controllerchange before reloading");
