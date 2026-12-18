@@ -38,3 +38,8 @@ A successful network response is returned to the page even when Cache Storage re
 During worker upgrades, if an older shell cache contains the only copy of a public snapshot and quota prevents migration into the dedicated public-data cache, the old cache is retained and remains readable as an offline / network-error fallback. When a later request can write to the dedicated cache, the snapshot is migrated and its legacy copy is retired; a later activation also retries migration and removes the old shell cache only after the snapshot has been moved successfully.
 
 Cache read failures are handled separately from a cache miss. If the dedicated public cache or an app-shell cache cannot be read, the worker continues to use the network where possible and never treats an unreadable old snapshot as absent. During activation, unreadable legacy caches are retained so their snapshots can be retried later.
+
+
+## User-controlled app updates
+
+A newly installed worker does not call `skipWaiting()` automatically. The page checks for updates when opened and when it returns to the foreground. If a newer worker is waiting, the app shows an update prompt; it does not reload while the user may be editing a form. Only the explicit **更新 App** action sends the worker's `SKIP_WAITING` message. The initiating page reloads after the new worker takes control. If the user dismisses the prompt, the current page continues running its existing version.
