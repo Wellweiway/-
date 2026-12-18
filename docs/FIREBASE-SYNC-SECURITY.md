@@ -41,6 +41,7 @@ Client-side deletion of `appData` is denied. The app has no cloud-delete feature
 - The localStorage snapshot check is a best-effort stale-write guard, not a transactional compare-and-swap primitive. It detects changes observed between the tab's read and subsequent write check; it cannot make browser localStorage writes atomic across tabs.
 - Array validators explicitly reject missing numeric indexes instead of relying on `Array.prototype.every`, which skips sparse slots. This applies to portfolio / backup arrays, price alerts, saved screeners, portfolio date comparisons, public snapshot date axes and records, and R2 month options; the app must not serialize a sparse array into `null` entries that only fail on the next load.
 - Market breadth and industry heatmap aggregation also reject sparse source-row arrays rather than silently skipping missing rows and presenting partial totals or medians as complete data. Technical chart merging ignores an incomplete sparse monthly or daily source while retaining the other valid source, so a broken series cannot overwrite valid prices.
+- Financial ranking period selection and latest portfolio-date lookup reject incomplete input arrays rather than reporting a misleading latest month, quarter, or date from only the remaining elements.
 
 ## Verification
 
