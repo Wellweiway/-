@@ -16,6 +16,14 @@
     return Number.isFinite(number) ? number : null;
   }
 
+  function denseArray(values) {
+    if (!Array.isArray(values)) return false;
+    for (let index = 0; index < values.length; index += 1) {
+      if (!Object.prototype.hasOwnProperty.call(values, index)) return false;
+    }
+    return true;
+  }
+
   function median(values) {
     const sorted = values.slice().sort((a, b) => a - b);
     if (!sorted.length) return null;
@@ -26,6 +34,9 @@
   function aggregate(stocks, market, options = {}) {
     if (!Array.isArray(stocks)) {
       return { ok: false, reason: "股票資料格式無效。", groups: [], dataDate: null };
+    }
+    if (!denseArray(stocks)) {
+      return { ok: false, reason: "股票資料包含缺漏項目；為避免少算，暫不產生產業熱圖。", groups: [], dataDate: null };
     }
     options = options && typeof options === "object" && !Array.isArray(options) ? options : {};
     if (!MARKETS.has(market)) {
