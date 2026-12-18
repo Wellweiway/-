@@ -34,8 +34,11 @@ function validCalendarDate(value) {
 }
 
 function compareDates(values) {
-  if (!Array.isArray(values) || values.length === 0 ||
-      !values.every(validCalendarDate)) return "unknown";
+  if (!Array.isArray(values) || values.length === 0) return "unknown";
+  for (let index = 0; index < values.length; index += 1) {
+    if (!Object.prototype.hasOwnProperty.call(values, index) ||
+        !validCalendarDate(values[index])) return "unknown";
+  }
   return new Set(values).size === 1 ? "same" : "mixed";
 }
 
