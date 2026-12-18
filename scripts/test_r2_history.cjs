@@ -103,6 +103,11 @@ async function main() {
     error => error.code === "HISTORY_NETWORK_OR_CORS"
   );
 
+  const sparseMonths = new Array(1);
+  assert.throws(() => createClient({ months: sparseMonths }),
+    /不可包含空缺項目/,
+    "R2 history options must reject sparse month lists before any network request");
+
   assert.throws(() => buildMonths("2024-13", "2025-01"), RangeError);
   console.log("R2 history client tests passed: 60-month range, bounded requests, raw-only bars, schema validation, cache, and CORS errors.");
 }
