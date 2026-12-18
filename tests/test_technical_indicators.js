@@ -65,6 +65,27 @@ assert.deepEqual(merged, [
 assert.deepEqual(mergePricePoints([{data_date:"2024-01-01",close:10}],[11],[]),
   [{date:"2024-01-01",v:10,source:"R2"}],
   "mismatched daily arrays must not corrupt the archive series");
+const sparseMonthly = [{ data_date: "2024-01-01", close: 10 }];
+sparseMonthly.length = 2;
+assert.deepEqual(mergePricePoints(sparseMonthly, [11], ["2024-01-02"]), [
+  { date: "2024-01-02", v: 11, source: "daily" }
+], "a malformed sparse monthly source must not prevent valid daily prices from being used");
+const sparseDaily = [11, 12];
+delete sparseDaily[1];
+assert.deepEqual(mergePricePoints(
+  [{ data_date: "2024-01-01", close: 10 }],
+  sparseDaily,
+  ["2024-01-02", "2024-01-03"]
+), [{ date: "2024-01-01", v: 10, source: "R2" }],
+"a sparse daily source must be ignored while valid monthly history remains available");
+const sparseDates = ["2024-01-02", "2024-01-03"];
+delete sparseDates[1];
+assert.deepEqual(mergePricePoints(
+  [{ data_date: "2024-01-01", close: 10 }],
+  [11, 12],
+  sparseDates
+), [{ date: "2024-01-01", v: 10, source: "R2" }],
+"a sparse daily date axis must not align or overwrite valid monthly observations");
 assert.deepEqual(mergePricePoints(
   [{data_date:"2024-02-31",close:99},{data_date:"2024-02-29",close:20}],
   [21,22],["2024-02-30","2024-02-29"]
