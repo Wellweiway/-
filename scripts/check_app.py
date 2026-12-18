@@ -286,7 +286,18 @@ def check_firestore_emulator_rules() -> None:
     ):
         if required not in rules:
             fail(f"Production Firestore rules are missing required access/schema safeguard: {required}")
-    print("PASS: Firebase emulator uses production Firestore rules")
+    emulator_rules_tests = (ROOT / "tests" / "test_firebase_emulator.js").read_text(encoding="utf-8")
+    for required in (
+        "more than 5,000 holdings",
+        "more than 5,000 watchlist entries",
+        "more than 5,000 target/stop entries",
+        "unrecognized fields inside the payload",
+        "unauthenticated client must not read",
+        "unauthenticated client must not create or modify",
+    ):
+        if required not in emulator_rules_tests:
+            fail("Firestore Emulator security-boundary regression test is missing: " + required)
+    print("PASS: Firebase emulator uses production Firestore rules and tests the 5,000-entry / unauthenticated boundaries")
 
 
 def check_python_scripts() -> None:
