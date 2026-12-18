@@ -201,15 +201,19 @@ def check_inline_javascript() -> None:
         if required not in heatmap:
             fail("Industry heatmap date/aggregation safeguard is missing: " + required)
     portfolio_status = (ROOT / "portfolio-data-status.js").read_text(encoding="utf-8")
-    for required in ("function compareDates(values)", 'return new Set(values).size === 1 ? "same" : "mixed"'):
+    for required in ("function compareDates(values)", "!Object.prototype.hasOwnProperty.call(values, index)", 'return new Set(values).size === 1 ? "same" : "mixed"'):
         if required not in portfolio_status:
             fail("Portfolio date-consistency validation is missing: " + required)
     technical = (ROOT / "technical-indicators.js").read_text(encoding="utf-8")
-    for required in ("function finiteNumeric(value)", "function validDate(value)", "if (!(index in values)) return null"):
+    for required in ("function finiteNumeric(value)", "function validDate(value)", "!Object.prototype.hasOwnProperty.call(values, index)"):
         if required not in technical:
             fail("Technical indicator input/date validation is missing: " + required)
+    public_snapshot = (ROOT / "public-data-snapshot.js").read_text(encoding="utf-8")
+    for required in ("function denseArray(values)", "if (!denseArray(dates) || dates.length === 0) return false", "if (!Object.prototype.hasOwnProperty.call(values, index)) return false"):
+        if required not in public_snapshot:
+            fail("Public data snapshot sparse-array validation is missing: " + required)
     r2 = (ROOT / "r2-history.js").read_text(encoding="utf-8")
-    for required in ("function validDate(value)", "!validDate(bar.data_date)"):
+    for required in ("function validDate(value)", "!validDate(bar.data_date)", "months 不可包含空缺項目"):
         if required not in r2:
             fail("R2 historical date validation is missing: " + required)
     price_alerts = (ROOT / "price-alerts.js").read_text(encoding="utf-8")
