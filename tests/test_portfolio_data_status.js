@@ -22,6 +22,10 @@ assert.equal(PortfolioDataStatus.isFreshEnoughForRisk("2026-12-09", now), false,
 assert.equal(PortfolioDataStatus.isFreshEnoughForRisk("2026-12-16", now), false, "future close date is not trusted");
 assert.equal(PortfolioDataStatus.isFreshEnoughForRisk(null, now), false, "unknown close date is not trusted");
 assert.equal(PortfolioDataStatus.latestDate(["2026-12-01", "2026-12-10", "invalid"]), "2026-12-10");
+const sparseLatestDates = ["2026-12-01"];
+sparseLatestDates.length = 2;
+assert.equal(PortfolioDataStatus.latestDate(sparseLatestDates), null,
+  "the latest date must not be inferred from an incomplete source list");
 assert.equal(PortfolioDataStatus.compareDates(["2026-12-16"]), "same",
   "a single holding has a consistent quote date");
 assert.equal(PortfolioDataStatus.compareDates(["2026-12-16", "2026-12-16"]), "same");
