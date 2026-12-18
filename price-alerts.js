@@ -40,11 +40,13 @@
   function validateAlerts(alerts) {
     if (!Array.isArray(alerts) || alerts.length > 500) return false;
     const ids = new Set();
-    return alerts.every(alert => {
+    for (let index = 0; index < alerts.length; index += 1) {
+      if (!Object.prototype.hasOwnProperty.call(alerts, index)) return false;
+      const alert = alerts[index];
       if (!validAlert(alert) || ids.has(alert.id)) return false;
       ids.add(alert.id);
-      return true;
-    });
+    }
+    return true;
   }
 
   function createAlert(alerts, input) {
