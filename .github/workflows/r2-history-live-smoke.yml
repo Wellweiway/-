@@ -1,0 +1,21 @@
+name: Live R2 history read smoke test
+
+on:
+  pull_request:
+    paths:
+      - "r2-history.js"
+      - "scripts/smoke_r2_history.cjs"
+      - ".github/workflows/r2-history-live-smoke.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - name: Read one public R2 security archive
+        run: node scripts/smoke_r2_history.cjs

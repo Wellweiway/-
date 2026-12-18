@@ -1,0 +1,172 @@
+name: qa-firebase-preview
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    branches: [develop-us-market]
+    paths:
+      - "index.html"
+      - "numeric-values.js"
+      - "costs.js"
+      - "holdings-risk.js"
+      - "research-scoring.js"
+      - "technical-indicators.js"
+      - "manifest.json"
+      - "sw.js"
+      - "icon-*.png"
+      - "data/latest/**"
+      - "data/series/closes.json"
+      - "data/meta.json"
+      - "data/status.json"
+      - "firebase-sync.js"
+      - "scripts/build_qa_preview.py"
+      - "tests/test_qa_preview_build.py"
+      - "firebase.qa-preview.json"
+      - ".github/workflows/qa-firebase-preview.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: qa-firebase-preview-pr-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-deploy-qa:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login == 'Wellweiway'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Test QA preview isolation
+        run: python3 tests/test_qa_preview_build.py
+
+      - name: Check isolated QA Firebase Web App configuration
+        id: qa-config
+        env:
+          FIREBASE_PREVIEW_PROJECT_ID: ${{ vars.FIREBASE_PREVIEW_PROJECT_ID }}
+          FIREBASE_PREVIEW_API_KEY: ${{ vars.FIREBASE_PREVIEW_API_KEY }}
+          FIREBASE_PREVIEW_AUTH_DOMAIN: ${{ vars.FIREBASE_PREVIEW_AUTH_DOMAIN }}
+          FIREBASE_PREVIEW_APP_ID: ${{ vars.FIREBASE_PREVIEW_APP_ID }}
+          FIREBASE_PREVIEW_MESSAGING_SENDER_ID: ${{ vars.FIREBASE_PREVIEW_MESSAGING_SENDER_ID }}
+        run: |
+          missing=0
+          for name in FIREBASE_PREVIEW_PROJECT_ID FIREBASE_PREVIEW_API_KEY FIREBASE_PREVIEW_AUTH_DOMAIN FIREBASE_PREVIEW_APP_ID FIREBASE_PREVIEW_MESSAGING_SENDER_ID; do
+            if [ -z "${!name}" ]; then
+              echo "Missing repository variable: $name"
+              missing=1
+            fi
+          done
+          if [ "$missing" -ne 0 ]; then
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            {
+              echo "### QA Firebase preview not built"
+              echo
+              echo "Create the separate Firebase QA project and add the five FIREBASE_PREVIEW_* repository variables documented in docs/SAFE_PREVIEW.md."
+            } >> "$GITHUB_STEP_SUMMARY"
+            echo "::warning::QA preview build skipped because its isolated Firebase Web App configuration is incomplete."
+            exit 0
+          fi
+          if [ "$FIREBASE_PREVIEW_PROJECT_ID" = "taiwan-stock-research-7d037" ]; then
+            echo "::error::Production Firebase project is forbidden for QA preview."
+            exit 1
+          fi
+          if [ "$FIREBASE_PREVIEW_AUTH_DOMAIN" != "$FIREBASE_PREVIEW_PROJECT_ID.firebaseapp.com" ]; then
+            echo "::error::QA authDomain must belong to the isolated preview project."
+            exit 1
+          fi
+          echo "configured=true" >> "$GITHUB_OUTPUT"
+
+      - name: Build isolated Firebase-connected QA preview
+        if: steps.qa-config.outputs.configured == 'true'
+        env:
+          FIREBASE_PREVIEW_PROJECT_ID: ${{ vars.FIREBASE_PREVIEW_PROJECT_ID }}
+          FIREBASE_PREVIEW_API_KEY: ${{ vars.FIREBASE_PREVIEW_API_KEY }}
+          FIREBASE_PREVIEW_AUTH_DOMAIN: ${{ vars.FIREBASE_PREVIEW_AUTH_DOMAIN }}
+          FIREBASE_PREVIEW_APP_ID: ${{ vars.FIREBASE_PREVIEW_APP_ID }}
+          FIREBASE_PREVIEW_MESSAGING_SENDER_ID: ${{ vars.FIREBASE_PREVIEW_MESSAGING_SENDER_ID }}
+        run: python3 scripts/build_qa_preview.py
+
+      - name: Upload isolated QA preview bundle
+        if: steps.qa-config.outputs.configured == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: taiwan-stock-research-qa-preview-pr-${{ github.event.pull_request.number }}
+          path: qa-preview-dist/
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Check isolated preview deployment credential
+        if: steps.qa-config.outputs.configured == 'true'
+        id: credentials
+        env:
+          FIREBASE_PREVIEW_PROJECT_ID: ${{ vars.FIREBASE_PREVIEW_PROJECT_ID }}
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_PREVIEW_SERVICE_ACCOUNT }}
+        run: |
+          if [ -z "$FIREBASE_SERVICE_ACCOUNT" ]; then
+            echo "available=false" >> "$GITHUB_OUTPUT"
+            {
+              echo "### QA bundle built but not deployed"
+              echo
+              echo "Repository Secret FIREBASE_PREVIEW_SERVICE_ACCOUNT is not configured."
+              echo "Add the Hosting-only Service Account JSON from the isolated QA Firebase project."
+            } >> "$GITHUB_STEP_SUMMARY"
+            echo "::warning::QA Hosting deployment skipped because the isolated preview service-account secret is missing."
+            exit 0
+          fi
+          python3 - <<'PY'
+          import json
+          import os
+          credentials = json.loads(os.environ["FIREBASE_SERVICE_ACCOUNT"])
+          if credentials.get("type") != "service_account":
+              raise SystemExit("QA preview credential must be a service-account JSON key.")
+          if credentials.get("project_id") != os.environ["FIREBASE_PREVIEW_PROJECT_ID"]:
+              raise SystemExit("QA Service Account project_id does not match the preview project variable.")
+          if credentials.get("project_id") == "taiwan-stock-research-7d037":
+              raise SystemExit("Production Firebase credentials are forbidden for QA deployment.")
+          PY
+          umask 077
+          printf '%s' "$FIREBASE_SERVICE_ACCOUNT" > "$RUNNER_TEMP/firebase-service-account.json"
+          echo "FIREBASE_PREVIEW_PROJECT_ID=$FIREBASE_PREVIEW_PROJECT_ID" >> "$GITHUB_ENV"
+          echo "GOOGLE_APPLICATION_CREDENTIALS=$RUNNER_TEMP/firebase-service-account.json" >> "$GITHUB_ENV"
+          echo "available=true" >> "$GITHUB_OUTPUT"
+
+      - name: Install Firebase CLI
+        if: steps.credentials.outputs.available == 'true'
+        run: npm install --global firebase-tools@13.29.2
+
+      - name: Deploy isolated QA preview channel
+        if: steps.credentials.outputs.available == 'true'
+        env:
+          QA_CHANNEL: qa-pr-${{ github.event.pull_request.number }}
+        run: |
+          set -o pipefail
+          firebase hosting:channel:deploy "$QA_CHANNEL" \
+            --config firebase.qa-preview.json \
+            --project "$FIREBASE_PREVIEW_PROJECT_ID" \
+            --expires 7d \
+            --non-interactive 2>&1 | tee "$RUNNER_TEMP/firebase-qa-preview.log"
+          python3 - <<'PY'
+          import os
+          import re
+          from pathlib import Path
+          log = Path(os.environ["RUNNER_TEMP"]) / "firebase-qa-preview.log"
+          output = log.read_text(encoding="utf-8", errors="replace")
+          urls = re.findall(r"https://[A-Za-z0-9.-]+\.web\.app", output)
+          summary = Path(os.environ["GITHUB_STEP_SUMMARY"])
+          with summary.open("a", encoding="utf-8") as stream:
+              stream.write("### Isolated Firebase QA preview\n\n")
+              if urls:
+                  stream.write(f"QA Preview URL: {urls[-1]}\n\n")
+                  stream.write("Add this exact hostname to Firebase Authentication → Authorized domains in the QA project before testing Google sign-in.\n\n")
+              else:
+                  stream.write("Deployment command completed. Check this job's log for the QA preview URL.\n\n")
+              stream.write("This QA bundle uses only the isolated preview project's Auth and Firestore resources.\n")
+          PY
