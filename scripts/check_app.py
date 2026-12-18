@@ -192,7 +192,8 @@ def check_inline_javascript() -> None:
                      'stock.ep !== expected.fiscalPeriod',
                      "function validPreset(preset)", "function validatePresets(presets)",
                      "function savePreset(presets, name, criteria, id)",
-                     "function removePreset(presets, id)", "presets.length > 50"):
+                     "function removePreset(presets, id)", "presets.length > 50",
+                     "if (!Object.prototype.hasOwnProperty.call(presets, index)) return false;"):
         if required not in screener:
             fail("Stock screener source-date validation is missing: " + required)
     heatmap = (ROOT / "industry-heatmap.js").read_text(encoding="utf-8")
@@ -211,8 +212,15 @@ def check_inline_javascript() -> None:
     for required in ("function validDate(value)", "!validDate(bar.data_date)"):
         if required not in r2:
             fail("R2 historical date validation is missing: " + required)
+    price_alerts = (ROOT / "price-alerts.js").read_text(encoding="utf-8")
+    for required in ("function validateAlerts(alerts)",
+                     "if (!Object.prototype.hasOwnProperty.call(alerts, index)) return false;"):
+        if required not in price_alerts:
+            fail("Price-alert sparse-array validation is missing: " + required)
     holdings_management = (ROOT / "holdings-management.js").read_text(encoding="utf-8")
-    for required in ("function validSyncPayload(payload)", "function readSyncPayloadFromStorage(storage)", "function isPortfolioStorageKey(key)", "function validPortfolioStorageValue(key, value)", "function writePortfolioStorageValue(storage, key, value, expectedRaw)", "function writeValidatedListStorageValue(storage, key, value, validator, expectedRaw)", "portfolio/concurrent-change", "list/concurrent-change", "本機持股、自選或目標價資料格式不正確", "function validateConflictBackup(backup)", "function validateAccountSwitchBackup(backup)", "function backupPortfolioRestoreValues(backup)", "function backupSnapshotRestoreValues(backup)", "Object.prototype.hasOwnProperty.call(backup, \"syncConflictBackup\")", "backup.syncConflictBackup === null", "backup.preGoogleLoginBackup === null"):
+    for required in ("function denseArrayEvery(values, predicate)",
+                     "!Object.prototype.hasOwnProperty.call(values, index)",
+                     "function validSyncPayload(payload)", "function readSyncPayloadFromStorage(storage)", "function isPortfolioStorageKey(key)", "function validPortfolioStorageValue(key, value)", "function writePortfolioStorageValue(storage, key, value, expectedRaw)", "function writeValidatedListStorageValue(storage, key, value, validator, expectedRaw)", "portfolio/concurrent-change", "list/concurrent-change", "本機持股、自選或目標價資料格式不正確", "function validateConflictBackup(backup)", "function validateAccountSwitchBackup(backup)", "function backupPortfolioRestoreValues(backup)", "function backupSnapshotRestoreValues(backup)", "Object.prototype.hasOwnProperty.call(backup, \"syncConflictBackup\")", "backup.syncConflictBackup === null", "backup.preGoogleLoginBackup === null"):
         if required not in holdings_management:
             fail("Nested backup validation is missing: " + required)
     sync = (ROOT / "firebase-sync.js").read_text(encoding="utf-8")
