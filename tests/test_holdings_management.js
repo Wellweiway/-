@@ -299,6 +299,36 @@ assert.equal(failedRestore.rollbackFailed, false);
 assert.deepEqual(Object.fromEntries(failingStorage.values), oldState,
   "a failed multi-key restore must leave all original keys untouched");
 
+const staleRestoreStorage = new FakeStorage(oldState);
+const restoreConfirmationSnapshot = {
+  hd: staleRestoreStorage.getItem("hd"),
+  wl: staleRestoreStorage.getItem("wl"),
+  tg: staleRestoreStorage.getItem("tg")
+};
+staleRestoreStorage.setItem("hd", JSON.stringify([{ code: "2330", sh: 350, avg: 920 }]));
+const beforeStaleRestore = Object.fromEntries(staleRestoreStorage.values);
+const staleRestore = writeStorageAtomically(
+  staleRestoreStorage, nextState, restoreConfirmationSnapshot
+);
+assert.equal(staleRestore.ok, false);
+assert.equal(staleRestore.concurrentChange, true);
+assert.match(staleRestore.reason, /其他分頁已更新資料/);
+assert.deepEqual(Object.fromEntries(staleRestoreStorage.values), beforeStaleRestore,
+  "a backup restore confirmed against an old snapshot must not overwrite newer cross-tab data");
+
+const validSnapshotRestoreStorage = new FakeStorage(oldState);
+const validRestoreSnapshot = {
+  hd: validSnapshotRestoreStorage.getItem("hd"),
+  wl: validSnapshotRestoreStorage.getItem("wl"),
+  tg: validSnapshotRestoreStorage.getItem("tg")
+};
+const validSnapshotRestore = writeStorageAtomically(
+  validSnapshotRestoreStorage, nextState, validRestoreSnapshot
+);
+assert.equal(validSnapshotRestore.ok, true,
+  "the atomic restore must still succeed when the confirmation snapshot remains current");
+assert.deepEqual(JSON.parse(validSnapshotRestoreStorage.getItem("hd")), nextState.hd);
+
 const missingKeyStorage = new FakeStorage({ hd: oldState.hd });
 const failedAfterCreatingKey = writeStorageAtomically(missingKeyStorage, {
   hd: nextState.hd,
