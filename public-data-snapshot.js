@@ -9,6 +9,14 @@
       : null;
   }
 
+  function denseArray(values) {
+    if (!Array.isArray(values)) return false;
+    for (let index = 0; index < values.length; index += 1) {
+      if (!Object.prototype.hasOwnProperty.call(values, index)) return false;
+    }
+    return true;
+  }
+
   function timestamp(value) {
     if (typeof value !== "string" || !value) return null;
     const parsed = Date.parse(value);
@@ -37,15 +45,19 @@
   }
 
   function shouldReplaceSnapshot(candidate, current) {
-    if (!candidate || !candidate.meta || !Array.isArray(candidate.records)) return false;
-    if (!current || !current.meta || !Array.isArray(current.records)) return true;
+    if (!candidate || !candidate.meta || !denseArray(candidate.records)) return false;
+    if (!current || !current.meta || !denseArray(current.records)) return true;
     return isNewer(candidate.meta.data_date, current.meta.data_date, candidate.meta, current.meta);
   }
 
   function validDateList(dates) {
-    return Array.isArray(dates) && dates.length > 0 &&
-      dates.every((date, index) => validDate(date) === date &&
-        (index === 0 || date > dates[index - 1]));
+    if (!denseArray(dates) || dates.length === 0) return false;
+    for (let index = 0; index < dates.length; index += 1) {
+      const date = dates[index];
+      if (validDate(date) !== date ||
+          (index > 0 && date <= dates[index - 1])) return false;
+    }
+    return true;
   }
 
   function latestSeriesDate(series) {
@@ -61,7 +73,7 @@
       if (!code.trim() || !Array.isArray(values) || values.length !== dateCount) return false;
       let hasObservedPrice = false;
       for (let index = 0; index < values.length; index += 1) {
-        if (!(index in values)) return false;
+        if (!Object.prototype.hasOwnProperty.call(values, index)) return false;
         const value = values[index];
         if (value === null) continue;
         if (typeof value !== "number" || !Number.isFinite(value) || value <= 0) return false;
