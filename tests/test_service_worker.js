@@ -39,6 +39,7 @@ class FakeCache {
     this.entries.set(normalizeKey(key), response.clone());
   }
   async match(key) {
+    if (this.failReads) throw new Error("simulated Cache Storage read failure");
     const response = this.entries.get(normalizeKey(key));
     return response ? response.clone() : undefined;
   }
@@ -309,6 +310,51 @@ async function main() {
     "a partial network response should be passed through rather than hidden");
   assert.equal(await publicAfterActivate.match(partialSnapshotUrl), undefined,
     "partial responses must never become durable public snapshot cache entries");
+
+  // Cache.match failures are distinct from cache-open/quota errors. They
+  // must not reject fetch events or make the app lose an otherwise live response.
+  const unreadablePublicUrl = "data/latest/cache_read_failure.json";
+  networkResponses.set(normalizeKey(unreadablePublicUrl), {
+    status: 200,
+    body: "network survives public cache read failure"
+  });
+  publicAfterActivate.failReads = true;
+  const publicReadFailure = await dispatchFetch(getRequest(unreadablePublicUrl));
+  assert.equal(publicReadFailure.status, 200);
+  assert.equal(await publicReadFailure.text(), "network survives public cache read failure");
+  publicAfterActivate.failReads = false;
+
+  const unreadableShellUrl = "./holdings-risk.js";
+  networkOnline = false;
+  self.navigator.onLine = false;
+  shell.failReads = true;
+  const shellReadFailure = await dispatchFetch(getRequest(unreadableShellUrl));
+  assert.equal(shellReadFailure.status, 503,
+    "an unreadable offline shell cache should produce an explicit fallback response, not reject fetch");
+  shell.failReads = false;
+  networkOnline = true;
+  self.navigator.onLine = true;
+
+  // If the dedicated cache cannot be read during activation, do not mistake
+  // the error for an empty cache and overwrite a possibly newer snapshot.
+  const readFailureCacheName = "taiwan-stock-app-shell-v2";
+  const readFailureCache = new FakeCache(readFailureCacheName);
+  const readFailureUrl = "data/latest/legacy_read_failure.json";
+  readFailureCache.entries.set(normalizeKey(readFailureUrl),
+    new Response("legacy snapshot after read failure", { status: 200 }));
+  caches.stores.set(readFailureCacheName, readFailureCache);
+  publicAfterActivate.failReads = true;
+  await dispatchActivate();
+  assert.ok(caches.stores.has(readFailureCacheName),
+    "activation must retain the old cache when the dedicated cache cannot be read");
+  assert.equal(await (await readFailureCache.match(readFailureUrl)).text(),
+    "legacy snapshot after read failure");
+  publicAfterActivate.failReads = false;
+  await dispatchActivate();
+  assert.ok(!caches.stores.has(readFailureCacheName));
+  assert.equal(await (await publicAfterActivate.match(readFailureUrl)).text(),
+    "legacy snapshot after read failure",
+    "a subsequent activation should retry and complete the deferred migration");
 
   // A failed migration must retain the old cache so the only copy of a public
   // snapshot is not destroyed during worker activation.
