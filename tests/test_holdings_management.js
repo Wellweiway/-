@@ -111,6 +111,71 @@ assert.deepEqual(unreadablePortfolioStorage.values.get("hd"), JSON.stringify(cor
   "storage read failures must block the write and retain the prior bytes");
 
 
+const freshCoreStorage = new FakeStorage({ hd: JSON.stringify(coreWriteRecord) });
+const expectedCoreRaw = freshCoreStorage.getItem("hd");
+freshCoreStorage.setItem("hd", JSON.stringify([{ code: "2330", sh: 150, avg: 910 }]));
+const staleCoreWrite = HoldingsManagement.writePortfolioStorageValue(
+  freshCoreStorage, "hd", [{ code: "2330", sh: 300, avg: 925 }], expectedCoreRaw
+);
+assert.equal(staleCoreWrite.ok, false);
+assert.equal(staleCoreWrite.code, "portfolio/concurrent-change");
+assert.deepEqual(JSON.parse(freshCoreStorage.getItem("hd")), [
+  { code: "2330", sh: 150, avg: 910 }
+], "a tab with an old read snapshot must not overwrite a newer valid portfolio value");
+
+const validList = value => Array.isArray(value) &&
+  value.every(item => typeof item === "string" && item.length > 0);
+const validListStorage = new FakeStorage({ pa: JSON.stringify(["pa_old"]) });
+const expectedListRaw = validListStorage.getItem("pa");
+const validListWrite = HoldingsManagement.writeValidatedListStorageValue(
+  validListStorage, "pa", ["pa_old", "pa_new"], validList, expectedListRaw
+);
+assert.equal(validListWrite.ok, true);
+assert.deepEqual(JSON.parse(validListStorage.getItem("pa")), ["pa_old", "pa_new"]);
+
+const corruptListJsonStorage = new FakeStorage({ pa: "{broken-json" });
+const blockedCorruptList = HoldingsManagement.writeValidatedListStorageValue(
+  corruptListJsonStorage, "pa", ["pa_new"], validList, "{broken-json"
+);
+assert.equal(blockedCorruptList.ok, false);
+assert.equal(blockedCorruptList.code, "list/existing-json-invalid");
+assert.equal(corruptListJsonStorage.getItem("pa"), "{broken-json",
+  "a new alert list must not overwrite malformed existing JSON");
+
+const corruptListShapeStorage = new FakeStorage({ sc: "null" });
+const blockedCorruptListShape = HoldingsManagement.writeValidatedListStorageValue(
+  corruptListShapeStorage, "sc", [], validList, "null"
+);
+assert.equal(blockedCorruptListShape.ok, false);
+assert.equal(blockedCorruptListShape.code, "list/existing-value-invalid");
+assert.equal(corruptListShapeStorage.getItem("sc"), "null",
+  "an invalid existing preset list must be preserved byte-for-byte");
+
+const invalidListWrite = HoldingsManagement.writeValidatedListStorageValue(
+  new FakeStorage({ pa: "[]" }), "pa", "not-a-list", validList, "[]"
+);
+assert.equal(invalidListWrite.ok, false);
+assert.equal(invalidListWrite.code, "list/invalid-new-value");
+
+const concurrentListStorage = new FakeStorage({ sc: JSON.stringify(["old"]) });
+const expectedListSnapshot = concurrentListStorage.getItem("sc");
+concurrentListStorage.setItem("sc", JSON.stringify(["new-from-other-tab"]));
+const staleListWrite = HoldingsManagement.writeValidatedListStorageValue(
+  concurrentListStorage, "sc", ["old", "new"], validList, expectedListSnapshot
+);
+assert.equal(staleListWrite.ok, false);
+assert.equal(staleListWrite.code, "list/concurrent-change");
+assert.deepEqual(JSON.parse(concurrentListStorage.getItem("sc")), ["new-from-other-tab"],
+  "a stale tab must not replace a newer valid alert or preset list");
+
+const unreadableListStorage = new FakeStorage({ pa: "[]" });
+unreadableListStorage.getItem = () => { throw new Error("simulated list read failure"); };
+assert.equal(HoldingsManagement.writeValidatedListStorageValue(
+  unreadableListStorage, "pa", ["pa_new"], validList, "[]"
+).code, "list/storage-read-failed");
+assert.equal(unreadableListStorage.values.get("pa"), "[]",
+  "a list storage read failure must preserve original bytes");
+
 const validLocalStorage = new FakeStorage({
   hd: JSON.stringify([{ code: "2330", sh: 100, avg: 900 }]),
   wl: JSON.stringify(["2317"]),
