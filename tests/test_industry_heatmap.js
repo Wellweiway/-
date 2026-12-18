@@ -17,6 +17,13 @@ const stocks = [
 ];
 
 function main() {
+  const sparseStocks = stocks.slice();
+  delete sparseStocks[1];
+  const sparseResult = IndustryHeatmap.aggregate(sparseStocks, "上市", { now });
+  assert.equal(sparseResult.ok, false,
+    "industry heatmap must reject sparse stock arrays instead of silently omitting a security");
+  assert.match(sparseResult.reason, /包含缺漏項目/);
+
   const listed = IndustryHeatmap.aggregate(stocks, "上市", { now });
   assert.equal(listed.ok, true);
   assert.equal(listed.dataDate, "2026-12-17");
