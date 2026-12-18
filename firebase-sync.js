@@ -257,6 +257,7 @@
 
   function sessionIsCurrent(user, version) {
     return !!user && version === sessionVersion && activeUid === user.uid &&
+      authObserverHealthy && typeof authObserverUnsubscribe === "function" &&
       !!auth && !!auth.currentUser && auth.currentUser.uid === user.uid;
   }
 
@@ -588,6 +589,17 @@
 
   async function activateUser(user, force) {
     if (!user) return;
+    // Do not reactivate a cached auth.currentUser after the state observer has
+    // failed. Only a fresh, live observer may authorize reads or writes.
+    if (!authObserverHealthy || typeof authObserverUnsubscribe !== "function" ||
+        !auth || !auth.currentUser || auth.currentUser.uid !== user.uid) {
+      ready = false;
+      activeUid = null;
+      uid = null;
+      updateAuthControls(null);
+      say("Firebase 登入狀態尚未重新確認；雲端操作已停用，請按「重新連線」", true);
+      return;
+    }
     if (!force && activeUid === user.uid) return;
     activeUid = user.uid;
     uid = user.uid;
@@ -650,6 +662,13 @@
       return;
     }
     const current = auth.currentUser;
+    if (!authObserverHealthy || typeof authObserverUnsubscribe !== "function") {
+      say("Firebase 登入狀態監聽已中斷；請先重新連線，再連結 Google 帳號", true);
+      updateAuthControls(null);
+      return;
+    }
+    const observerVersionAtStart = authObserverVersion;
+    const sessionVersionAtStart = sessionVersion;
     if (!current.isAnonymous) {
       updateAuthControls(current);
       say("目前已使用 Google 帳號登入");
@@ -660,9 +679,17 @@
     try {
       say("正在開啟 Google 登入視窗…");
       const result = await current.linkWithPopup(provider);
-      // The popup can remain open while another tab changes the persisted
-      // account. Never reactivate its stale result over the newer session.
-      if (!auth.currentUser || auth.currentUser.uid !== result.user.uid) return;
+      // The popup can remain open while another tab changes accounts or the
+      // Auth observer fails. Its result must not authorize sync by itself.
+      if (observerVersionAtStart !== authObserverVersion ||
+          sessionVersionAtStart !== sessionVersion ||
+          !authObserverHealthy || typeof authObserverUnsubscribe !== "function" ||
+          !auth.currentUser || auth.currentUser.uid !== result.user.uid) {
+        ready = false;
+        updateAuthControls(authObserverHealthy ? auth.currentUser : null);
+        say("Google 帳號連結視窗返回時，登入狀態已改變或監聽已中斷；尚未啟動雲端同步，請重新比較或重新連線", true);
+        return;
+      }
       activeUid = null;
       await activateUser(result.user, true);
       // activateUser may intentionally pause on a local/cloud conflict or
@@ -672,7 +699,10 @@
         say("Google 已連結成功；原匿名帳號 UID 與雲端資料均保留");
       }
     } catch (e) {
-      if (!auth.currentUser || auth.currentUser.uid !== current.uid) return;
+      if (observerVersionAtStart !== authObserverVersion ||
+          sessionVersionAtStart !== sessionVersion ||
+          !authObserverHealthy || typeof authObserverUnsubscribe !== "function" ||
+          !auth.currentUser || auth.currentUser.uid !== current.uid) return;
       console.error("Google account linking error:", e);
       if (e && e.code === "auth/credential-already-in-use") {
         const credential = firebase.auth.GoogleAuthProvider.credentialFromError(e);
