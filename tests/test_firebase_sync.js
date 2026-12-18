@@ -865,6 +865,60 @@ async function testAuthObserverFailureAbortsPendingCloudTransaction() {
   assert.ok(h.findButton(h.authArea, "重新連線"));
 }
 
+async function testPendingGoogleLinkCannotReactivateAfterAuthObserverFailure() {
+  const local = {
+    hd: [{ code: "2330", sh: 12, avg: 880 }],
+    wl: ["2317"],
+    tg: { "2330": { t: 1050, s: 900 } }
+  };
+  const anonymous = { uid: "anonymous-user", isAnonymous: true };
+  let releaseLink;
+  let linkStarted;
+  const started = new Promise(resolve => { linkStarted = resolve; });
+  const pendingLink = new Promise(resolve => { releaseLink = resolve; });
+  const h = makeHarness({
+    local,
+    cloudByUid: {},
+    initialUser: anonymous,
+    beforeLink() {
+      linkStarted();
+      return pendingLink;
+    }
+  });
+  await h.ready();
+
+  assert.equal(h.writes.length, 0,
+    "anonymous startup must remain local-only before Google linking");
+  const link = h.findButton(h.authArea, "使用 Google 帳號保護／同步資料");
+  assert.ok(link);
+  const linking = link.click();
+  await started;
+
+  h.emitAuthError({
+    code: "auth/network-request-failed",
+    message: "simulated Auth observer loss while popup is pending"
+  });
+  await delay();
+  assert.ok(h.findButton(h.authArea, "重新連線"),
+    "Auth observer loss must immediately disable the linked-account action");
+
+  releaseLink();
+  await linking;
+  await delay();
+
+  assert.equal(h.writes.length, 0,
+    "a late successful popup result must not authorize a first cloud upload after observer loss");
+  assert.equal(h.cloud.has("anonymous-user"), false,
+    "the anonymous cloud account must not receive a stale write after listener failure");
+  assert.equal(h.reads.length, 1,
+    "the late popup result must not start another cloud reconciliation");
+  assert.match(h.message.textContent, /登入狀態已改變或監聽已中斷/,
+    "the app must clearly require a fresh auth comparison after the popup returns");
+  assert.ok(h.findButton(h.authArea, "重新連線"));
+  assert.equal(h.authObserverCount(), 0,
+    "the failed Auth observer must remain detached until explicit reconnect");
+}
+
 async function testFirestoreUnavailableShowsChineseRecoveryGuidance() {
   const local = {
     hd: [{ code: "2330", sh: 10, avg: 900 }],
@@ -1771,6 +1825,7 @@ async function testFirebaseSyncRejectsUnsafeLocalShareCounts() {
   await testCommonFirestoreErrorsHaveDistinctChineseGuidance();
   await testLocalChangeReconciliationOutageShowsChineseErrorAndPreservesBothCopies();
   await testAuthObserverFailureAbortsPendingCloudTransaction();
+  await testPendingGoogleLinkCannotReactivateAfterAuthObserverFailure();
   await testAnonymousStartupDoesNotUploadBeforeGoogleLink();
   await testSuccessfulGoogleLinkPreservesAnonymousUid();
   await testStaleGooglePopupResultCannotReactivateOldAccount();
