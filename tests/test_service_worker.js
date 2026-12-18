@@ -120,6 +120,11 @@ async function dispatchInstall() {
   assert.ok(pending, "install event must register waitUntil");
   await pending;
 }
+async function dispatchMessage(data) {
+  let pending;
+  listeners.get("message")({ data, waitUntil(promise) { pending = promise; } });
+  if (pending) await pending;
+}
 async function dispatchActivate() {
   let pending;
   listeners.get("activate")({ waitUntil(promise) { pending = promise; } });
@@ -144,7 +149,11 @@ function countCalls(relative) {
 async function main() {
   await dispatchInstall();
   const shell = await caches.open(SHELL_CACHE);
-  assert.ok(self.skippedWaiting, "worker should activate without waiting for an old page");
+  assert.equal(self.skippedWaiting, undefined,
+    "a new worker must wait instead of interrupting a page with unsaved input");
+  await dispatchMessage({ type: "SKIP_WAITING" });
+  assert.equal(self.skippedWaiting, true,
+    "the worker should activate only after the user explicitly requests the update");
   assert.ok(shell.addedPaths.includes("./index.html"));
   assert.ok(shell.addedPaths.includes("./manifest.json"));
   assert.ok(shell.addedPaths.includes("./technical-indicators.js"));
