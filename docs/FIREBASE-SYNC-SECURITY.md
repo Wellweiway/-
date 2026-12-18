@@ -40,6 +40,7 @@ Client-side deletion of `appData` is denied. The app has no cloud-delete feature
 - Local writes to holdings, watchlist, target/stop maps, price alerts, and saved screeners validate both the new value and any existing stored value. When a tab has read a value, the write rechecks the exact raw snapshot before replacing it and refuses a stale snapshot if another tab has already changed or created the record. Corrupt or inaccessible values are preserved instead of being silently reset.
 - The localStorage snapshot check is a best-effort stale-write guard, not a transactional compare-and-swap primitive. It detects changes observed between the tab's read and subsequent write check; it cannot make browser localStorage writes atomic across tabs.
 - Array validators explicitly reject missing numeric indexes instead of relying on `Array.prototype.every`, which skips sparse slots. This applies to portfolio / backup arrays, price alerts, saved screeners, portfolio date comparisons, public snapshot date axes and records, and R2 month options; the app must not serialize a sparse array into `null` entries that only fail on the next load.
+- Market breadth and industry heatmap aggregation also reject sparse source-row arrays rather than silently skipping missing rows and presenting partial totals or medians as complete data.
 
 ## Verification
 
