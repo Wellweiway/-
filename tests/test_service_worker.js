@@ -415,7 +415,7 @@ async function main() {
       "private, external, historical, and non-GET requests must not be intercepted: " + request.url);
   }
 
-  console.log("PASS: Service Worker cache migration, legacy snapshot fallback, quota and Cache Storage failure recovery, retryable migration, and privacy boundaries");
+  console.log("PASS: Service Worker cache migration, quota and Cache Storage read/write failure recovery, legacy fallback, retryable migration, and privacy boundaries");
 }
 
 main().catch(error => {
