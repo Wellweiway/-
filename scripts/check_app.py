@@ -196,7 +196,14 @@ def check_inline_javascript() -> None:
                      "if (!Object.prototype.hasOwnProperty.call(presets, index)) return false;"):
         if required not in screener:
             fail("Stock screener source-date validation is missing: " + required)
+    market_overview = (ROOT / "market-overview.js").read_text(encoding="utf-8")
+    for required in ("function denseArray(values)", "snapshot && denseArray(snapshot.records) ? snapshot.records : null"):
+        if required not in market_overview:
+            fail("Market overview sparse-record validation is missing: " + required)
     heatmap = (ROOT / "industry-heatmap.js").read_text(encoding="utf-8")
+    for required in ("function denseArray(values)", "if (!denseArray(stocks))", "股票資料包含缺漏項目"):
+        if required not in heatmap:
+            fail("Industry heatmap sparse-stock validation is missing: " + required)
     for required in ("mixedDates", "行情日期不一致", "taiwanToday", "quoteTimestamp", "medianChangePct", "maxAgeDays"):
         if required not in heatmap:
             fail("Industry heatmap date/aggregation safeguard is missing: " + required)
