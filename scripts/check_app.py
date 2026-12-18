@@ -207,8 +207,12 @@ def check_inline_javascript() -> None:
     for required in ("mixedDates", "行情日期不一致", "taiwanToday", "quoteTimestamp", "medianChangePct", "maxAgeDays"):
         if required not in heatmap:
             fail("Industry heatmap date/aggregation safeguard is missing: " + required)
+    scoring = (ROOT / "research-scoring.js").read_text(encoding="utf-8")
+    for required in ("function denseArray(values)", "if (!denseArray(values)) return null;"):
+        if required not in scoring:
+            fail("Research ranking financial-period input validation is missing: " + required)
     portfolio_status = (ROOT / "portfolio-data-status.js").read_text(encoding="utf-8")
-    for required in ("function compareDates(values)", "!Object.prototype.hasOwnProperty.call(values, index)", 'return new Set(values).size === 1 ? "same" : "mixed"'):
+    for required in ("function compareDates(values)", "!Object.prototype.hasOwnProperty.call(values, index)", "function latestDate(values)", "if (!Object.prototype.hasOwnProperty.call(values, index)) return null;", 'return new Set(values).size === 1 ? "same" : "mixed"'):
         if required not in portfolio_status:
             fail("Portfolio date-consistency validation is missing: " + required)
     technical = (ROOT / "technical-indicators.js").read_text(encoding="utf-8")
