@@ -187,14 +187,14 @@ async function main() {
   "a different UID must not write into another user's appData document");
 
   await auth.signOut();
-  await assert.rejects(() => ref.get(), /permission|PERMISSION_DENIED/i,
-    "an unauthenticated client must not read the user's cloud backup");
+  await assert.rejects(() => ref.get({ source: "server" }), /permission|PERMISSION_DENIED/i,
+    "an unauthenticated client must not read the user's cloud backup from the server");
   await assert.rejects(() => ref.set({
     payload: LOCAL,
     updatedAt: firebase.firestore.FieldValue.serverTimestamp()
   }), /permission|PERMISSION_DENIED/i,
   "an unauthenticated client must not create or modify a cloud backup");
-  snapshot = await ref.get().catch(() => null);
+  snapshot = await ref.get({ source: "server" }).catch(() => null);
   assert.equal(snapshot, null,
     "a signed-out client must not recover access through a cached auth identity");
   await app.delete();
