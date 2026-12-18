@@ -287,6 +287,32 @@ async function main() {
   const directPublic = await dispatchFetch(getRequest(uncachedButOnlineUrl));
   assert.equal(directPublic.status, 200);
   assert.equal(await directPublic.text(), "network works without Cache Storage");
+  // If the dedicated public cache cannot be opened, the worker should
+  // still use readable legacy snapshots after an offline / upstream failure.
+  const openFailurePublicCacheName = "taiwan-stock-app-shell-v4";
+  const openFailurePublicCache = new FakeCache(openFailurePublicCacheName);
+  const openFailurePublicUrl = "data/latest/public_cache_open_failure.json";
+  openFailurePublicCache.entries.set(normalizeKey(openFailurePublicUrl),
+    new Response("legacy public snapshot while current cache is unavailable", { status: 200 }));
+  caches.stores.set(openFailurePublicCacheName, openFailurePublicCache);
+  networkOnline = false;
+  self.navigator.onLine = false;
+  const legacyWithoutPublicCache = await dispatchFetch(getRequest(openFailurePublicUrl));
+  assert.equal(legacyWithoutPublicCache.status, 200);
+  assert.equal(legacyWithoutPublicCache.headers.get("X-App-Data-Cache"), "offline");
+  assert.equal(await legacyWithoutPublicCache.text(),
+    "legacy public snapshot while current cache is unavailable");
+  networkOnline = true;
+  self.navigator.onLine = true;
+  networkResponses.set(normalizeKey(openFailurePublicUrl), {
+    status: 503,
+    body: "upstream unavailable"
+  });
+  const legacyOnPublicServerError = await dispatchFetch(getRequest(openFailurePublicUrl));
+  assert.equal(legacyOnPublicServerError.status, 200,
+    "legacy public snapshots should remain available when public cache open and upstream both fail");
+  assert.equal(await legacyOnPublicServerError.text(),
+    "legacy public snapshot while current cache is unavailable");
   caches.failOpen.delete(PUBLIC_CACHE);
 
   caches.failOpen.add(SHELL_CACHE);
@@ -298,6 +324,31 @@ async function main() {
   const directShell = await dispatchFetch(getRequest(directShellUrl));
   assert.equal(directShell.status, 200);
   assert.equal(await directShell.text(), "shell resource works without Cache Storage");
+  // If the current shell cache cannot open, readable legacy shell entries
+  // remain available for offline navigation/resources and upstream 5xx.
+  const openFailureShellName = "taiwan-stock-app-shell-v3";
+  const openFailureShell = new FakeCache(openFailureShellName);
+  const openFailureShellUrl = "./industry-heatmap.js";
+  openFailureShell.entries.set(normalizeKey(openFailureShellUrl),
+    new Response("legacy shell resource while current cache is unavailable", { status: 200 }));
+  caches.stores.set(openFailureShellName, openFailureShell);
+  networkOnline = false;
+  self.navigator.onLine = false;
+  const legacyShellOffline = await dispatchFetch(getRequest(openFailureShellUrl));
+  assert.equal(legacyShellOffline.status, 200);
+  assert.equal(await legacyShellOffline.text(),
+    "legacy shell resource while current cache is unavailable");
+  networkOnline = true;
+  self.navigator.onLine = true;
+  networkResponses.set(normalizeKey(openFailureShellUrl), {
+    status: 503,
+    body: "upstream shell error"
+  });
+  const legacyShellServerError = await dispatchFetch(getRequest(openFailureShellUrl));
+  assert.equal(legacyShellServerError.status, 200,
+    "legacy shell resources should be used when the current cache cannot open and upstream returns 5xx");
+  assert.equal(await legacyShellServerError.text(),
+    "legacy shell resource while current cache is unavailable");
   caches.failOpen.delete(SHELL_CACHE);
 
   const partialSnapshotUrl = "data/latest/partial_snapshot.json";
