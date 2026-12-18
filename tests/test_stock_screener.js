@@ -141,6 +141,8 @@ function main() {
     saved.preset, { ...saved.preset, id: "sc_second", name: "成長型半導體" }
   ]), false, "duplicate preset names invalidate imported backups");
   assert.equal(StockScreener.validatePresets(Array(51).fill(saved.preset)), false);
+  assert.equal(StockScreener.validatePresets(new Array(1)), false,
+    "sparse saved-screener arrays must be rejected instead of skipping missing slots");
   const removedPreset = StockScreener.removePreset(saved.presets, "sc_growth");
   assert.equal(removedPreset.ok, true);
   assert.equal(removedPreset.presets.length, 0);
