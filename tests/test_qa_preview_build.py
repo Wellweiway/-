@@ -44,6 +44,7 @@ def fixture() -> Path:
 <script src="portfolio-data-status.js"></script>
 <script src="public-data-snapshot.js"></script>
 <script src="holdings-image-import.js"></script>
+<script src="pwa-update.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
@@ -68,6 +69,7 @@ def fixture() -> Path:
         "stock-screener.js",
         "industry-heatmap.js",
         "sw.js",
+        "pwa-update.js",
         "firebase-sync.js",
         "icon-180.png",
         "icon-192.png",
@@ -159,6 +161,7 @@ def main() -> None:
         assert "taiwan-stock-research-7d037" not in config_js
         assert (output / "firebase-sync.js").is_file()
         assert (output / "sw.js").is_file()
+        assert (output / "pwa-update.js").is_file()
         assert (output / "numeric-values.js").is_file()
         assert (output / "data/latest/twse_price.json").is_file()
         assert (output / "data/series/closes.json").is_file()
