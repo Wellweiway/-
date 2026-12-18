@@ -68,7 +68,11 @@ function isFreshEnoughForRisk(value, now, maxAgeDays) {
 }
 
 function latestDate(values) {
-  const valid = (Array.isArray(values) ? values : [])
+  if (!Array.isArray(values)) return null;
+  for (let index = 0; index < values.length; index += 1) {
+    if (!Object.prototype.hasOwnProperty.call(values, index)) return null;
+  }
+  const valid = values
     .filter(value => classifyDate(value, Date.now(), 36500) !== "unknown")
     .sort();
   return valid.length ? valid[valid.length - 1] : null;
