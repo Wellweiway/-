@@ -29,7 +29,7 @@
     for (let index = 0; index < values.length; index += 1) {
       // Array.map/every skip sparse slots, which could otherwise leak undefined
       // into indicator arithmetic and silently produce NaN values.
-      if (!(index in values)) return null;
+      if (!Object.prototype.hasOwnProperty.call(values, index)) return null;
       const number = finiteNumeric(values[index]);
       if (number === null) return null;
       numbers.push(number);
