@@ -36,6 +36,9 @@ Client-side deletion of `appData` is denied. The app has no cloud-delete feature
 - Browser offline / online events pause cloud readiness. Returning online only offers the explicit re-comparison action; it does not trigger automatic upload or overwrite.
 - If Firebase Auth's state observer reports an error, the app invalidates the active session, disables the old account context, unsubscribes the failed listener, and requires an explicit reconnect. Reconnecting replaces the listener rather than accumulating duplicate observers.
 - Common Auth and Firestore network / permission / timeout / quota errors are presented with Traditional Chinese recovery guidance while retaining their error codes for support and debugging. A failed re-comparison never writes either local or cloud data.
+- A trusted live Auth state observer is required for every active account operation. If an observer fails while a Google popup is still open, the delayed popup result cannot reactivate the cached account or begin a first cloud upload; the user must reconnect and establish a fresh observer.
+- Local writes to holdings, watchlist, target/stop maps, price alerts, and saved screeners validate both the new value and any existing stored value. When a tab has read a value, the write rechecks the exact raw snapshot before replacing it and refuses a stale snapshot if another tab has already changed or created the record. Corrupt or inaccessible values are preserved instead of being silently reset.
+- The localStorage snapshot check is a best-effort stale-write guard, not a transactional compare-and-swap primitive. It detects changes observed between the tab's read and subsequent write check; it cannot make browser localStorage writes atomic across tabs.
 
 ## Verification
 
