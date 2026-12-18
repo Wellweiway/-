@@ -8,7 +8,7 @@ const SHELL_PATHS = [
   "./numeric-values.js", "./costs.js", "./holdings-risk.js", "./research-scoring.js",
   "./technical-indicators.js", "./r2-history.js",
   "./portfolio-data-status.js", "./public-data-snapshot.js", "./market-overview.js", "./holdings-image-import.js",
-  "./holdings-management.js", "./price-alerts.js", "./stock-screener.js", "./industry-heatmap.js"
+  "./holdings-management.js", "./price-alerts.js", "./stock-screener.js", "./industry-heatmap.js", "./pwa-update.js"
 ];
 const SHELL_URLS = new Set(SHELL_PATHS.map(path => new URL(path, self.registration.scope).href));
 const LATEST_DATA_PREFIX = new URL("data/latest/", self.registration.scope).pathname;
@@ -201,8 +201,14 @@ self.addEventListener("install", event => {
   event.waitUntil((async () => {
     const cache = await caches.open(CACHE_NAME);
     await cache.addAll(SHELL_PATHS);
-    await self.skipWaiting();
+    // Wait for an explicit user action before replacing a page that may contain unsaved form input.
   })());
+});
+
+self.addEventListener("message", event => {
+  if (event.data && event.data.type === "SKIP_WAITING") {
+    self.skipWaiting();
+  }
 });
 
 self.addEventListener("activate", event => {
