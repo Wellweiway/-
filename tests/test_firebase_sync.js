@@ -912,8 +912,8 @@ async function testPendingGoogleLinkCannotReactivateAfterAuthObserverFailure() {
     "the anonymous cloud account must not receive a stale write after listener failure");
   assert.equal(h.reads.length, 1,
     "the late popup result must not start another cloud reconciliation");
-  assert.match(h.message.textContent, /登入狀態已改變或監聽已中斷/,
-    "the app must clearly require a fresh auth comparison after the popup returns");
+  assert.match(h.message.textContent, /登入狀態監聽已中斷/,
+    "the app must require a fresh Auth observer after the popup returns");
   assert.ok(h.findButton(h.authArea, "重新連線"));
   assert.equal(h.authObserverCount(), 0,
     "the failed Auth observer must remain detached until explicit reconnect");
