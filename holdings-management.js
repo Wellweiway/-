@@ -25,7 +25,7 @@ function removeHolding(holdings, index) {
   return { ok: true, holdings: holdings.filter((item, i) => i !== index) };
 }
 
-function writeStorageAtomically(storage, values) {
+function writeStorageAtomically(storage, values, expectedRawByKey) {
   if (!storage || typeof storage.getItem !== "function" ||
       typeof storage.setItem !== "function" || !values ||
       typeof values !== "object" || Array.isArray(values)) {
@@ -39,6 +39,20 @@ function writeStorageAtomically(storage, values) {
     keys.forEach(key => { previous[key] = storage.getItem(key); });
   } catch (cause) {
     return { ok: false, reason: "讀取還原前資料失敗；原資料未變更", cause };
+  }
+
+  if (expectedRawByKey && typeof expectedRawByKey === "object" &&
+      !Array.isArray(expectedRawByKey)) {
+    for (const key of keys) {
+      if (Object.prototype.hasOwnProperty.call(expectedRawByKey, key) &&
+          previous[key] !== expectedRawByKey[key]) {
+        return {
+          ok: false,
+          concurrentChange: true,
+          reason: "你確認還原期間，其他分頁已更新資料；為避免覆蓋新內容，還原已取消，原資料保持不變"
+        };
+      }
+    }
   }
 
   try {
