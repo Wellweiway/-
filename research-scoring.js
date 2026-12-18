@@ -50,8 +50,16 @@
     return Number(match[1]) * 4 + Number(match[2]);
   }
 
+  function denseArray(values) {
+    if (!Array.isArray(values)) return false;
+    for (let index = 0; index < values.length; index += 1) {
+      if (!Object.prototype.hasOwnProperty.call(values, index)) return false;
+    }
+    return true;
+  }
+
   function latestTaiwanMonth(values) {
-    if (!Array.isArray(values)) return null;
+    if (!denseArray(values)) return null;
     return values.reduce((latest, value) => {
       const key = taiwanMonthKey(value);
       return key !== null && (latest === null || key > taiwanMonthKey(latest)) ? value : latest;
@@ -59,7 +67,7 @@
   }
 
   function latestTaiwanFiscalPeriod(values) {
-    if (!Array.isArray(values)) return null;
+    if (!denseArray(values)) return null;
     return values.reduce((latest, value) => {
       const key = taiwanFiscalPeriodKey(value);
       return key !== null && (latest === null || key > taiwanFiscalPeriodKey(latest)) ? value : latest;
