@@ -239,7 +239,7 @@ def check_inline_javascript() -> None:
         if required not in holdings_management:
             fail("Nested backup validation is missing: " + required)
     sync = (ROOT / "firebase-sync.js").read_text(encoding="utf-8")
-    if re.search(r"\\.get\\(\\s*\\)", sync):
+    if re.search(r"\.get\(\s*\)", sync):
         fail("Default Firestore document get() can fall back to stale cache; sync decisions must use source=server")
     for required in ("def fetch_twse_t86(fetch, fetch_date)", "TWSE T86 最近 8 個日曆日", "filt=False, min_rows=300"):
         if required not in (ROOT / "scripts" / "fetch_daily.py").read_text(encoding="utf-8"):
