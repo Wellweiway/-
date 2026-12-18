@@ -44,7 +44,7 @@ class FakeStorage {
 const clone = value => JSON.parse(JSON.stringify(value));
 const delay = () => new Promise(resolve => setTimeout(resolve, 0));
 
-function makeHarness({ local, cloudByUid, cachedCloudByUid, initialUser, initialObserverError, googleUser, linkError, beforeTransaction, afterTransaction, beforeRead, beforeLink, failStorageKey } = {}) {
+function makeHarness({ local, cloudByUid, cachedCloudByUid, serverReadMetadata, initialUser, initialObserverError, googleUser, linkError, beforeTransaction, afterTransaction, beforeRead, beforeLink, failStorageKey } = {}) {
   const elements = [];
   const header = new FakeElement("header");
   const storage = new FakeStorage({
@@ -129,6 +129,11 @@ function makeHarness({ local, cloudByUid, cachedCloudByUid, initialUser, initial
                         : (cachedCloud.has(uid) ? cachedCloud.get(uid) : cloud.get(uid));
                       return {
                         exists: payload !== undefined,
+                        metadata: {
+                          fromCache: !(options && options.source === "server"),
+                          hasPendingWrites: false,
+                          ...(serverReadMetadata || {})
+                        },
                         data: () => ({ payload: clone(payload) })
                       };
                     }
@@ -1606,6 +1611,45 @@ async function testUnicodePayloadUnderGuardStillSyncs() {
   assert.match(h.message.textContent, /已建立首次備份/);
 }
 
+async function testSyncRejectsSnapshotMarkedAsCachedOrPendingWrite() {
+  const local = {
+    hd: [{ code: "2330", sh: 10, avg: 900 }],
+    wl: ["2317"],
+    tg: { "2330": { t: 1000, s: 900 } }
+  };
+  const cloud = {
+    hd: [{ code: "2330", sh: 20, avg: 800 }],
+    wl: ["2454"],
+    tg: { "2330": { t: 1100, s: 950 } }
+  };
+  const user = { uid: "google-user", isAnonymous: false };
+  for (const metadata of [
+    { fromCache: true, hasPendingWrites: false },
+    { fromCache: false, hasPendingWrites: true }
+  ]) {
+    const h = makeHarness({
+      local,
+      cloudByUid: { "google-user": cloud },
+      initialUser: user,
+      serverReadMetadata: metadata
+    });
+    await h.ready();
+
+    assert.match(h.message.textContent, /不是已確認的伺服器資料/,
+      "sync must reject cached or unacknowledged Firestore snapshots");
+    assert.equal(h.writes.length, 0,
+      "a non-authoritative snapshot must never enable a cloud write");
+    assert.deepEqual(h.cloud.get("google-user"), cloud,
+      "a non-authoritative snapshot must never modify the cloud document");
+    assert.deepEqual(JSON.parse(h.storage.getItem("hd")), local.hd,
+      "a non-authoritative snapshot must never overwrite local holdings");
+    assert.equal(h.findButton(h.message, "載入雲端（先備份本機）"), null,
+      "a non-authoritative snapshot must not expose a destructive cloud-load action");
+    assert.ok(h.reads.every(read => read.source === "server"),
+      "the app must explicitly request server snapshots before validating their metadata");
+  }
+}
+
 async function testSyncDecisionsUseServerNotStaleCachedFirestoreSnapshots() {
   const local = {
     hd: [{ code: "2330", sh: 10, avg: 900 }],
@@ -1946,6 +1990,7 @@ async function testFirebaseSyncRejectsUnsafeLocalShareCounts() {
   await testInvalidCloudNestedRecordsFailClosed();
   await testOversizedPayloadIsRejectedBeforeAnyFirestoreTransaction();
   await testOversizedConflictChoicePreservesBothExistingCopies();
+  await testSyncRejectsSnapshotMarkedAsCachedOrPendingWrite();
   await testSyncDecisionsUseServerNotStaleCachedFirestoreSnapshots();
   await testCommittedTransactionWithLostAcknowledgementIsVerifiedReadOnly();
   await testAmbiguousWriteFailureKeepsBothCopiesAndOffersExplicitRetry();
@@ -1969,7 +2014,7 @@ async function testFirebaseSyncRejectsUnsafeLocalShareCounts() {
   assert.match(source, /auth\.setPersistence\(firebase\.auth\.Auth\.Persistence\.LOCAL\)/);
   assert.match(html, /stockAppState\.preGoogleLoginBackup\.v1/);
 
-  console.log("PASS: Firebase sync behavior (account safety, Auth observer recovery, server-only reads, Chinese Auth/Firestore error guidance and safe re-comparison failure, strict payload validation, atomic restore, cross-tab protection, ambiguous-write verification, and explicit offline recovery)");
+  console.log("PASS: Firebase sync behavior (account safety, Auth observer recovery, server-only reads and snapshot metadata validation, Chinese Auth/Firestore error guidance and safe re-comparison failure, strict payload validation, atomic restore, cross-tab protection, ambiguous-write verification, and explicit offline recovery)");
 })().catch(error => {
   console.error(error);
   process.exitCode = 1;
