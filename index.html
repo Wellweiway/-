@@ -793,8 +793,10 @@ const LS={
  },
  set(k,v){
   if(HoldingsManagement.isPortfolioStorageKey(k)){
-   const expectedRaw=Object.prototype.hasOwnProperty.call(this.rawSnapshots,k)?this.rawSnapshots[k]:undefined;
-   const result=HoldingsManagement.writePortfolioStorageValue(localStorage,k,v,expectedRaw);
+   const hasSnapshot=Object.prototype.hasOwnProperty.call(this.rawSnapshots,k);
+   const result=hasSnapshot
+    ?HoldingsManagement.writePortfolioStorageValue(localStorage,k,v,this.rawSnapshots[k])
+    :HoldingsManagement.writePortfolioStorageValue(localStorage,k,v);
    if(!result.ok){
     if(['portfolio/storage-read-failed','portfolio/existing-json-invalid','portfolio/existing-value-invalid'].includes(result.code)){
      this.warnCorrupt(k);
@@ -814,9 +816,10 @@ const LS={
   }
   if(k==='pa'||k==='sc'){
    const validator=k==='pa'?PriceAlerts.validateAlerts:StockScreener.validatePresets;
-   const expectedRaw=Object.prototype.hasOwnProperty.call(APP_LIST_STORAGE_SNAPSHOTS,k)
-    ?APP_LIST_STORAGE_SNAPSHOTS[k]:undefined;
-   const result=HoldingsManagement.writeValidatedListStorageValue(localStorage,k,v,validator,expectedRaw);
+   const hasSnapshot=Object.prototype.hasOwnProperty.call(APP_LIST_STORAGE_SNAPSHOTS,k);
+   const result=hasSnapshot
+    ?HoldingsManagement.writeValidatedListStorageValue(localStorage,k,v,validator,APP_LIST_STORAGE_SNAPSHOTS[k])
+    :HoldingsManagement.writeValidatedListStorageValue(localStorage,k,v,validator);
    if(!result.ok){
     if(result.code==='list/concurrent-change'){
      alert('偵測到其他分頁已更新提醒或選股條件，為避免覆蓋新內容，這次操作已取消。請重新讀取後再試。');
