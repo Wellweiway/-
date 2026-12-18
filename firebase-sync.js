@@ -188,6 +188,14 @@
     return comparable(a) === comparable(b);
   }
 
+  function ensureServerSnapshot(snapshot) {
+    const metadata = snapshot && snapshot.metadata;
+    if (metadata && metadata.fromCache === false && metadata.hasPendingWrites === false) return;
+    const error = new Error("Firestore 快照仍來自本機快取或包含尚未確認的寫入；已取消同步");
+    error.code = "sync/cloud-read-not-authoritative";
+    throw error;
+  }
+
   function localSnapshotMatches(expected) {
     try {
       return samePayload(readLocal(), expected);
@@ -207,6 +215,7 @@
         .collection("private").doc("appData");
       const snapshot = await ref.get({ source: "server" });
       ensureCurrentSession(user, version);
+      ensureServerSnapshot(snapshot);
       const latestLocal = readLocal();
       if (!samePayload(latestLocal, expectedLocal)) {
         say("同步結果待確認期間，本機資料又有變更；不會自動重送或覆寫，正在重新比較目前資料…", true);
@@ -456,6 +465,7 @@
         const latest = await db.collection("users").doc(user.uid)
           .collection("private").doc("appData").get({ source: "server" });
         ensureCurrentSession(user, version);
+        ensureServerSnapshot(latest);
         const latestPayload = latest.exists ? latest.data().payload : null;
         if (!latest.exists || !valid(latestPayload) || !samePayload(latestPayload, cloud)) {
           say("雲端資料在比較後又有變動；尚未更動本機，正在重新比較最新版本…", true);
@@ -514,6 +524,7 @@
       .collection("private").doc("appData");
     const snapshot = await ref.get({ source: "server" });
     ensureCurrentSession(user, version);
+    ensureServerSnapshot(snapshot);
     const local = readLocal();
 
     if (snapshot.exists) {
@@ -653,6 +664,7 @@
     if (code === "unauthenticated") return "Firebase 登入憑證已失效（unauthenticated）；請重新連線後比較資料";
     if (code === "resource-exhausted") return "Firebase 資源或請求額度不足（resource-exhausted）；資料仍保留，請稍後再試";
     if (code === "failed-precondition") return "Firebase 前置條件不符（failed-precondition）；請確認專案設定後重試";
+    if (code === "sync/cloud-read-not-authoritative") return "Firestore 回傳的快照不是已確認的伺服器資料，或仍包含未確認寫入；已取消載入，請重新連線後比較";
     return code || (e && e.message) || String(e);
   }
 
