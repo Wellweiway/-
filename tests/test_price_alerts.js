@@ -85,6 +85,8 @@ function main() {
     created.alert, { ...created.alert, id: "pa_duplicate" }, { ...created.alert, id: "pa_test_1" }
   ]), false, "duplicate IDs must invalidate an imported backup");
   assert.equal(PriceAlerts.validateAlerts({}), false);
+  assert.equal(PriceAlerts.validateAlerts(new Array(1)), false,
+    "sparse price-alert arrays must be rejected instead of skipping missing slots");
   assert.equal(PriceAlerts.validateAlerts(Array(501).fill(created.alert)), false);
   const fullAlertList = Array.from({ length: 500 }, (_, index) => ({
     ...created.alert, id: "pa_full_" + index
