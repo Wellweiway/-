@@ -151,8 +151,9 @@ async function networkFirst(request, cacheKey) {
   } catch (cacheError) {
     // The app shell should remain network-accessible even when Cache Storage
     // is disabled or cannot allocate a cache.
+    let response;
     try {
-      return await fetch(request);
+      response = await fetch(request);
     } catch (networkError) {
       const cached = await safeGlobalCacheMatch(cacheKey);
       if (cached) return cached;
@@ -161,6 +162,11 @@ async function networkFirst(request, cacheKey) {
         headers: { "Content-Type": "text/plain; charset=utf-8" }
       });
     }
+    if (response.status >= 500) {
+      const cached = await safeGlobalCacheMatch(cacheKey);
+      if (cached) return cached;
+    }
+    return response;
   }
   try {
     const response = await fetch(request);
