@@ -117,15 +117,17 @@
     if (!Array.isArray(presets) || presets.length > 50) return false;
     const ids = new Set();
     const names = new Set();
-    return presets.every(preset => {
+    for (let index = 0; index < presets.length; index += 1) {
+      if (!Object.prototype.hasOwnProperty.call(presets, index)) return false;
+      const preset = presets[index];
       if (!validPreset(preset)) return false;
       const id = preset.id;
       const name = preset.name.trim().toLocaleLowerCase();
       if (ids.has(id) || names.has(name)) return false;
       ids.add(id);
       names.add(name);
-      return true;
-    });
+    }
+    return true;
   }
 
   function savePreset(presets, name, criteria, id) {
