@@ -17,7 +17,14 @@ let postedMessages = [];
 function element(tag) {
   return {
     tagName: tag.toUpperCase(),
-    style: {},
+    style: {
+      _cssText: "",
+      set cssText(value) {
+        this._cssText = value;
+        if (value.split(";").some(part => part.trim() === "display:none")) this.display = "none";
+      },
+      get cssText() { return this._cssText; }
+    },
     attributes: {},
     children: [],
     listeners: new Map(),
