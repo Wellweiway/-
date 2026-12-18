@@ -6,9 +6,9 @@ const path = require("node:path");
 const vm = require("node:vm");
 
 const scope = "https://app.example.test/research/";
-const SHELL_CACHE = "taiwan-stock-app-shell-v6";
+const SHELL_CACHE = "taiwan-stock-app-shell-v7";
 const PUBLIC_CACHE = "taiwan-stock-public-data-v1";
-const OLD_SHELL_CACHE = "taiwan-stock-app-shell-v5";
+const OLD_SHELL_CACHE = "taiwan-stock-app-shell-v6";
 const listeners = new Map();
 const networkResponses = new Map();
 const networkCalls = new Map();
