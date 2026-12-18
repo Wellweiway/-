@@ -44,7 +44,7 @@ class FakeStorage {
 const clone = value => JSON.parse(JSON.stringify(value));
 const delay = () => new Promise(resolve => setTimeout(resolve, 0));
 
-function makeHarness({ local, cloudByUid, initialUser, initialObserverError, googleUser, linkError, beforeTransaction, afterTransaction, beforeRead, beforeLink, failStorageKey } = {}) {
+function makeHarness({ local, cloudByUid, cachedCloudByUid, initialUser, initialObserverError, googleUser, linkError, beforeTransaction, afterTransaction, beforeRead, beforeLink, failStorageKey } = {}) {
   const elements = [];
   const header = new FakeElement("header");
   const storage = new FakeStorage({
@@ -60,6 +60,7 @@ function makeHarness({ local, cloudByUid, initialUser, initialObserverError, goo
     };
   }
   const cloud = new Map(Object.entries(cloudByUid || {}).map(([uid, payload]) => [uid, clone(payload)]));
+  const cachedCloud = new Map(Object.entries(cachedCloudByUid || {}).map(([uid, payload]) => [uid, clone(payload)]));
   const writes = [];
   const reads = [];
   const prompts = [];
@@ -120,10 +121,12 @@ function makeHarness({ local, cloudByUid, initialUser, initialObserverError, goo
                   assert.equal(documentName, "appData");
                   return {
                     uid,
-                    async get() {
-                      reads.push(uid);
-                      if (beforeRead) await beforeRead(uid);
-                      const payload = cloud.get(uid);
+                    async get(options) {
+                      reads.push({ uid, source: options && options.source ? options.source : "default" });
+                      if (beforeRead) await beforeRead(uid, options);
+                      const payload = options && options.source === "server"
+                        ? cloud.get(uid)
+                        : (cachedCloud.has(uid) ? cachedCloud.get(uid) : cloud.get(uid));
                       return {
                         exists: payload !== undefined,
                         data: () => ({ payload: clone(payload) })
@@ -1603,6 +1606,52 @@ async function testUnicodePayloadUnderGuardStillSyncs() {
   assert.match(h.message.textContent, /已建立首次備份/);
 }
 
+async function testSyncDecisionsUseServerNotStaleCachedFirestoreSnapshots() {
+  const local = {
+    hd: [{ code: "2330", sh: 10, avg: 900 }],
+    wl: ["2317"],
+    tg: { "2330": { t: 1000, s: 900 } }
+  };
+  const cachedCloud = clone(local);
+  const serverCloud = {
+    hd: [{ code: "2330", sh: 20, avg: 800 }],
+    wl: ["2454"],
+    tg: { "2330": { t: 1100, s: 950 } }
+  };
+  const user = { uid: "google-user", isAnonymous: false };
+  const h = makeHarness({
+    local,
+    cloudByUid: { "google-user": serverCloud },
+    cachedCloudByUid: { "google-user": cachedCloud },
+    initialUser: user
+  });
+  await h.ready();
+
+  assert.match(h.message.textContent, /本機與雲端資料不同/,
+    "initial comparison must detect newer server data even when the local cache matches the portfolio");
+  assert.ok(h.findButton(h.message, "載入雲端（先備份本機）"),
+    "server-backed comparison must retain the explicit cloud-load choice");
+  assert.deepEqual(h.reads, [{ uid: "google-user", source: "server" }],
+    "the initial sync comparison must explicitly bypass Firestore's stale offline cache");
+
+  await h.findButton(h.message, "載入雲端（先備份本機）").click();
+
+  assert.deepEqual(JSON.parse(h.storage.getItem("hd")), serverCloud.hd,
+    "explicit cloud restore must apply the server's current portfolio, not the cached old copy");
+  assert.deepEqual(JSON.parse(h.storage.getItem("wl")), serverCloud.wl);
+  const backup = JSON.parse(h.storage.getItem("stockAppState.syncConflictBackup.v1"));
+  assert.deepEqual(backup.local, local,
+    "the local state replaced by the explicit restore must remain in the conflict backup");
+  assert.deepEqual(backup.cloud, serverCloud,
+    "the server-authoritative cloud copy must be included in the restore backup");
+  assert.deepEqual(h.reads, [
+    { uid: "google-user", source: "server" },
+    { uid: "google-user", source: "server" }
+  ], "both comparison and pre-restore refresh must bypass Firestore cache");
+  assert.equal(h.writes.length, 0,
+    "server-backed cloud restore remains read-only in Firestore");
+}
+
 async function testCommittedTransactionWithLostAcknowledgementIsVerifiedReadOnly() {
   const local = {
     hd: [{ code: "2330", sh: 10, avg: 900 }],
@@ -1640,6 +1689,8 @@ async function testCommittedTransactionWithLostAcknowledgementIsVerifiedReadOnly
     "the server-committed payload must remain stored");
   assert.match(h.message.textContent, /重新讀取已確認本機與雲端一致/,
     "the app must verify a lost acknowledgement by reading the cloud document");
+  assert.deepEqual(h.reads.at(-1), { uid: "google-user", source: "server" },
+    "uncertain transaction outcome must be checked against a server-only snapshot");
   assert.doesNotMatch(h.message.textContent, /更新雲端失敗/,
     "the app must not misreport a committed transaction as definitely failed");
 }
@@ -1895,6 +1946,7 @@ async function testFirebaseSyncRejectsUnsafeLocalShareCounts() {
   await testInvalidCloudNestedRecordsFailClosed();
   await testOversizedPayloadIsRejectedBeforeAnyFirestoreTransaction();
   await testOversizedConflictChoicePreservesBothExistingCopies();
+  await testSyncDecisionsUseServerNotStaleCachedFirestoreSnapshots();
   await testCommittedTransactionWithLostAcknowledgementIsVerifiedReadOnly();
   await testAmbiguousWriteFailureKeepsBothCopiesAndOffersExplicitRetry();
   await testOfflineAndOnlineEventsRequireExplicitRecomparison();
@@ -1917,7 +1969,7 @@ async function testFirebaseSyncRejectsUnsafeLocalShareCounts() {
   assert.match(source, /auth\.setPersistence\(firebase\.auth\.Auth\.Persistence\.LOCAL\)/);
   assert.match(html, /stockAppState\.preGoogleLoginBackup\.v1/);
 
-  console.log("PASS: Firebase sync behavior (account safety, Auth observer recovery, Chinese Auth/Firestore error guidance and safe re-comparison failure, strict payload validation, atomic restore, cross-tab protection, ambiguous-write verification, and explicit offline recovery)");
+  console.log("PASS: Firebase sync behavior (account safety, Auth observer recovery, server-only reads, Chinese Auth/Firestore error guidance and safe re-comparison failure, strict payload validation, atomic restore, cross-tab protection, ambiguous-write verification, and explicit offline recovery)");
 })().catch(error => {
   console.error(error);
   process.exitCode = 1;
