@@ -682,12 +682,20 @@
       // The popup can remain open while another tab changes accounts or the
       // Auth observer fails. Its result must not authorize sync by itself.
       if (observerVersionAtStart !== authObserverVersion ||
-          sessionVersionAtStart !== sessionVersion ||
-          !authObserverHealthy || typeof authObserverUnsubscribe !== "function" ||
-          !auth.currentUser || auth.currentUser.uid !== result.user.uid) {
+          !authObserverHealthy || typeof authObserverUnsubscribe !== "function") {
+        // A failed / replaced observer is not trustworthy. Require a fresh
+        // observer before any account read or upload can resume.
         ready = false;
-        updateAuthControls(authObserverHealthy ? auth.currentUser : null);
-        say("Google 帳號連結視窗返回時，登入狀態已改變或監聽已中斷；尚未啟動雲端同步，請重新比較或重新連線", true);
+        activeUid = null;
+        uid = null;
+        updateAuthControls(null);
+        say("Google 帳號連結視窗返回時，登入狀態監聽已中斷；尚未啟動雲端同步，請重新連線", true);
+        return;
+      }
+      if (sessionVersionAtStart !== sessionVersion ||
+          !auth.currentUser || auth.currentUser.uid !== result.user.uid) {
+        // A newer Auth state has already started reconciling the destination
+        // account. Ignore the stale popup result without touching its UI.
         return;
       }
       activeUid = null;
