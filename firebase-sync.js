@@ -859,10 +859,15 @@
     });
 
     window.addEventListener("offline", () => {
+      // Invalidate in-flight reads and transaction retries. Firestore may
+      // resume a pending transaction after connectivity returns; its next
+      // attempt must fail the captured session version instead of committing
+      // an old user-approved snapshot silently after reconnect.
+      sessionVersion += 1;
       ready = false;
       const user = currentObservedUser();
       updateAuthControls(user);
-      say("網路已中斷；雲端操作已暫停，本機資料不受影響。恢復連線後請重新比較", true);
+      say("網路已中斷；目前同步工作已失效並暫停，本機資料不受影響。恢復連線後請重新比較", true);
     });
 
     window.addEventListener("online", () => {
