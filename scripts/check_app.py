@@ -257,7 +257,7 @@ def check_inline_javascript() -> None:
             fail("Real Firebase Emulator offline-cache regression test is missing: " + required)
     print("PASS: real Firestore Emulator rejects cached data during offline sync decisions")
     worker = (ROOT / "sw.js").read_text(encoding="utf-8")
-    for required in ("taiwan-stock-app-shell-v6", "quota exhaustion", "Cache Storage is optional", "cachedLegacyPublicSnapshot", "async function safeCacheMatch(cache, key)", "async function safeGlobalCacheMatch(key)", "retainShellCaches", "response.type !== \"opaque\"", "./price-alerts.js", "./stock-screener.js", "./industry-heatmap.js"):
+    for required in ("taiwan-stock-app-shell-v7", "quota exhaustion", "Cache Storage is optional", "cachedLegacyPublicSnapshot", "async function safeCacheMatch(cache, key)", "async function safeGlobalCacheMatch(key)", "retainShellCaches", "response.type !== \"opaque\"", "./price-alerts.js", "./stock-screener.js", "./industry-heatmap.js"):
         if required not in worker:
             fail("PWA app-shell cache is missing a required version/module: " + required)
     print("PASS: PWA shell cache version and new offline modules")
