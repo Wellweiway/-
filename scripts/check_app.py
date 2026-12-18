@@ -212,7 +212,7 @@ def check_inline_javascript() -> None:
         if required not in portfolio_status:
             fail("Portfolio date-consistency validation is missing: " + required)
     technical = (ROOT / "technical-indicators.js").read_text(encoding="utf-8")
-    for required in ("function finiteNumeric(value)", "function validDate(value)", "!Object.prototype.hasOwnProperty.call(values, index)"):
+    for required in ("function finiteNumeric(value)", "function validDate(value)", "function denseArray(values)", "!Object.prototype.hasOwnProperty.call(values, index)", "const useMonthly = Array.isArray(monthlyBars) && denseArray(monthlyBars)", "denseArray(seriesValues) && denseArray(dates)"):
         if required not in technical:
             fail("Technical indicator input/date validation is missing: " + required)
     public_snapshot = (ROOT / "public-data-snapshot.js").read_text(encoding="utf-8")
