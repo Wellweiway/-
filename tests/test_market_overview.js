@@ -28,6 +28,14 @@ assert.equal(malformedNumbers.validRows,1,
 assert.equal(malformedNumbers.up,1);
 assert.equal(malformedNumbers.volume,2000,
  "only strictly parsed positive volume may be included");
+const sparseMarketRecords = [...listed.records];
+delete sparseMarketRecords[1];
+const sparseMarketSnapshot = { ...listed, records: sparseMarketRecords };
+assert.equal(MarketOverview.summarize(sparseMarketSnapshot, "TradeVolume").available, false,
+  "sparse market source records must not be counted as a complete dataset");
+assert.equal(MarketOverview.summarizePair(sparseMarketSnapshot, otc).combined, null,
+  "cross-market totals must remain unavailable when one source record list has a hole");
+
 const same=MarketOverview.summarizePair(listed,otc);
 assert.equal(same.datesMatch,true);
 assert.deepEqual([same.listed.up,same.listed.down,same.listed.flat,same.listed.validRows,same.listed.volume],
