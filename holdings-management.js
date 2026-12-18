@@ -115,7 +115,7 @@ function validPortfolioStorageValue(key, value) {
   return true;
 }
 
-function writePortfolioStorageValue(storage, key, value) {
+function writePortfolioStorageValue(storage, key, value, expectedRaw) {
   if (!isPortfolioStorageKey(key)) {
     return { ok: false, code: "portfolio/invalid-key", reason: "不是核心持股資料鍵" };
   }
@@ -130,6 +130,9 @@ function writePortfolioStorageValue(storage, key, value) {
     raw = storage.getItem(key);
   } catch (cause) {
     return { ok: false, code: "portfolio/storage-read-failed", reason: "無法讀取既有資料", cause };
+  }
+  if (arguments.length >= 4 && raw !== expectedRaw) {
+    return { ok: false, code: "portfolio/concurrent-change", reason: "資料已被其他分頁更新，請重新讀取後再操作" };
   }
   if (raw !== null) {
     let current;
@@ -147,6 +150,44 @@ function writePortfolioStorageValue(storage, key, value) {
     return { ok: true };
   } catch (cause) {
     return { ok: false, code: "portfolio/storage-write-failed", reason: "本機儲存失敗", cause };
+  }
+}
+
+function writeValidatedListStorageValue(storage, key, value, validator, expectedRaw) {
+  if (key !== "pa" && key !== "sc") {
+    return { ok: false, code: "list/invalid-key", reason: "不是可驗證的清單資料鍵" };
+  }
+  if (typeof validator !== "function" || !validator(value)) {
+    return { ok: false, code: "list/invalid-new-value", reason: "要儲存的清單格式不正確" };
+  }
+  if (!storage || typeof storage.getItem !== "function" || typeof storage.setItem !== "function") {
+    return { ok: false, code: "list/storage-unavailable", reason: "無法使用本機儲存空間" };
+  }
+  let raw;
+  try {
+    raw = storage.getItem(key);
+  } catch (cause) {
+    return { ok: false, code: "list/storage-read-failed", reason: "無法讀取既有清單", cause };
+  }
+  if (arguments.length >= 5 && raw !== expectedRaw) {
+    return { ok: false, code: "list/concurrent-change", reason: "清單已被其他分頁更新，請重新讀取後再操作" };
+  }
+  if (raw !== null) {
+    let current;
+    try {
+      current = JSON.parse(raw);
+    } catch (cause) {
+      return { ok: false, code: "list/existing-json-invalid", reason: "既有清單不是有效 JSON", cause };
+    }
+    if (!validator(current)) {
+      return { ok: false, code: "list/existing-value-invalid", reason: "既有清單格式不正確" };
+    }
+  }
+  try {
+    storage.setItem(key, JSON.stringify(value));
+    return { ok: true };
+  } catch (cause) {
+    return { ok: false, code: "list/storage-write-failed", reason: "本機清單儲存失敗", cause };
   }
 }
 
@@ -288,6 +329,7 @@ const HoldingsManagement = {
   updateHolding, removeHolding, writeStorageAtomically,
   validateBackup, validHoldingRecord, validTargetMap,
   isPortfolioStorageKey, validPortfolioStorageValue, writePortfolioStorageValue,
+  writeValidatedListStorageValue,
   validSyncPayload, readSyncPayloadFromStorage, validateConflictBackup, validateAccountSwitchBackup,
   backupPortfolioRestoreValues, backupSnapshotRestoreValues
 };
