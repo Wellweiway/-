@@ -80,6 +80,7 @@
   let sessionVersion = 0;
   let authObserverUnsubscribe = null;
   let authObserverVersion = 0;
+  let authObserverHealthy = false;
 
   const say = (text, error) => {
     message.textContent = "雲端同步：" + text;
@@ -99,7 +100,7 @@
 
   function updateAuthControls(user) {
     authArea.replaceChildren();
-    if (!user) {
+    if (!user || !authObserverHealthy) {
       authArea.append(makeButton("重新連線", start, false));
       return;
     }
@@ -709,6 +710,7 @@
   function removeAuthStateObserver() {
     const unsubscribe = authObserverUnsubscribe;
     authObserverUnsubscribe = null;
+    authObserverHealthy = false;
     if (typeof unsubscribe === "function") {
       try {
         unsubscribe();
@@ -738,6 +740,7 @@
       // Without this observer, this tab could keep writing with a stale UID.
       authObserverUnsubscribe = auth.onAuthStateChanged(user => {
         if (observerVersion !== authObserverVersion) return;
+        authObserverHealthy = true;
         if (user) {
           if (!firstStateResolved) {
             firstStateResolved = true;
@@ -781,6 +784,7 @@
       }, error => {
         if (observerVersion !== authObserverVersion) return;
         removeAuthStateObserver();
+        authObserverHealthy = false;
         authObserverVersion += 1;
         // Auth observation is no longer trustworthy. Invalidate every pending
         // account operation and require an explicit re-connection.
