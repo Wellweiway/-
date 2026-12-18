@@ -34,6 +34,14 @@ assert.equal(latestTaiwanMonth(["11510", "11511", "11509", "invalid"]), "11511")
 assert.equal(latestTaiwanMonth(["invalid", "11513"]), null);
 assert.equal(latestTaiwanFiscalPeriod(["115年第2季", "115年第3季", "114年第4季"]), "115年第3季");
 assert.equal(latestTaiwanFiscalPeriod(["invalid", "115年第5季"]), null);
+const sparseMonths = ["11510"];
+sparseMonths.length = 2;
+assert.equal(latestTaiwanMonth(sparseMonths), null,
+  "the latest financial month must not be inferred from an incomplete source list");
+const sparseQuarters = ["115年第2季"];
+sparseQuarters.length = 2;
+assert.equal(latestTaiwanFiscalPeriod(sparseQuarters), null,
+  "the latest fiscal quarter must not be inferred from an incomplete source list");
 assert.equal(hasValidFinancialPeriods(complete, { revenueMonth: "11511", fiscalPeriod: "115年第3季" }), true);
 assert.equal(hasValidFinancialPeriods(complete, { revenueMonth: "11510", fiscalPeriod: "115年第3季" }), false,
   "a stock with an older revenue month must not be ranked alongside newer reports");
