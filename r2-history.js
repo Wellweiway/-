@@ -81,12 +81,17 @@
         throw new TypeError("months 必須是 1 到 60 個 YYYY-MM 月份");
       }
       const allowed = new Set(buildMonths());
-      const values = options.months.map(value => {
+      const values = [];
+      for (let index = 0; index < options.months.length; index += 1) {
+        if (!Object.prototype.hasOwnProperty.call(options.months, index)) {
+          throw new TypeError("months 不可包含空缺項目");
+        }
+        const value = options.months[index];
         if (typeof value !== "string" || !allowed.has(value)) {
           throw new RangeError("歷史資料月份超出 2021-12 到 2026-11 範圍：" + value);
         }
-        return value;
-      });
+        values.push(value);
+      }
       if (new Set(values).size !== values.length) {
         throw new Error("歷史資料月份不可重複");
       }
