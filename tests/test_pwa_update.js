@@ -45,9 +45,14 @@ const waitingWorker = {
   postMessage(message) { postedMessages.push(message); }
 };
 const registrationListeners = new Map();
+const installingListeners = new Map();
+const installingWorker = {
+  state: "installing",
+  addEventListener(name, callback) { installingListeners.set(name, callback); }
+};
 const registration = {
-  waiting: waitingWorker,
-  installing: null,
+  waiting: null,
+  installing: installingWorker,
   addEventListener(name, callback) { registrationListeners.set(name, callback); },
   async update() { updateChecks += 1; }
 };
@@ -82,8 +87,14 @@ assert.equal(banner.style.display, "none");
 
 (async () => {
   await windowListeners.get("load")();
+  assert.equal(banner.style.display, "none",
+    "an installing worker must not prompt before installation finishes");
+  registrationListeners.get("updatefound")();
+  installingWorker.state = "installed";
+  registration.waiting = waitingWorker;
+  installingListeners.get("statechange")();
   assert.equal(banner.style.display, "block",
-    "an installed app with a waiting worker should show an update prompt");
+    "an already-installing worker should show the prompt after installation completes");
   const updateButton = banner.children[1];
 
   confirmResult = false;
