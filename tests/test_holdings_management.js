@@ -123,6 +123,26 @@ assert.deepEqual(JSON.parse(freshCoreStorage.getItem("hd")), [
   { code: "2330", sh: 150, avg: 910 }
 ], "a tab with an old read snapshot must not overwrite a newer valid portfolio value");
 
+const firstUseCoreStorage = new FakeStorage();
+const firstUseCoreWrite = HoldingsManagement.writePortfolioStorageValue(
+  firstUseCoreStorage, "hd", coreWriteRecord
+);
+assert.equal(firstUseCoreWrite.ok, true,
+  "a first-use portfolio write without a prior read must still be allowed after validating current storage");
+assert.deepEqual(JSON.parse(firstUseCoreStorage.getItem("hd")), coreWriteRecord);
+
+const firstUseCoreRaceStorage = new FakeStorage();
+const absentCoreSnapshot = firstUseCoreRaceStorage.getItem("hd");
+firstUseCoreRaceStorage.setItem("hd", JSON.stringify([{ code: "2330", sh: 150, avg: 910 }]));
+const staleFirstCoreWrite = HoldingsManagement.writePortfolioStorageValue(
+  firstUseCoreRaceStorage, "hd", [{ code: "2330", sh: 300, avg: 925 }], absentCoreSnapshot
+);
+assert.equal(staleFirstCoreWrite.ok, false);
+assert.equal(staleFirstCoreWrite.code, "portfolio/concurrent-change");
+assert.deepEqual(JSON.parse(firstUseCoreRaceStorage.getItem("hd")), [
+  { code: "2330", sh: 150, avg: 910 }
+], "a captured empty snapshot must not overwrite a value another tab created");
+
 const validList = value => Array.isArray(value) &&
   value.every(item => typeof item === "string" && item.length > 0);
 const validListStorage = new FakeStorage({ pa: JSON.stringify(["pa_old"]) });
@@ -132,6 +152,25 @@ const validListWrite = HoldingsManagement.writeValidatedListStorageValue(
 );
 assert.equal(validListWrite.ok, true);
 assert.deepEqual(JSON.parse(validListStorage.getItem("pa")), ["pa_old", "pa_new"]);
+
+const firstUseListStorage = new FakeStorage();
+const firstUseListWrite = HoldingsManagement.writeValidatedListStorageValue(
+  firstUseListStorage, "pa", ["pa_first"], validList
+);
+assert.equal(firstUseListWrite.ok, true,
+  "a first-use alert list write without a prior read must still be allowed");
+assert.deepEqual(JSON.parse(firstUseListStorage.getItem("pa")), ["pa_first"]);
+
+const firstUseListRaceStorage = new FakeStorage();
+const absentListSnapshot = firstUseListRaceStorage.getItem("sc");
+firstUseListRaceStorage.setItem("sc", JSON.stringify(["sc_created_elsewhere"]));
+const staleFirstListWrite = HoldingsManagement.writeValidatedListStorageValue(
+  firstUseListRaceStorage, "sc", ["sc_local"], validList, absentListSnapshot
+);
+assert.equal(staleFirstListWrite.ok, false);
+assert.equal(staleFirstListWrite.code, "list/concurrent-change");
+assert.deepEqual(JSON.parse(firstUseListRaceStorage.getItem("sc")), ["sc_created_elsewhere"],
+  "an empty saved-preset snapshot must not overwrite a list created by another tab");
 
 const corruptListJsonStorage = new FakeStorage({ pa: "{broken-json" });
 const blockedCorruptList = HoldingsManagement.writeValidatedListStorageValue(
