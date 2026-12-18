@@ -1246,8 +1246,9 @@ function rdv(){const m=N($('dm').value),y=N($('dy').value);
  $('dv').innerHTML='<table>'+ys.map(a=>{const need=m*12/(a[1]/100),gap=need-cur.mv;return row(a[0]+' '+f(a[1],2)+'%',f(need)+' 元'+(cur.mv>0?'(還差 '+f(Math.max(gap,0))+')':''))}).join('')+'</table><div class="mu">需要本金=每月金額×12÷殖利率。殖利率不保證、股利每年會變,未扣股利所得稅與二代健保補充保費。「持股加權殖利率」只計非 ETF 股票，且必須全部有有效資料；0% 仍納入加權，缺值時不顯示整體估算。這只是算術,不預測何時能達成。</div>'}
 function parseHold(txt){const out=[],err=[];txt.split(/\r?\n/).forEach((ln,i)=>{ln=ln.trim();if(!ln)return;const k=ln.split(/[\s，、\t]+/);if(k.length<3){err.push(i+1);return}const avg=N(k.pop()),sh=N(k.pop()),key=k.join(''),m=find(key),s=S[key]||(m.length==1?m[0]:m.find(z=>z.name===key));if(!s||!(sh>0)||!Number.isSafeInteger(sh)||!(avg>0))err.push(i+1);else out.push({code:s.code,sh:sh,avg:avg})});return{out:out,err:err}}
 $('bgo').onclick=()=>{const r=parseHold($('bb').value);if(r.err.length)return alert('第 '+r.err.join('、')+' 行無法辨識(找不到股票、股數不是整數或價格有誤),未匯入任何資料');if(!r.out.length)return alert('沒有可匯入的內容');
+ const currentHoldings=LS.get('hd');
  const rp=$('bm').value==='rep';if(!confirm((rp?'取代全部持股為 ':'加入 ')+r.out.length+' 筆:\n'+r.out.map(x=>x.code+' '+x.sh+'股 @'+x.avg).join('\n')))return;
- const h=rp?[]:LS.get('hd');if(LS.set('hd',h.concat(r.out))){$('bb').value='';rh()}};
+ const h=rp?[]:currentHoldings;if(LS.set('hd',h.concat(r.out))){$('bb').value='';rh()}};
 
 let hiPreviewUrl=null;
 let hiOcrBusy=false;
@@ -1343,9 +1344,10 @@ $('hiImport').onclick=()=>{
  const invalid=rows.filter(row=>!S[row.code]||!(row.shares>0)||row.shares!==Math.floor(row.shares)||!(row.average>0));
  if(invalid.length)return alert('有 '+invalid.length+' 筆資料不完整或股票代號不在目前清單中，請修正後再匯入。');
  const rp=$('bm').value==='rep';
+ const currentHoldings=LS.get('hd');
  const summary=rows.map(row=>row.code+' '+row.shares+' 股 @ '+row.average).join('\n');
  if(!confirm((rp?'即將取代全部持股：\n':'即將加入以下持股：\n')+summary+'\n\n請確認股數與成交均價均正確。'))return;
- const current=rp?[]:LS.get('hd');
+ const current=rp?[]:currentHoldings;
  if(LS.set('hd',current.concat(rows.map(row=>({code:row.code,sh:row.shares,avg:row.average}))))){
   $('hiFile').value='';$('hiText').value='';$('hiRows').replaceChildren();$('hiImport').disabled=true;$('hiRecognize').disabled=true;
   if(hiPreviewUrl)URL.revokeObjectURL(hiPreviewUrl);hiPreviewUrl=null;$('hiPreview').src='';$('hiPreview').hidden=true;$('hiPreview').style.display='none';
@@ -1353,6 +1355,15 @@ $('hiImport').onclick=()=>{
  }
 };
 $('th').oninput=rh;$('dm').oninput=rdv;$('dy').oninput=rdv;
+function captureStorageSnapshot(keys){
+ const snapshot=Object.create(null);
+ try{
+  keys.forEach(key=>{snapshot[key]=localStorage.getItem(key)});
+ }catch(error){
+  return{ok:false,reason:'無法讀取確認前的本機資料；沒有執行還原'};
+ }
+ return{ok:true,value:snapshot};
+}
 function readOptionalBackupStorage(key,validator){
  let raw;
  try{raw=localStorage.getItem(key)}catch(error){return{ok:false,reason:'無法讀取本機備份儲存空間'};}
@@ -1386,7 +1397,6 @@ $('bi').onclick=()=>{
  let o;
  try{o=JSON.parse($('bt').value)}catch(e){return alert('格式不正確,無法還原')}
  if(!chk(o))return alert('內容不是有效的備份,無法還原');
- if(!confirm('這會取代目前的自選與持股,確定嗎?'))return;
  const portfolioValues=HoldingsManagement.backupPortfolioRestoreValues(o);
  const values={wl:portfolioValues.wl,hd:portfolioValues.hd,tg:portfolioValues.tg};
  if(o.pa!==undefined)values.pa=o.pa;
@@ -1396,11 +1406,16 @@ $('bi').onclick=()=>{
  }catch(error){
   return alert('備份中的帳號／衝突快照無法還原：'+error.message);
  }
- const result=HoldingsManagement.writeStorageAtomically(localStorage,values);
+ const storageSnapshot=captureStorageSnapshot(Object.keys(values));
+ if(!storageSnapshot.ok)return alert(storageSnapshot.reason);
+ if(!confirm('這會取代目前的自選與持股,確定嗎?'))return;
+ const result=HoldingsManagement.writeStorageAtomically(localStorage,values,storageSnapshot.value);
  if(!result.ok){
-  return alert(result.rollbackFailed
-   ?'還原失敗，而且原始資料回復也不完整。請勿重新載入或繼續編輯，先檢查並匯出目前資料。'
-   :'還原失敗；原本自選、持股與目標價均已保留。請確認瀏覽器儲存空間後重試。');
+  return alert(result.concurrentChange
+   ?result.reason
+   :(result.rollbackFailed
+    ?'還原失敗，而且原始資料回復也不完整。請勿重新載入或繼續編輯，先檢查並匯出目前資料。'
+    :'還原失敗；原本自選、持股與目標價均已保留。請確認瀏覽器儲存空間後重試。'));
  }
  try{window.dispatchEvent(new Event('app-local-sync-data-changed'))}catch(eventError){console.warn('雲端同步狀態未能即時更新',eventError)}
  rw();rh();renderPriceAlerts();renderSavedScreenerPresets();alert('已還原');
