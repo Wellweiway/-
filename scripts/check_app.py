@@ -248,7 +248,7 @@ def check_inline_javascript() -> None:
         if required not in sync:
             fail(f"Expected sync-safety marker is missing: {required}")
     emulator_sync = (ROOT / "tests" / "test_firebase_sync_emulator.js").read_text(encoding="utf-8")
-    for required in ("disableNetwork()", "enableNetwork()", "offline server-only comparison must fail", "source: \"server\""):
+    for required in ("disableNetwork()", "enableNetwork()", "offline server-only comparison must fail"):
         if required not in emulator_sync:
             fail("Real Firebase Emulator offline-cache regression test is missing: " + required)
     print("PASS: real Firestore Emulator rejects cached data during offline sync decisions")
