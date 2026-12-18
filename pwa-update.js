@@ -45,6 +45,17 @@
     }
   }
 
+  function watchInstallingWorker(worker) {
+    if (!worker || typeof worker.addEventListener !== "function") return;
+    const checkInstalled = () => {
+      if (worker.state === "installed") showIfWaiting();
+    };
+    worker.addEventListener("statechange", checkInstalled);
+    // The worker may already be installing when register() resolves and before
+    // the updatefound listener is attached.
+    checkInstalled();
+  }
+
   navigator.serviceWorker.addEventListener("controllerchange", () => {
     if (!updateRequested || reloading) return;
     reloading = true;
@@ -55,12 +66,9 @@
     try {
       registration = await navigator.serviceWorker.register("./sw.js", { scope: "./" });
       showIfWaiting();
+      watchInstallingWorker(registration.installing);
       registration.addEventListener("updatefound", () => {
-        const installing = registration.installing;
-        if (!installing) return;
-        installing.addEventListener("statechange", () => {
-          if (installing.state === "installed") showIfWaiting();
-        });
+        watchInstallingWorker(registration.installing);
       });
       document.addEventListener("visibilitychange", () => {
         if (document.visibilityState === "visible" && navigator.onLine &&
