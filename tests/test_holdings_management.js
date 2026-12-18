@@ -18,6 +18,12 @@ assert.equal(HoldingsManagement.validPortfolioStorageValue("hd", [
   { code: "2330", sh: Number.MAX_SAFE_INTEGER + 1, avg: 900 }
 ]), false);
 assert.equal(HoldingsManagement.validPortfolioStorageValue("hd", null), false);
+const sparseHoldings = new Array(1);
+const sparseWatchlist = new Array(1);
+assert.equal(HoldingsManagement.validPortfolioStorageValue("hd", sparseHoldings), false,
+  "sparse holding arrays must not pass Array.every by skipping missing slots");
+assert.equal(HoldingsManagement.validPortfolioStorageValue("wl", sparseWatchlist), false,
+  "sparse watchlists must not pass validation");
 assert.equal(HoldingsManagement.validPortfolioStorageValue("wl", ["2317", "0050"]), true);
 assert.equal(HoldingsManagement.validPortfolioStorageValue("wl", ["2317", "invalid code"]), false);
 assert.equal(HoldingsManagement.validPortfolioStorageValue("tg", {
@@ -343,11 +349,25 @@ assert.equal(HoldingsManagement.validateBackup({
   v: 1, wl: ["2317"], hd: [{ code: "2330", sh: 100, avg: 950 }],
   tg: { "2330": { t: "1200", s: "900" } }
 }), true, "valid target must remain above stop even when backup values are numeric strings");
+assert.equal(HoldingsManagement.validSyncPayload({
+  hd: sparseHoldings, wl: [], tg: {}
+}), false, "sync payloads must reject sparse holding arrays");
+assert.equal(HoldingsManagement.validSyncPayload({
+  hd: [], wl: sparseWatchlist, tg: {}
+}), false, "sync payloads must reject sparse watchlists");
+
 const syncPayload = {
   hd: [{ code: "2330", sh: 100, avg: 950 }],
   wl: ["2317"],
   tg: { "2330": { t: 1200, s: 900 } }
 };
+assert.equal(HoldingsManagement.validateBackup({
+  v: 1, wl: [], hd: sparseHoldings, tg: {}
+}), false, "manual backups must reject sparse holding arrays");
+assert.equal(HoldingsManagement.validateBackup({
+  v: 1, wl: sparseWatchlist, hd: [], tg: {}
+}), false, "manual backups must reject sparse watchlists");
+
 const syncConflictBackup = {
   savedAt: "2026-12-17T08:00:00.000Z",
   local: syncPayload,
