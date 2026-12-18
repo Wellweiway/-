@@ -209,6 +209,34 @@ async function main() {
   assert.deepEqual((await ref.get()).data().payload, cloudC,
     "loading cloud must never write to or alter the cloud document");
 
+  // A default Firestore get may fall back to a cached snapshot while offline.
+  // The app's sync decisions must require a server-only read and leave local
+  // data untouched when the server cannot be reached.
+  const recompareBeforeOffline = findButton(statusBox.children[1], "重新比較雲端資料");
+  assert.ok(recompareBeforeOffline, "the authenticated session must expose explicit re-comparison");
+  await db.disableNetwork();
+  try {
+    await recompareBeforeOffline.click();
+    await delay(100);
+    assert.match(message.textContent, /讀取雲端失敗/,
+      "an offline server-only comparison must fail instead of trusting Firestore's cached copy");
+    assert.deepEqual(JSON.parse(storage.getItem("hd")), cloudC.hd,
+      "offline re-comparison must not replace local holdings with cached data");
+    assert.deepEqual(JSON.parse(storage.getItem("wl")), cloudC.wl,
+      "offline re-comparison must preserve the local watchlist");
+    assert.deepEqual(JSON.parse(storage.getItem("tg")), cloudC.tg,
+      "offline re-comparison must preserve local target/stop rules");
+  } finally {
+    await db.enableNetwork();
+  }
+
+  await findButton(statusBox.children[1], "重新比較雲端資料").click();
+  await delay(100);
+  assert.match(message.textContent, /資料一致/,
+    "a server-only comparison should recover after network connectivity returns");
+  assert.deepEqual(JSON.parse(storage.getItem("hd")), cloudC.hd,
+    "successful online re-comparison must retain the already-restored portfolio");
+
   // A newly created anonymous session must not upload pre-existing local
   // holdings to Firestore before the user explicitly links a Google account.
   await realAuth.signOut();
@@ -272,7 +300,7 @@ async function main() {
 
   await realAuth.signOut();
   await app.delete();
-  console.log("PASS: actual firebase-sync.js + Firebase Auth/Firestore Emulator (conflict UI, stale-write protection, explicit cloud choices, no anonymous auto-upload)");
+  console.log("PASS: actual firebase-sync.js + Firebase Auth/Firestore Emulator (server-only reads, offline cache rejection, conflict UI, stale-write protection, explicit cloud choices, no anonymous auto-upload)");
 }
 
 main().catch(error => {
