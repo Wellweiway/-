@@ -23,6 +23,14 @@
       parsed.getUTCDate() === day;
   }
 
+  function denseArray(values) {
+    if (!Array.isArray(values)) return false;
+    for (let index = 0; index < values.length; index += 1) {
+      if (!Object.prototype.hasOwnProperty.call(values, index)) return false;
+    }
+    return true;
+  }
+
   function validNumbers(values) {
     if (!Array.isArray(values)) return null;
     const numbers = [];
@@ -77,21 +85,25 @@
   // The daily series wins on duplicate dates, and missing/non-positive rows are skipped.
   function mergePricePoints(monthlyBars, seriesValues, dates) {
     const merged = new Map();
-    if (Array.isArray(monthlyBars)) {
-      monthlyBars.forEach(bar => {
-        if (!bar || !validDate(bar.data_date)) return;
+    const useMonthly = Array.isArray(monthlyBars) && denseArray(monthlyBars);
+    const useDaily = Array.isArray(seriesValues) && Array.isArray(dates) &&
+      seriesValues.length === dates.length &&
+      denseArray(seriesValues) && denseArray(dates);
+    if (useMonthly) {
+      for (const bar of monthlyBars) {
+        if (!bar || !validDate(bar.data_date)) continue;
         const value = finiteNumeric(bar.close);
-        if (value === null || value <= 0) return;
+        if (value === null || value <= 0) continue;
         merged.set(bar.data_date, { date: bar.data_date, v: value, source: "R2" });
-      });
+      }
     }
-    if (Array.isArray(seriesValues) && Array.isArray(dates) &&
-        seriesValues.length === dates.length) {
-      seriesValues.forEach((raw, index) => {
+    if (useDaily) {
+      for (let index = 0; index < seriesValues.length; index += 1) {
+        const raw = seriesValues[index];
         const date = dates[index], value = finiteNumeric(raw);
-        if (!validDate(date) || value === null || value <= 0) return;
+        if (!validDate(date) || value === null || value <= 0) continue;
         merged.set(date, { date, v: value, source: "daily" });
-      });
+      }
     }
     return Array.from(merged.values()).sort((a, b) => a.date.localeCompare(b.date));
   }
