@@ -47,6 +47,10 @@ assert.equal(Snapshot.shouldReplaceSnapshot(undatedWithoutFetchTime, recentUndat
 assert.equal(Snapshot.shouldReplaceSnapshot({ meta: {}, records: [] }, current), false,
   "unknown snapshot dates cannot replace a known dated snapshot");
 assert.equal(Snapshot.shouldReplaceSnapshot(current, null), true);
+const sparseRecords = new Array(1);
+assert.equal(Snapshot.shouldReplaceSnapshot({
+  meta: newerDate.meta, records: sparseRecords
+}, current), false, "a sparse public snapshot must not replace a valid current dataset");
 
 const seriesCurrent = {
   meta: { dates: ["2026-12-14", "2026-12-15"], fetched_at: "2026-12-15T08:00:00Z" },
@@ -71,6 +75,10 @@ assert.equal(Snapshot.validCloseMap({ "2330": [1400, "1450"] }, 2), false,
   "string close values must be rejected instead of silently coerced");
 assert.equal(Snapshot.validCloseMap({ "2330": [1400, 0] }, 2), false,
   "zero is not a valid observed closing price");
+const sparseCloses = [1400, 1450];
+delete sparseCloses[1];
+assert.equal(Snapshot.validCloseMap({ "2330": sparseCloses }, 2), false,
+  "sparse close arrays must not be treated as complete date-aligned series");
 assert.equal(Snapshot.shouldReplaceSeries({
   meta: { dates: ["2026-12-14", "2026-12-16"] },
   closes: { "2330": [1400] }
@@ -83,6 +91,14 @@ assert.equal(Snapshot.shouldReplaceSeries(seriesNewer, seriesCurrent), true);
 assert.equal(Snapshot.shouldReplaceSeries(seriesOlder, seriesCurrent), false,
   "a fallback series ending earlier must not replace the newer in-memory series");
 assert.equal(Snapshot.shouldReplaceSeries({ meta: { dates: [] }, closes: {} }, seriesCurrent), false);
+const sparseDateAxis = ["2026-12-14"];
+sparseDateAxis.length = 2;
+assert.equal(Snapshot.latestSeriesDate({
+  meta: { dates: sparseDateAxis }, closes: { "2330": [1400, 1450] }
+}), null, "a sparse date axis must not yield an apparently valid latest date");
+assert.equal(Snapshot.shouldReplaceSeries({
+  meta: { dates: sparseDateAxis }, closes: { "2330": [1400, 1450] }
+}, seriesCurrent), false, "sparse date axes must not replace valid cached history");
 assert.equal(Snapshot.shouldReplaceSeries(seriesNewer, null), true);
 
 const shorterSameEnd = {
