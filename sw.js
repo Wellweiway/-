@@ -35,6 +35,22 @@ function markAsCachedSnapshot(response, state) {
   });
 }
 
+async function safeCacheMatch(cache, key) {
+  try {
+    return { ok: true, response: await cache.match(key) };
+  } catch (error) {
+    return { ok: false, response: null };
+  }
+}
+
+async function safeGlobalCacheMatch(key) {
+  try {
+    return await caches.match(key);
+  } catch (error) {
+    return undefined;
+  }
+}
+
 async function cachedLegacyPublicSnapshot(key, publicCache) {
   try {
     const names = await caches.keys();
@@ -46,7 +62,9 @@ async function cachedLegacyPublicSnapshot(key, publicCache) {
       } catch (cacheError) {
         continue;
       }
-      const response = await legacyCache.match(key);
+      const cachedResult = await safeCacheMatch(legacyCache, key);
+      if (!cachedResult.ok) continue;
+      const response = cachedResult.response;
       if (!response || !response.ok) continue;
 
       // Reuse the preserved legacy copy when network or quota failure prevents
@@ -85,10 +103,10 @@ async function cachedPublicSnapshot(request) {
       });
     }
   }
-  const cached = await cache.match(key);
-  if (cached) {
+  const cachedResult = await safeCacheMatch(cache, key);
+  if (cachedResult.ok && cachedResult.response) {
     const offline = self.navigator && self.navigator.onLine === false;
-    return markAsCachedSnapshot(cached, offline ? "offline" : "cached");
+    return markAsCachedSnapshot(cachedResult.response, offline ? "offline" : "cached");
   }
 
   try {
@@ -145,13 +163,13 @@ async function networkFirst(request, cacheKey) {
       return response;
     }
     if (response.status >= 500) {
-      const cached = await cache.match(cacheKey);
-      if (cached) return cached;
+      const cachedResult = await safeCacheMatch(cache, cacheKey);
+      if (cachedResult.ok && cachedResult.response) return cachedResult.response;
     }
     return response;
   } catch (error) {
-    const cached = await cache.match(cacheKey);
-    if (cached) return cached;
+    const cachedResult = await safeCacheMatch(cache, cacheKey);
+    if (cachedResult.ok && cachedResult.response) return cachedResult.response;
     return new Response("App resource is not available offline.", {
       status: 503,
       headers: { "Content-Type": "text/plain; charset=utf-8" }
@@ -174,17 +192,35 @@ self.addEventListener("activate", event => {
 
     // Migrate public snapshots written by older workers before removing their
     // shell caches. A newer entry already in the dedicated public-data cache wins.
-    // If quota prevents a migration, retain that old cache so its only snapshot
-    // is not deleted; a later activation can retry the migration.
+    // Cache read failures must not be mistaken for cache misses: preserve the
+    // old cache and retry on a later activation instead of losing its snapshot.
     const retainShellCaches = new Set();
     for (const cacheName of existingCaches) {
       if (!cacheName.startsWith("taiwan-stock-app-shell-")) continue;
-      const oldCache = await caches.open(cacheName);
-      for (const request of await oldCache.keys()) {
+      let oldCache;
+      let oldRequests;
+      try {
+        oldCache = await caches.open(cacheName);
+        oldRequests = await oldCache.keys();
+      } catch (cacheError) {
+        retainShellCaches.add(cacheName);
+        continue;
+      }
+      for (const request of oldRequests) {
         const url = new URL(request.url);
         if (!isPublicSnapshot(url)) continue;
-        if (!await publicCache.match(url.href)) {
-          const response = await oldCache.match(request);
+        const currentResult = await safeCacheMatch(publicCache, url.href);
+        if (!currentResult.ok) {
+          retainShellCaches.add(cacheName);
+          continue;
+        }
+        if (!currentResult.response) {
+          const legacyResult = await safeCacheMatch(oldCache, request);
+          if (!legacyResult.ok) {
+            retainShellCaches.add(cacheName);
+            continue;
+          }
+          const response = legacyResult.response;
           if (response && response.ok) {
             try {
               await publicCache.put(url.href, response.clone());
@@ -194,7 +230,11 @@ self.addEventListener("activate", event => {
             }
           }
         }
-        await oldCache.delete(request);
+        try {
+          await oldCache.delete(request);
+        } catch (cacheError) {
+          retainShellCaches.add(cacheName);
+        }
       }
     }
 
@@ -222,7 +262,7 @@ self.addEventListener("fetch", event => {
   if (request.mode === "navigate") {
     event.respondWith(networkFirst(request, INDEX_URL)
       .then(response => response.status === 503
-        ? caches.match(ROOT_URL).then(root => root || response)
+        ? safeGlobalCacheMatch(ROOT_URL).then(root => root || response)
         : response));
     return;
   }
