@@ -104,13 +104,22 @@ function validHoldingRecord(item) {
     validStockCode(item.code) && positiveSafeInteger(item.sh) && finitePositive(item.avg);
 }
 
+function denseArrayEvery(values, predicate) {
+  if (!Array.isArray(values) || typeof predicate !== "function") return false;
+  for (let index = 0; index < values.length; index += 1) {
+    if (!Object.prototype.hasOwnProperty.call(values, index) ||
+        !predicate(values[index], index)) return false;
+  }
+  return true;
+}
+
 function isPortfolioStorageKey(key) {
   return key === "hd" || key === "wl" || key === "tg";
 }
 
 function validPortfolioStorageValue(key, value) {
-  if (key === "hd") return Array.isArray(value) && value.every(validHoldingRecord);
-  if (key === "wl") return Array.isArray(value) && value.every(validStockCode);
+  if (key === "hd") return denseArrayEvery(value, validHoldingRecord);
+  if (key === "wl") return denseArrayEvery(value, validStockCode);
   if (key === "tg") return validTargetMap(value);
   return true;
 }
@@ -206,8 +215,8 @@ function validTargetMap(targets) {
 
 function validSyncPayload(payload) {
   if (!payload || typeof payload !== "object" || Array.isArray(payload) ||
-      !Array.isArray(payload.hd) || !Array.isArray(payload.wl) ||
-      !payload.wl.every(validStockCode) || !payload.hd.every(item =>
+      !denseArrayEvery(payload.wl, validStockCode) ||
+      !denseArrayEvery(payload.hd, item =>
         validHoldingRecord(item) && typeof item.sh === "number" &&
         Number.isSafeInteger(item.sh) && typeof item.avg === "number")) {
     return false;
@@ -271,8 +280,8 @@ function validateAccountSwitchBackup(backup) {
 
 function validateBackup(backup) {
   return !!backup && typeof backup === "object" && !Array.isArray(backup) &&
-    backup.v === 1 && Array.isArray(backup.wl) && backup.wl.every(validStockCode) &&
-    Array.isArray(backup.hd) && backup.hd.every(validHoldingRecord) &&
+    backup.v === 1 && denseArrayEvery(backup.wl, validStockCode) &&
+    denseArrayEvery(backup.hd, validHoldingRecord) &&
     (backup.tg === undefined || validTargetMap(backup.tg)) &&
     (backup.syncConflictBackup === undefined || backup.syncConflictBackup === null ||
       validateConflictBackup(backup.syncConflictBackup)) &&
