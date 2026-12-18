@@ -765,8 +765,10 @@ function marketPulse(){
   box.innerHTML=indexHtml+breadthHtml+flowHtml;
 }
 
+const APP_LIST_STORAGE_SNAPSHOTS=Object.create(null);
 const LS={
  warnedCorruptKeys:new Set(),
+ rawSnapshots:Object.create(null),
  warnCorrupt(k){
   if(this.warnedCorruptKeys.has(k))return;
   this.warnedCorruptKeys.add(k);
@@ -776,6 +778,7 @@ const LS={
  get(k){
   try{
    const raw=localStorage.getItem(k);
+   this.rawSnapshots[k]=raw;
    if(raw===null)return[];
    const value=JSON.parse(raw);
    if(HoldingsManagement.isPortfolioStorageKey(k)&&!HoldingsManagement.validPortfolioStorageValue(k,value)){
@@ -783,25 +786,50 @@ const LS={
    }
    return value||[];
   }catch(error){
+   delete this.rawSnapshots[k];
    if(HoldingsManagement.isPortfolioStorageKey(k))this.warnCorrupt(k);
    return[];
   }
  },
  set(k,v){
   if(HoldingsManagement.isPortfolioStorageKey(k)){
-   const result=HoldingsManagement.writePortfolioStorageValue(localStorage,k,v);
+   const expectedRaw=Object.prototype.hasOwnProperty.call(this.rawSnapshots,k)?this.rawSnapshots[k]:undefined;
+   const result=HoldingsManagement.writePortfolioStorageValue(localStorage,k,v,expectedRaw);
    if(!result.ok){
     if(['portfolio/storage-read-failed','portfolio/existing-json-invalid','portfolio/existing-value-invalid'].includes(result.code)){
      this.warnCorrupt(k);
     }else if(result.code==='portfolio/invalid-new-value'){
      alert('要儲存的持股／自選／目標價資料格式不正確，已取消寫入。');
+    }else if(result.code==='portfolio/concurrent-change'){
+     alert('偵測到其他分頁已更新這筆資料，為避免覆蓋新內容，這次操作已取消。請重新整理後再試。');
     }else{
      alert('這個瀏覽器無法儲存資料(可能是無痕模式或儲存空間不足)');
     }
     return false;
    }
+   this.rawSnapshots[k]=JSON.stringify(v);
    try{window.dispatchEvent(new Event('app-local-sync-data-changed'))}
    catch(eventError){console.warn('雲端同步狀態未能即時更新',eventError)}
+   return true;
+  }
+  if(k==='pa'||k==='sc'){
+   const validator=k==='pa'?PriceAlerts.validateAlerts:StockScreener.validatePresets;
+   const expectedRaw=Object.prototype.hasOwnProperty.call(APP_LIST_STORAGE_SNAPSHOTS,k)
+    ?APP_LIST_STORAGE_SNAPSHOTS[k]:undefined;
+   const result=HoldingsManagement.writeValidatedListStorageValue(localStorage,k,v,validator,expectedRaw);
+   if(!result.ok){
+    if(result.code==='list/concurrent-change'){
+     alert('偵測到其他分頁已更新提醒或選股條件，為避免覆蓋新內容，這次操作已取消。請重新讀取後再試。');
+    }else if(['list/storage-read-failed','list/existing-json-invalid','list/existing-value-invalid'].includes(result.code)){
+     alert('本機提醒／選股條件資料異常，原始資料已保留，沒有覆蓋。請先匯出或修復資料。');
+    }else if(result.code==='list/invalid-new-value'){
+     alert('要儲存的提醒／選股條件格式不正確，已取消寫入。');
+    }else{
+     alert('這個瀏覽器無法儲存資料(可能是無痕模式或儲存空間不足)');
+    }
+    return false;
+   }
+   APP_LIST_STORAGE_SNAPSHOTS[k]=JSON.stringify(v);
    return true;
   }
   try{localStorage.setItem(k,JSON.stringify(v));return true}
@@ -810,11 +838,13 @@ const LS={
  obj(k){
   try{
    const raw=localStorage.getItem(k);
+   this.rawSnapshots[k]=raw;
    if(raw===null)return{};
    const v=JSON.parse(raw);
    if(k==='tg'&&!HoldingsManagement.validPortfolioStorageValue('tg',v)){this.warnCorrupt(k);return{}}
    return v&&typeof v==='object'&&!Array.isArray(v)?v:{};
   }catch(error){
+   delete this.rawSnapshots[k];
    if(k==='tg')this.warnCorrupt(k);
    return{};
   }
@@ -823,11 +853,13 @@ const LS={
 function readAppListStorage(key,validator){
  try{
   const raw=localStorage.getItem(key);
+  APP_LIST_STORAGE_SNAPSHOTS[key]=raw;
   if(raw===null)return{ok:true,value:[]};
   const value=JSON.parse(raw);
   if(!validator(value))return{ok:false,value:null,reason:'本機資料格式不符合預期，為避免遺失沒有自動清除或覆蓋。'};
   return{ok:true,value};
  }catch(error){
+  delete APP_LIST_STORAGE_SNAPSHOTS[key];
   return{ok:false,value:null,reason:'本機資料無法解析，為避免遺失沒有自動清除或覆蓋。'};
  }
 }
