@@ -39,7 +39,8 @@ def main() -> None:
     assert "firebase-sync.js" not in worker
     assert "localStorage" not in worker
     app_html = (ROOT / "index.html").read_text(encoding="utf-8")
-    assert "navigator.serviceWorker.register('./sw.js'" in app_html
+    assert '<script src="pwa-update.js"></script>' in app_html
+    assert 'type: "SKIP_WAITING"' in (ROOT / "pwa-update.js").read_text(encoding="utf-8")
     workflow = (ROOT / ".github" / "workflows" / "safe-hosting-preview.yml").read_text(encoding="utf-8")
     assert "vars.FIREBASE_PREVIEW_PROJECT_ID" in workflow
     assert "secrets.FIREBASE_PREVIEW_SERVICE_ACCOUNT" in workflow
@@ -85,6 +86,7 @@ def main() -> None:
 <script src="portfolio-data-status.js"></script>
 <script src="public-data-snapshot.js"></script>
 <script src="holdings-image-import.js"></script>
+<script src="pwa-update.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
@@ -109,6 +111,7 @@ def main() -> None:
             "stock-screener.js",
             "industry-heatmap.js",
             "sw.js",
+            "pwa-update.js",
             "icon-180.png",
             "icon-192.png",
             "icon-512.png",
@@ -137,6 +140,7 @@ def main() -> None:
 
         preview_html = (output / "index.html").read_text(encoding="utf-8")
         assert (output / "sw.js").is_file()
+        assert (output / "pwa-update.js").is_file()
         assert (output / "numeric-values.js").is_file()
         assert PREVIEW_GUIDANCE in preview_html
         assert "safePreviewBanner" in preview_html
