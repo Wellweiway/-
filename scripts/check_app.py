@@ -239,12 +239,19 @@ def check_inline_javascript() -> None:
         if required not in holdings_management:
             fail("Nested backup validation is missing: " + required)
     sync = (ROOT / "firebase-sync.js").read_text(encoding="utf-8")
+    if re.search(r"\\.get\\(\\s*\\)", sync):
+        fail("Default Firestore document get() can fall back to stale cache; sync decisions must use source=server")
     for required in ("def fetch_twse_t86(fetch, fetch_date)", "TWSE T86 最近 8 個日曆日", "filt=False, min_rows=300"):
         if required not in (ROOT / "scripts" / "fetch_daily.py").read_text(encoding="utf-8"):
             fail(f"Expected official institutional-flow ingestion marker is missing: {required}")
     for required in ("function showConflict(local, cloud, user, version)", "function removeAuthStateObserver()", "function currentObservedUser()", "let authObserverUnsubscribe = null", "let authObserverVersion = 0", "let authObserverHealthy = false", "if (!user || !authObserverHealthy)", "function inspectCloudAfterWriteError(user, version, expectedLocal)", "function ensureServerSnapshot(snapshot)", "metadata.fromCache === false", "metadata.hasPendingWrites === false", "ref.get({ source: \"server\" })", "doc(\"appData\").get({ source: \"server\" })", "window.addEventListener(\"offline\"", "// Invalidate in-flight reads and transaction retries.", "sessionVersion += 1;", "window.addEventListener(\"online\"", "不會自動重送", "function sessionIsCurrent(user, version)", "authObserverHealthy && typeof authObserverUnsubscribe === \"function\"", "observerVersionAtStart !== authObserverVersion", "sessionVersionAtStart !== sessionVersion", "async function activateUser(user, force)", "function ensureCurrentSession(user, version)", "localSnapshotMatches(currentLocal)", "sync/local-changed", "window.addEventListener(\"storage\"", "window.addEventListener(\"app-local-sync-data-changed\"", "reconcileAfterLocalChange(user, version)", "auth.currentUser.uid !== result.user.uid", "const BACKUP_KEY", "const ACCOUNT_BACKUP_KEY", "saveConflictBackup(local, cloud)", "saveAccountSwitchBackup(user)", "current.linkWithPopup(provider)", "auth.signInWithCredential(credential)", "waitForRestoredUser()", "auth.setPersistence(firebase.auth.Auth.Persistence.LOCAL)", "Number.isSafeInteger(item.sh)", "takeProfit > stopLoss", "const MAX_SYNC_PAYLOAD_BYTES = 700 * 1024", "function utf8ByteLength(value)", "assertSyncPayloadWithinLimit(payload)", "sync/payload-too-large", "if (user.isAnonymous)", "匿名帳號尚無雲端備份", "ready = false"):
         if required not in sync:
             fail(f"Expected sync-safety marker is missing: {required}")
+    emulator_sync = (ROOT / "tests" / "test_firebase_sync_emulator.js").read_text(encoding="utf-8")
+    for required in ("disableNetwork()", "enableNetwork()", "offline server-only comparison must fail", "source: \"server\""):
+        if required not in emulator_sync:
+            fail("Real Firebase Emulator offline-cache regression test is missing: " + required)
+    print("PASS: real Firestore Emulator rejects cached data during offline sync decisions")
     worker = (ROOT / "sw.js").read_text(encoding="utf-8")
     for required in ("taiwan-stock-app-shell-v6", "quota exhaustion", "Cache Storage is optional", "cachedLegacyPublicSnapshot", "async function safeCacheMatch(cache, key)", "async function safeGlobalCacheMatch(key)", "retainShellCaches", "response.type !== \"opaque\"", "./price-alerts.js", "./stock-screener.js", "./industry-heatmap.js"):
         if required not in worker:
