@@ -94,14 +94,22 @@ async function cachedPublicSnapshot(request) {
   } catch (cacheError) {
     // Cache Storage is optional. A disabled or unavailable cache must never
     // prevent a direct network request from supplying current public data.
+    let response;
     try {
-      return await fetch(request);
+      response = await fetch(request);
     } catch (networkError) {
+      const legacy = await cachedLegacyPublicSnapshot(key, null);
+      if (legacy) return legacy;
       return new Response("No cached public market snapshot is available.", {
         status: 503,
         headers: { "Content-Type": "text/plain; charset=utf-8" }
       });
     }
+    if (response.status >= 500) {
+      const legacy = await cachedLegacyPublicSnapshot(key, null);
+      if (legacy) return legacy;
+    }
+    return response;
   }
   const cachedResult = await safeCacheMatch(cache, key);
   if (cachedResult.ok && cachedResult.response) {
@@ -146,6 +154,8 @@ async function networkFirst(request, cacheKey) {
     try {
       return await fetch(request);
     } catch (networkError) {
+      const cached = await safeGlobalCacheMatch(cacheKey);
+      if (cached) return cached;
       return new Response("App resource is not available offline.", {
         status: 503,
         headers: { "Content-Type": "text/plain; charset=utf-8" }
@@ -165,11 +175,15 @@ async function networkFirst(request, cacheKey) {
     if (response.status >= 500) {
       const cachedResult = await safeCacheMatch(cache, cacheKey);
       if (cachedResult.ok && cachedResult.response) return cachedResult.response;
+      const globalCached = await safeGlobalCacheMatch(cacheKey);
+      if (globalCached) return globalCached;
     }
     return response;
   } catch (error) {
     const cachedResult = await safeCacheMatch(cache, cacheKey);
     if (cachedResult.ok && cachedResult.response) return cachedResult.response;
+    const globalCached = await safeGlobalCacheMatch(cacheKey);
+    if (globalCached) return globalCached;
     return new Response("App resource is not available offline.", {
       status: 503,
       headers: { "Content-Type": "text/plain; charset=utf-8" }
