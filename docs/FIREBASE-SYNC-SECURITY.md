@@ -47,4 +47,4 @@ Client-side deletion of `appData` is denied. The app has no cloud-delete feature
 
 ## Verification
 
-The Firebase Emulator workflow uses the same `firestore.rules` file. Tests cover own-account access, cross-account denial, malformed payload rejection, unsupported document IDs, client-delete denial, concurrent cloud modification, and the actual browser sync module.
+The Firebase Emulator workflow uses the same `firestore.rules` file. Tests cover own-account access, cross-account denial, unauthenticated reads and writes, malformed and extra-field payload rejection, server-timestamp enforcement, unsupported document IDs, the 5,000-entry caps for holdings / watchlist / target-stop maps, client-delete denial, concurrent cloud modification, offline cache rejection, and the actual browser sync module.
