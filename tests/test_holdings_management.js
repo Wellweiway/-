@@ -117,6 +117,16 @@ assert.deepEqual(unreadablePortfolioStorage.values.get("hd"), JSON.stringify(cor
   "storage read failures must block the write and retain the prior bytes");
 
 
+const failedCoreWriteStorage = new FakeStorage({ hd: JSON.stringify(coreWriteRecord) });
+failedCoreWriteStorage.setItem = () => { throw new Error("simulated quota exhaustion"); };
+const failedCoreWrite = HoldingsManagement.writePortfolioStorageValue(
+  failedCoreWriteStorage, "hd", [{ code: "2330", sh: 400, avg: 940 }]
+);
+assert.equal(failedCoreWrite.ok, false);
+assert.equal(failedCoreWrite.code, "portfolio/storage-write-failed");
+assert.equal(failedCoreWriteStorage.values.get("hd"), JSON.stringify(coreWriteRecord),
+  "a failed single-key core write must preserve the previous serialized value");
+
 const freshCoreStorage = new FakeStorage({ hd: JSON.stringify(coreWriteRecord) });
 const expectedCoreRaw = freshCoreStorage.getItem("hd");
 freshCoreStorage.setItem("hd", JSON.stringify([{ code: "2330", sh: 150, avg: 910 }]));
@@ -201,6 +211,17 @@ const invalidListWrite = HoldingsManagement.writeValidatedListStorageValue(
 );
 assert.equal(invalidListWrite.ok, false);
 assert.equal(invalidListWrite.code, "list/invalid-new-value");
+
+const failedListWriteStorage = new FakeStorage({ pa: JSON.stringify(["pa_existing"]) });
+failedListWriteStorage.setItem = () => { throw new Error("simulated quota exhaustion"); };
+const failedListWrite = HoldingsManagement.writeValidatedListStorageValue(
+  failedListWriteStorage, "pa", ["pa_existing", "pa_new"], validList,
+  JSON.stringify(["pa_existing"])
+);
+assert.equal(failedListWrite.ok, false);
+assert.equal(failedListWrite.code, "list/storage-write-failed");
+assert.equal(failedListWriteStorage.values.get("pa"), JSON.stringify(["pa_existing"]),
+  "a failed single-key list write must preserve the previous serialized value");
 
 const concurrentListStorage = new FakeStorage({ sc: JSON.stringify(["old"]) });
 const expectedListSnapshot = concurrentListStorage.getItem("sc");
