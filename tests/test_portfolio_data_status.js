@@ -31,6 +31,12 @@ assert.equal(PortfolioDataStatus.compareDates(["2026-12-16", null]), "unknown",
   "an unknown holding date must not be called consistent");
 assert.equal(PortfolioDataStatus.compareDates(["2026-02-30", "2026-02-30"]), "unknown");
 assert.equal(PortfolioDataStatus.compareDates([]), "unknown");
+assert.equal(PortfolioDataStatus.compareDates(new Array(1)), "unknown",
+  "sparse date arrays must not be called consistent");
+const sparseDates = ["2026-12-16"];
+sparseDates.length = 2;
+assert.equal(PortfolioDataStatus.compareDates(sparseDates), "unknown",
+  "a missing date slot must not be skipped during cross-market date checks");
 const taiwanMidnight = Date.parse("2026-12-15T16:00:00Z"); // 2026-12-16 00:00 in Taiwan
 assert.equal(PortfolioDataStatus.classifyDate("2026-12-10", taiwanMidnight, 5), "stale",
   "six Taiwan calendar days old must be stale at Taiwan midnight");
