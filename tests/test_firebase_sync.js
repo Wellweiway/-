@@ -1724,6 +1724,67 @@ async function testOfflineAndOnlineEventsRequireExplicitRecomparison() {
     "online recovery must require an explicit comparison and never auto-write");
 }
 
+async function testOfflineInvalidatesPendingTransactionRetry() {
+  const local = {
+    hd: [{ code: "2330", sh: 10, avg: 900 }],
+    wl: ["2317"],
+    tg: { "2330": { t: 1000, s: 900 } }
+  };
+  const cloud = {
+    hd: [{ code: "2330", sh: 20, avg: 800 }],
+    wl: ["2454"],
+    tg: { "2330": { t: 1100, s: 950 } }
+  };
+  const user = { uid: "google-user", isAnonymous: false };
+  let releaseTransaction;
+  let transactionStarted;
+  const started = new Promise(resolve => { transactionStarted = resolve; });
+  const pausedTransaction = new Promise(resolve => { releaseTransaction = resolve; });
+  const h = makeHarness({
+    local,
+    cloudByUid: { "google-user": cloud },
+    initialUser: user,
+    beforeTransaction() {
+      transactionStarted();
+      return pausedTransaction;
+    }
+  });
+  await h.ready();
+
+  const keepLocal = h.findButton(h.message, "保留本機並更新雲端");
+  assert.ok(keepLocal);
+  const pendingWrite = keepLocal.click();
+  await started;
+
+  // A network loss invalidates the captured session generation before the
+  // Firestore transaction callback can run or retry.
+  h.emitOffline();
+  releaseTransaction();
+  await pendingWrite;
+
+  assert.equal(h.writes.length, 0,
+    "a transaction waiting during network loss must abort before writing");
+  assert.deepEqual(h.cloud.get("google-user"), cloud,
+    "offline invalidation must preserve the latest cloud snapshot");
+  assert.deepEqual(JSON.parse(h.storage.getItem("hd")), local.hd,
+    "offline invalidation must preserve local holdings");
+  assert.match(h.message.textContent, /目前同步工作已失效/,
+    "the offline state should explain that the in-flight operation was cancelled");
+
+  h.emitOnline();
+  assert.match(h.message.textContent, /網路已恢復；尚未執行同步/,
+    "reconnecting must require a fresh user action");
+  assert.equal(h.writes.length, 0,
+    "reconnection must not resume the invalidated transaction");
+  const recompare = h.findButton(h.authArea, "重新比較雲端資料");
+  assert.ok(recompare);
+  await recompare.click();
+  assert.match(h.message.textContent, /本機與雲端資料不同/,
+    "a manual comparison after reconnect must show the still-existing conflict");
+  assert.equal(h.writes.length, 0);
+  assert.deepEqual(h.cloud.get("google-user"), cloud);
+}
+
 async function testFirebaseSyncRejectsUnsafeShareCounts() {
   const local = {
     hd: [{ code: "2330", sh: 10, avg: 900 }],
@@ -1837,6 +1898,7 @@ async function testFirebaseSyncRejectsUnsafeLocalShareCounts() {
   await testCommittedTransactionWithLostAcknowledgementIsVerifiedReadOnly();
   await testAmbiguousWriteFailureKeepsBothCopiesAndOffersExplicitRetry();
   await testOfflineAndOnlineEventsRequireExplicitRecomparison();
+  await testOfflineInvalidatesPendingTransactionRetry();
   await testUnicodePayloadUnderGuardStillSyncs();
   await testFirebaseSyncRejectsUnsafeShareCounts();
   await testFirebaseSyncRejectsInvertedTargetAndStop();
