@@ -122,11 +122,47 @@ async function main() {
     extraField: "not-allowed"
   }), /permission|PERMISSION_DENIED/i,
   "Firestore rules must reject unrecognized top-level fields");
+
+  await assert.rejects(() => ref.set({
+    payload: { ...NEWER, unrecognized: "not-allowed" },
+    updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+  }), /permission|PERMISSION_DENIED/i,
+  "Firestore rules must reject unrecognized fields inside the payload");
+
+  const tooManyHoldings = Array.from({ length: 5001 }, () => ({
+    code: "2330", sh: 1, avg: 1
+  }));
+  await assert.rejects(() => ref.set({
+    payload: { hd: tooManyHoldings, wl: [], tg: {} },
+    updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+  }), /permission|PERMISSION_DENIED/i,
+  "Firestore rules must reject more than 5,000 holdings");
+
+  const tooManyWatchlistItems = Array.from({ length: 5001 }, () => "2330");
+  await assert.rejects(() => ref.set({
+    payload: { hd: [], wl: tooManyWatchlistItems, tg: {} },
+    updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+  }), /permission|PERMISSION_DENIED/i,
+  "Firestore rules must reject more than 5,000 watchlist entries");
+
+  const tooManyTargets = Object.fromEntries(
+    Array.from({ length: 5001 }, (_, index) => ["stock" + index, { t: 2, s: 1 }])
+  );
+  await assert.rejects(() => ref.set({
+    payload: { hd: [], wl: [], tg: tooManyTargets },
+    updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+  }), /permission|PERMISSION_DENIED/i,
+  "Firestore rules must reject more than 5,000 target/stop entries");
   await assert.rejects(() => ref.set({
     payload: NEWER,
     updatedAt: new Date()
   }), /permission|PERMISSION_DENIED/i,
   "Firestore rules must require a server-generated update timestamp");
+
+  // Failed writes must not disturb the only valid cloud backup.
+  snapshot = await ref.get();
+  assert.deepEqual(snapshot.data().payload, NEWER,
+    "every rejected malformed / oversized write must preserve the existing cloud backup");
   await assert.rejects(() => unexpectedRef.set({
     payload: LOCAL,
     updatedAt: firebase.firestore.FieldValue.serverTimestamp()
@@ -151,8 +187,18 @@ async function main() {
   "a different UID must not write into another user's appData document");
 
   await auth.signOut();
+  await assert.rejects(() => ref.get(), /permission|PERMISSION_DENIED/i,
+    "an unauthenticated client must not read the user's cloud backup");
+  await assert.rejects(() => ref.set({
+    payload: LOCAL,
+    updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+  }), /permission|PERMISSION_DENIED/i,
+  "an unauthenticated client must not create or modify a cloud backup");
+  snapshot = await ref.get().catch(() => null);
+  assert.equal(snapshot, null,
+    "a signed-out client must not recover access through a cached auth identity");
   await app.delete();
-  console.log("PASS: Firebase Auth + Firestore Emulator (first create, concurrent update abort, stale snapshot detection, per-user access rules)");
+  console.log("PASS: Firebase Auth + Firestore Emulator (first create, concurrent update abort, schema and 5,000-entry limits, unauthenticated / per-user access rules)");
 }
 
 main().catch(error => {
