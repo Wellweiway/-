@@ -79,7 +79,7 @@ def check_inline_javascript() -> None:
             result = subprocess.run(["node", "--check", str(path)], capture_output=True, text=True)
             if result.returncode:
                 fail(f"Inline JavaScript block {i} has a syntax error:\\n{result.stderr}")
-    for script in ("numeric-values.js", "costs.js", "research-scoring.js", "technical-indicators.js", "r2-history.js", "holdings-risk.js", "portfolio-data-status.js", "public-data-snapshot.js", "market-overview.js", "holdings-image-import.js", "holdings-management.js", "price-alerts.js", "stock-screener.js", "industry-heatmap.js", "firebase-sync.js", "firebase-config.js", "sw.js"):
+    for script in ("numeric-values.js", "costs.js", "research-scoring.js", "technical-indicators.js", "r2-history.js", "holdings-risk.js", "portfolio-data-status.js", "public-data-snapshot.js", "market-overview.js", "holdings-image-import.js", "holdings-management.js", "price-alerts.js", "stock-screener.js", "industry-heatmap.js", "firebase-sync.js", "firebase-config.js", "sw.js", "pwa-update.js"):
         result = subprocess.run(["node", "--check", str(ROOT / script)], capture_output=True, text=True)
         if result.returncode:
             fail(f"{script} has a syntax error:\\n" + result.stderr)
@@ -126,6 +126,10 @@ def check_inline_javascript() -> None:
     result = subprocess.run(["node", str(ROOT / "tests" / "test_service_worker.js")], capture_output=True, text=True)
     if result.returncode:
         fail("Service Worker offline/cache tests failed:\\n" + result.stderr + result.stdout)
+    print(result.stdout.strip())
+    result = subprocess.run(["node", str(ROOT / "tests" / "test_pwa_update.js")], capture_output=True, text=True)
+    if result.returncode:
+        fail("PWA update lifecycle tests failed:\\n" + result.stderr + result.stdout)
     print(result.stdout.strip())
     result = subprocess.run(["node", str(ROOT / "tests" / "test_public_data_snapshot.js")], capture_output=True, text=True)
     if result.returncode:
