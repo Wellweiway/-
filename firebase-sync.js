@@ -205,7 +205,7 @@
     try {
       const ref = db.collection("users").doc(user.uid)
         .collection("private").doc("appData");
-      const snapshot = await ref.get();
+      const snapshot = await ref.get({ source: "server" });
       ensureCurrentSession(user, version);
       const latestLocal = readLocal();
       if (!samePayload(latestLocal, expectedLocal)) {
@@ -454,7 +454,7 @@
       if (!sessionIsCurrent(user, version)) return;
       try {
         const latest = await db.collection("users").doc(user.uid)
-          .collection("private").doc("appData").get();
+          .collection("private").doc("appData").get({ source: "server" });
         ensureCurrentSession(user, version);
         const latestPayload = latest.exists ? latest.data().payload : null;
         if (!latest.exists || !valid(latestPayload) || !samePayload(latestPayload, cloud)) {
@@ -512,7 +512,7 @@
     ready = false;
     const ref = db.collection("users").doc(uid)
       .collection("private").doc("appData");
-    const snapshot = await ref.get();
+    const snapshot = await ref.get({ source: "server" });
     ensureCurrentSession(user, version);
     const local = readLocal();
 
