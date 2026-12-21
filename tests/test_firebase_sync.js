@@ -44,7 +44,7 @@ class FakeStorage {
 const clone = value => JSON.parse(JSON.stringify(value));
 const delay = () => new Promise(resolve => setTimeout(resolve, 0));
 
-function makeHarness({ local, cloudByUid, cachedCloudByUid, serverReadMetadata, cloudUpdatedAtByUid, initialUser, initialObserverError, googleUser, linkError, beforeTransaction, afterTransaction, beforeRead, beforeLink, failStorageKey } = {}) {
+function makeHarness({ local, cloudByUid, cachedCloudByUid, serverReadMetadata, cloudUpdatedAtByUid, initialUser, initialObserverError, googleUser, linkError, signOutError, confirmResult, beforeTransaction, afterTransaction, beforeRead, beforeLink, failStorageKey } = {}) {
   const elements = [];
   const header = new FakeElement("header");
   const storage = new FakeStorage({
@@ -65,6 +65,7 @@ function makeHarness({ local, cloudByUid, cachedCloudByUid, serverReadMetadata, 
   const writes = [];
   const reads = [];
   const prompts = [];
+  const popupCalls = [];
   let currentUser = initialUser;
   let initialObserverErrorDelivered = false;
   const authListeners = new Set();
@@ -107,13 +108,15 @@ function makeHarness({ local, cloudByUid, cachedCloudByUid, serverReadMetadata, 
       emitAuthState(initialUser);
       return { user: initialUser };
     },
-    async signInWithPopup(_provider) {
+    async signInWithPopup(provider) {
+      popupCalls.push(provider);
       if (!googleUser) throw new Error("No fake Google account configured");
       currentUser = googleUser;
       emitAuthState(googleUser);
       return { user: googleUser };
     },
     async signOut() {
+      if (signOutError) throw signOutError;
       emitAuthState(null);
     }
   };
@@ -243,7 +246,7 @@ function makeHarness({ local, cloudByUid, cachedCloudByUid, serverReadMetadata, 
     Storage: FakeStorage,
     localStorage: storage,
     navigator: navigatorObject,
-    confirm(message) { prompts.push(message); return true; },
+    confirm(message) { prompts.push(message); return confirmResult !== false; },
     setTimeout,
     clearTimeout,
     console: { error() {}, log() {} },
@@ -270,7 +273,7 @@ function makeHarness({ local, cloudByUid, cachedCloudByUid, serverReadMetadata, 
   }
 
   return {
-    storage, cloud, writes, reads, prompts, message, authArea, findButton, emitAuthState, emitAuthError,
+    storage, cloud, writes, reads, prompts, popupCalls, message, authArea, findButton, emitAuthState, emitAuthError,
     authObserverCount() { return authListeners.size + authErrorListeners.size; },
     emitStorageEvent(key) {
       for (const callback of windowListeners.storage || []) {
@@ -373,6 +376,83 @@ async function testSwitchToEmptyGoogleAccountBacksUpBeforeFirstCloudWrite() {
   const backup = JSON.parse(h.storage.getItem("stockAppState.preGoogleLoginBackup.v1"));
   assert.equal(backup.previousUid, "old-google-user");
   assert.deepEqual(backup.local, local);
+}
+
+
+async function testGoogleSignOutCancellationAndFailureAreSafe() {
+  const local = {
+    hd: [{ code: "2330", sh: 12, avg: 880 }],
+    wl: ["2317"],
+    tg: { "2330": { t: 1050, s: 900 } }
+  };
+  const user = { uid: "google-user", isAnonymous: false, email: "test@example.com" };
+
+  const cancelled = makeHarness({
+    local,
+    cloudByUid: { "google-user": local },
+    initialUser: user,
+    confirmResult: false
+  });
+  await cancelled.ready();
+  await cancelled.findButton(cancelled.authArea, "登出 Google 帳號（保留本機資料）").click();
+  await cancelled.ready();
+  assert.equal(cancelled.prompts.length, 1);
+  assert.ok(cancelled.findButton(cancelled.authArea, "登出 Google 帳號（保留本機資料）"),
+    "cancelling the confirmation must keep the current Google session active");
+  assert.ok(cancelled.findButton(cancelled.authArea, "重新比較雲端資料"));
+  assert.deepEqual(cancelled.cloud.get("google-user"), local);
+  assert.deepEqual(JSON.parse(cancelled.storage.getItem("hd")), local.hd);
+  assert.equal(cancelled.writes.length, 0);
+
+  const failure = Object.assign(new Error("simulated sign-out failure"), {
+    code: "auth/network-request-failed"
+  });
+  const failed = makeHarness({
+    local,
+    cloudByUid: { "google-user": local },
+    initialUser: user,
+    signOutError: failure
+  });
+  await failed.ready();
+  await failed.findButton(failed.authArea, "登出 Google 帳號（保留本機資料）").click();
+  await failed.ready();
+  assert.match(failed.message.textContent, /Google 帳號登出失敗/);
+  assert.match(failed.message.textContent, /網路連線中斷/);
+  assert.ok(failed.findButton(failed.authArea, "登出 Google 帳號（保留本機資料）"),
+    "a failed sign-out must restore the controls for the still-active account");
+  assert.ok(failed.findButton(failed.authArea, "重新比較雲端資料"));
+  assert.deepEqual(failed.cloud.get("google-user"), local);
+  assert.deepEqual(JSON.parse(failed.storage.getItem("hd")), local.hd);
+  assert.equal(failed.writes.length, 0);
+}
+
+async function testGoogleAccountSwitchStopsWhenPreSwitchBackupFails() {
+  const local = {
+    hd: [{ code: "2330", sh: 8, avg: 920 }],
+    wl: ["2317"],
+    tg: {}
+  };
+  const oldUser = { uid: "old-google-user", isAnonymous: false };
+  const newUser = { uid: "new-google-user", isAnonymous: false };
+  const h = makeHarness({
+    local,
+    cloudByUid: { "old-google-user": local },
+    initialUser: oldUser,
+    googleUser: newUser,
+    failStorageKey: "stockAppState.preGoogleLoginBackup.v1"
+  });
+  await h.ready();
+  await h.findButton(h.authArea, "切換 Google 帳號").click();
+  await h.ready();
+
+  assert.match(h.message.textContent, /無法保存切換前的本機快照；已取消切換/);
+  assert.equal(h.popupCalls.length, 0,
+    "the Google account chooser must not open until the local pre-switch snapshot is saved");
+  assert.equal(h.writes.length, 0);
+  assert.deepEqual(h.cloud.get("old-google-user"), local);
+  assert.equal(h.cloud.has("new-google-user"), false);
+  assert.ok(h.findButton(h.authArea, "切換 Google 帳號"),
+    "the current account remains active when a pre-switch backup cannot be saved");
 }
 
 async function testConflictUiSummarizesBothCopiesAndCloudTimestamp() {
@@ -2176,6 +2256,8 @@ async function testFirebaseSyncRejectsUnsafeLocalShareCounts() {
 }
 
 (async () => {
+  await testGoogleSignOutCancellationAndFailureAreSafe();
+  await testGoogleAccountSwitchStopsWhenPreSwitchBackupFails();
   await testSwitchGoogleAccountBacksUpAndComparesExistingCloud();
   await testSwitchToEmptyGoogleAccountBacksUpBeforeFirstCloudWrite();
   await testConflictUiSummarizesBothCopiesAndCloudTimestamp();
@@ -2234,7 +2316,7 @@ async function testFirebaseSyncRejectsUnsafeLocalShareCounts() {
   assert.match(source, /auth\.setPersistence\(firebase\.auth\.Auth\.Persistence\.LOCAL\)/);
   assert.match(html, /stockAppState\.preGoogleLoginBackup\.v1/);
 
-  console.log("PASS: Firebase sync behavior (confirmed Google account switching, pre-switch backup, conflict summaries and cloud timestamps, explicit safe sign-out, offline-disabled comparison, Auth observer recovery, server-only reads, strict payload validation and atomic restore)");
+  console.log("PASS: Firebase sync behavior (Google account switch and backup-failure guards, sign-out cancel/failure/success, conflict summaries and cloud timestamps, offline-disabled comparison, Auth observer recovery, server-only reads, strict payload validation and atomic restore)");
 })().catch(error => {
   console.error(error);
   process.exitCode = 1;
