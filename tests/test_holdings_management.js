@@ -299,6 +299,66 @@ assert.equal(failedRestore.rollbackFailed, false);
 assert.deepEqual(Object.fromEntries(failingStorage.values), oldState,
   "a failed multi-key restore must leave all original keys untouched");
 
+// Another tab can update a later key after the initial snapshot read.
+// The restore must detect that update before writing the key.
+const interleavedLaterKeyStorage = new FakeStorage(oldState);
+const interleavedSetItem = interleavedLaterKeyStorage.setItem.bind(interleavedLaterKeyStorage);
+let changedLaterKey = false;
+interleavedLaterKeyStorage.setItem = (key, value) => {
+  interleavedSetItem(key, value);
+  if (key === "hd" && !changedLaterKey) {
+    changedLaterKey = true;
+    interleavedLaterKeyStorage.values.set("wl", JSON.stringify(["2603"]));
+  }
+};
+const interleavedLaterKeyResult = writeStorageAtomically(
+  interleavedLaterKeyStorage, nextState, {
+    hd: oldState.hd, wl: oldState.wl, tg: oldState.tg
+  }
+);
+assert.equal(interleavedLaterKeyResult.ok, false);
+assert.equal(interleavedLaterKeyResult.concurrentChange, true);
+assert.equal(interleavedLaterKeyResult.rollbackFailed, false);
+assert.equal(interleavedLaterKeyStorage.getItem("hd"), oldState.hd);
+assert.deepEqual(JSON.parse(interleavedLaterKeyStorage.getItem("wl")), ["2603"],
+  "a later key changed by another tab must not be overwritten");
+
+// If a tab edits a key already written by the restore, rollback must preserve
+// that newer edit rather than writing the older pre-restore snapshot over it.
+const interleavedWrittenKeyStorage = new FakeStorage(oldState);
+const interleavedWrittenSet = interleavedWrittenKeyStorage.setItem.bind(interleavedWrittenKeyStorage);
+let changedWrittenKey = false;
+interleavedWrittenKeyStorage.setItem = (key, value) => {
+  interleavedWrittenSet(key, value);
+  if (key === "hd" && !changedWrittenKey) {
+    changedWrittenKey = true;
+    interleavedWrittenKeyStorage.values.set(
+      "hd", JSON.stringify([{ code: "2330", sh: 350, avg: 920 }])
+    );
+  }
+  if (key === "wl") throw new Error("simulated later write failure");
+};
+const interleavedWrittenKeyResult = writeStorageAtomically(
+  interleavedWrittenKeyStorage, nextState
+);
+assert.equal(interleavedWrittenKeyResult.ok, false);
+assert.equal(interleavedWrittenKeyResult.concurrentChange, true);
+assert.equal(interleavedWrittenKeyResult.rollbackFailed, false);
+assert.deepEqual(JSON.parse(interleavedWrittenKeyStorage.getItem("hd")), [
+  { code: "2330", sh: 350, avg: 920 }
+], "rollback must preserve a newer cross-tab value");
+assert.equal(interleavedWrittenKeyStorage.getItem("wl"), oldState.wl);
+
+// Prepare all JSON before writing anything, so an unserializable object cannot
+// leave the first few keys changed while a later key fails serialization.
+const circularRestore = { hd: [], wl: [], tg: {} };
+circularRestore.hd.push({ code: "2330", sh: 1, avg: 1, self: circularRestore });
+const circularRestoreStorage = new FakeStorage(oldState);
+const circularRestoreResult = writeStorageAtomically(circularRestoreStorage, circularRestore);
+assert.equal(circularRestoreResult.ok, false);
+assert.deepEqual(Object.fromEntries(circularRestoreStorage.values), oldState,
+  "an unserializable restore must fail before changing any original key");
+
 const staleRestoreStorage = new FakeStorage(oldState);
 const restoreConfirmationSnapshot = {
   hd: staleRestoreStorage.getItem("hd"),
