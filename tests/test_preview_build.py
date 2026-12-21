@@ -30,6 +30,7 @@ def main() -> None:
     assert "taiwan-stock-app-shell-v7" in worker
     assert "price-alerts.js" in worker
     assert "stock-screener.js" in worker
+    assert "cross-tab-change-guard.js" in worker
     assert "industry-heatmap.js" in worker
     assert "taiwan-stock-public-data-v1" in worker
     assert "public-data-snapshot.js" in worker
@@ -39,7 +40,9 @@ def main() -> None:
     assert "firebase-sync.js" not in worker
     assert "localStorage" not in worker
     app_html = (ROOT / "index.html").read_text(encoding="utf-8")
-    assert '<script src="pwa-update.js"></script>' in app_html
+    assert '<script src="cross-tab-change-guard.js"></script>' in app_html
+    assert '<script src="cross-tab-change-guard.js"></script>
+<script src="pwa-update.js"></script>' in app_html
     assert 'type: "SKIP_WAITING"' in (ROOT / "pwa-update.js").read_text(encoding="utf-8")
     workflow = (ROOT / ".github" / "workflows" / "safe-hosting-preview.yml").read_text(encoding="utf-8")
     assert "vars.FIREBASE_PREVIEW_PROJECT_ID" in workflow
@@ -112,6 +115,7 @@ def main() -> None:
             "industry-heatmap.js",
             "sw.js",
             "pwa-update.js",
+            "cross-tab-change-guard.js",
             "icon-180.png",
             "icon-192.png",
             "icon-512.png",
@@ -141,6 +145,7 @@ def main() -> None:
         preview_html = (output / "index.html").read_text(encoding="utf-8")
         assert (output / "sw.js").is_file()
         assert (output / "pwa-update.js").is_file()
+        assert (output / "cross-tab-change-guard.js").is_file()
         assert (output / "numeric-values.js").is_file()
         assert PREVIEW_GUIDANCE in preview_html
         assert "safePreviewBanner" in preview_html
