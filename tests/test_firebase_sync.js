@@ -107,6 +107,12 @@ function makeHarness({ local, cloudByUid, cachedCloudByUid, serverReadMetadata, 
       emitAuthState(initialUser);
       return { user: initialUser };
     },
+    async signInWithPopup(_provider) {
+      if (!googleUser) throw new Error("No fake Google account configured");
+      currentUser = googleUser;
+      emitAuthState(googleUser);
+      return { user: googleUser };
+    },
     async signOut() {
       emitAuthState(null);
     }
@@ -288,6 +294,86 @@ function makeHarness({ local, cloudByUid, cachedCloudByUid, serverReadMetadata, 
   };
 }
 
+
+
+async function testSwitchGoogleAccountBacksUpAndComparesExistingCloud() {
+  const local = {
+    hd: [{ code: "2330", sh: 10, avg: 900 }],
+    wl: ["2317"],
+    tg: { "2330": { t: 1000, s: 900 } }
+  };
+  const newCloud = {
+    hd: [{ code: "2330", sh: 25, avg: 780 }],
+    wl: ["2454"],
+    tg: { "2330": { t: 1200, s: 1050 } }
+  };
+  const oldUser = { uid: "old-google-user", isAnonymous: false, email: "old@example.com" };
+  const newUser = { uid: "new-google-user", isAnonymous: false, email: "new@example.com" };
+  const h = makeHarness({
+    local,
+    cloudByUid: { "old-google-user": local, "new-google-user": newCloud },
+    initialUser: oldUser,
+    googleUser: newUser
+  });
+  await h.ready();
+
+  const switchAccount = h.findButton(h.authArea, "切換 Google 帳號");
+  assert.ok(switchAccount, "a signed-in Google user should have a direct account-switch action");
+  await switchAccount.click();
+  await h.ready();
+
+  const backup = JSON.parse(h.storage.getItem("stockAppState.preGoogleLoginBackup.v1"));
+  assert.equal(backup.previousUid, "old-google-user");
+  assert.deepEqual(backup.local, local);
+  assert.equal(h.prompts.length, 1, "switching Google accounts must require explicit confirmation");
+  assert.match(h.message.textContent, /本機與雲端資料不同/,
+    "the app must compare the destination account before offering overwrite/load choices");
+  assert.equal(h.writes.length, 0,
+    "switching to an account with existing cloud data must not silently overwrite it");
+  assert.deepEqual(h.cloud.get("old-google-user"), local,
+    "the previous Google account's cloud document must remain untouched");
+  assert.deepEqual(h.cloud.get("new-google-user"), newCloud,
+    "the destination Google account's cloud document must remain untouched before a choice");
+  assert.deepEqual(JSON.parse(h.storage.getItem("hd")), local.hd);
+  assert.ok(h.findButton(h.authArea, "登出 Google 帳號（保留本機資料）"));
+}
+
+async function testSwitchToEmptyGoogleAccountBacksUpBeforeFirstCloudWrite() {
+  const local = {
+    hd: [{ code: "2330", sh: 18, avg: 850 }],
+    wl: ["2317"],
+    tg: { "2330": { t: 1080, s: 950 } }
+  };
+  const oldUser = { uid: "old-google-user", isAnonymous: false };
+  const newUser = { uid: "new-google-user", isAnonymous: false };
+  let backupWasPresentBeforeWrite = false;
+  const h = makeHarness({
+    local,
+    cloudByUid: { "old-google-user": local },
+    initialUser: oldUser,
+    googleUser: newUser,
+    beforeTransaction() {
+      backupWasPresentBeforeWrite =
+        !!h.storage.getItem("stockAppState.preGoogleLoginBackup.v1");
+    }
+  });
+  await h.ready();
+
+  await h.findButton(h.authArea, "切換 Google 帳號").click();
+  await h.ready();
+
+  assert.equal(backupWasPresentBeforeWrite, true,
+    "the local pre-switch snapshot must exist before the first write to a new account");
+  assert.equal(h.writes.length, 1,
+    "an explicit, confirmed switch may create the destination account's first backup");
+  assert.equal(h.writes[0].uid, "new-google-user");
+  assert.deepEqual(h.cloud.get("new-google-user"), local);
+  assert.deepEqual(h.cloud.get("old-google-user"), local,
+    "creating a first backup on the new account must not alter the previous account");
+  const backup = JSON.parse(h.storage.getItem("stockAppState.preGoogleLoginBackup.v1"));
+  assert.equal(backup.previousUid, "old-google-user");
+  assert.deepEqual(backup.local, local);
+}
 
 async function testConflictUiSummarizesBothCopiesAndCloudTimestamp() {
   const local = {
@@ -2090,6 +2176,8 @@ async function testFirebaseSyncRejectsUnsafeLocalShareCounts() {
 }
 
 (async () => {
+  await testSwitchGoogleAccountBacksUpAndComparesExistingCloud();
+  await testSwitchToEmptyGoogleAccountBacksUpBeforeFirstCloudWrite();
   await testConflictUiSummarizesBothCopiesAndCloudTimestamp();
   await testConflictUiExplainsMissingCloudTimestamp();
   await testExplicitGoogleSignOutPreservesLocalAndCloudData();
@@ -2146,7 +2234,7 @@ async function testFirebaseSyncRejectsUnsafeLocalShareCounts() {
   assert.match(source, /auth\.setPersistence\(firebase\.auth\.Auth\.Persistence\.LOCAL\)/);
   assert.match(html, /stockAppState\.preGoogleLoginBackup\.v1/);
 
-  console.log("PASS: Firebase sync behavior (conflict summaries and cloud timestamps, explicit safe sign-out, offline-disabled comparison, account safety, Auth observer recovery, server-only reads, strict payload validation, atomic restore, cross-tab protection, and explicit offline recovery)");
+  console.log("PASS: Firebase sync behavior (confirmed Google account switching, pre-switch backup, conflict summaries and cloud timestamps, explicit safe sign-out, offline-disabled comparison, Auth observer recovery, server-only reads, strict payload validation and atomic restore)");
 })().catch(error => {
   console.error(error);
   process.exitCode = 1;
