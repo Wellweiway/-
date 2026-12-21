@@ -1408,7 +1408,22 @@ $('bi').onclick=()=>{
  }
  const storageSnapshot=captureStorageSnapshot(Object.keys(values));
  if(!storageSnapshot.ok)return alert(storageSnapshot.reason);
- if(!confirm('這會取代目前的自選與持股,確定嗎?'))return;
+ const restoreSummary=[
+  '自選股：'+o.wl.length+' 筆',
+  '持股：'+o.hd.length+' 筆',
+  '目標價／停損：'+Object.keys(o.tg||{}).length+' 檔'
+ ];
+ if(o.pa!==undefined)restoreSummary.push('價格提醒：'+o.pa.length+' 筆');
+ else restoreSummary.push('價格提醒：備份未包含，保留本機原值');
+ if(o.sc!==undefined)restoreSummary.push('選股條件：'+o.sc.length+' 組');
+ else restoreSummary.push('選股條件：備份未包含，保留本機原值');
+ const hasConflict=Object.prototype.hasOwnProperty.call(o,'syncConflictBackup');
+ const hasAccount=Object.prototype.hasOwnProperty.call(o,'preGoogleLoginBackup');
+ restoreSummary.push('雲端衝突快照：'+(hasConflict?(o.syncConflictBackup===null?'清除本機快照':'以備份覆寫本機快照'):'備份未包含，保留本機原值'));
+ restoreSummary.push('Google 登入前快照：'+(hasAccount?(o.preGoogleLoginBackup===null?'清除本機快照':'以備份覆寫本機快照'):'備份未包含，保留本機原值'));
+ const restoreMessage='即將還原到這台裝置的本機儲存：\\n'+restoreSummary.join('\\n')+
+  '\\n\\n這項操作不會直接寫入 Firebase 雲端；登入中的同步狀態會重新檢查，仍須由你明確選擇同步方式。\\n\\n確定繼續嗎？';
+ if(!confirm(restoreMessage))return;
  const result=HoldingsManagement.writeStorageAtomically(localStorage,values,storageSnapshot.value);
  if(!result.ok){
   return alert(result.concurrentChange
