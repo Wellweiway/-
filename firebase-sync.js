@@ -194,6 +194,7 @@
         offlineNote.style.cssText = "align-self:center;color:#ffb36b;font-size:12px";
         authArea.append(offlineNote);
       }
+      authArea.append(makeButton("切換 Google 帳號", switchGoogleAccount, false));
       authArea.append(makeButton("登出 Google 帳號（保留本機資料）", signOutGoogle, false));
     }
   }
@@ -847,6 +848,59 @@
         return;
       }
       say("Google 登入／連結失敗：" + authErrorText(e), true);
+    }
+  }
+
+  async function switchGoogleAccount() {
+    const current = currentObservedUser();
+    if (!current || current.isAnonymous || !authObserverHealthy ||
+        typeof auth.signInWithPopup !== "function") return;
+    const startingVersion = sessionVersion;
+    if (!sessionIsCurrent(current, startingVersion)) return;
+    if (!confirm(
+      "確定切換 Google 帳號？會先保存本機資料快照。若新帳號已有雲端資料，會先比較並讓你選擇；若新帳號尚無雲端備份，這次明確切換會以目前本機資料建立首次備份。原帳號的雲端資料不會被刪除。"
+    )) return;
+    if (!saveAccountSwitchBackup(current)) {
+      say("無法保存切換前的本機快照；已取消切換，請先確認瀏覽器儲存空間或使用 App 備份功能", true);
+      return;
+    }
+
+    const observerVersionAtStart = authObserverVersion;
+    const previousUid = current.uid;
+    const provider = new firebase.auth.GoogleAuthProvider();
+    provider.setCustomParameters({ prompt: "select_account" });
+    say("已保存切換前本機快照，正在開啟 Google 帳號選擇器…");
+    try {
+      const result = await auth.signInWithPopup(provider);
+      if (observerVersionAtStart !== authObserverVersion ||
+          !authObserverHealthy || typeof authObserverUnsubscribe !== "function") {
+        say("Google 帳號切換完成前，登入狀態監聽已中斷；已保留切換前快照，請重新連線", true);
+        return;
+      }
+      if (!result || !result.user || !auth.currentUser ||
+          auth.currentUser.uid !== result.user.uid) {
+        say("Google 帳號選擇結果與目前登入狀態不一致；未執行舊帳號同步，請重新比較", true);
+        return;
+      }
+      if (result.user.uid === previousUid) {
+        say("仍使用原本的 Google 帳號；已重新確認此帳號資料");
+      } else {
+        say("已切換 Google 帳號；正在比較新帳號的本機與雲端資料…");
+      }
+      if (activeUid !== result.user.uid) {
+        await activateUser(result.user, true);
+      } else {
+        updateAuthControls(result.user);
+      }
+    } catch (error) {
+      if (observerVersionAtStart !== authObserverVersion ||
+          !authObserverHealthy || typeof authObserverUnsubscribe !== "function" ||
+          (auth.currentUser && auth.currentUser.uid !== previousUid)) {
+        return;
+      }
+      console.error("Firebase Google account switch failed:", error);
+      say("切換 Google 帳號失敗：" + authErrorText(error) +
+        "；原帳號、雲端資料與切換前本機快照均保留", true);
     }
   }
 
