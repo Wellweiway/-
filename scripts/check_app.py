@@ -185,7 +185,7 @@ def check_inline_javascript() -> None:
         "readAppListStorage('sc',StockScreener.validatePresets)", "paState.value", "scState.value"):
         if required not in html:
             fail(f"Expected app feature marker is missing: {required}")
-    for required in ("從 JSON 檔匯入", "下載 JSON 備份",
+    for required in ("從 JSON 檔匯入", "下載 JSON 備份", "navigator.canShare({files:[sharedFile]})", "navigator.share({files:[sharedFile]", "備份檔已儲存到安全位置",
                      "ManualBackup.parse", "ManualBackup.serialize",
                      "ManualBackup.MAX_BYTES", "function currentManualBackup()",
                      "function readBackupFile(file)", "備份檔超過 5 MiB 安全上限"):
