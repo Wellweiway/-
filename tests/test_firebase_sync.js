@@ -44,7 +44,7 @@ class FakeStorage {
 const clone = value => JSON.parse(JSON.stringify(value));
 const delay = () => new Promise(resolve => setTimeout(resolve, 0));
 
-function makeHarness({ local, cloudByUid, cachedCloudByUid, serverReadMetadata, initialUser, initialObserverError, googleUser, linkError, beforeTransaction, afterTransaction, beforeRead, beforeLink, failStorageKey } = {}) {
+function makeHarness({ local, cloudByUid, cachedCloudByUid, serverReadMetadata, cloudUpdatedAtByUid, initialUser, initialObserverError, googleUser, linkError, beforeTransaction, afterTransaction, beforeRead, beforeLink, failStorageKey } = {}) {
   const elements = [];
   const header = new FakeElement("header");
   const storage = new FakeStorage({
@@ -61,6 +61,7 @@ function makeHarness({ local, cloudByUid, cachedCloudByUid, serverReadMetadata, 
   }
   const cloud = new Map(Object.entries(cloudByUid || {}).map(([uid, payload]) => [uid, clone(payload)]));
   const cachedCloud = new Map(Object.entries(cachedCloudByUid || {}).map(([uid, payload]) => [uid, clone(payload)]));
+  const cloudUpdatedAt = new Map(Object.entries(cloudUpdatedAtByUid || {}));
   const writes = [];
   const reads = [];
   const prompts = [];
@@ -105,6 +106,9 @@ function makeHarness({ local, cloudByUid, cachedCloudByUid, serverReadMetadata, 
       currentUser = initialUser;
       emitAuthState(initialUser);
       return { user: initialUser };
+    },
+    async signOut() {
+      emitAuthState(null);
     }
   };
 
@@ -134,7 +138,7 @@ function makeHarness({ local, cloudByUid, cachedCloudByUid, serverReadMetadata, 
                           hasPendingWrites: false,
                           ...(serverReadMetadata || {})
                         },
-                        data: () => ({ payload: clone(payload) })
+                        data: () => ({ payload: clone(payload), updatedAt: cloudUpdatedAt.get(uid) })
                       };
                     }
                   };
@@ -218,6 +222,7 @@ function makeHarness({ local, cloudByUid, cachedCloudByUid, serverReadMetadata, 
   };
 
   const windowListeners = {};
+  const navigatorObject = { onLine: true };
   const windowObject = {
     firebaseConfig: { projectId: "test-project" },
     firebase,
@@ -231,6 +236,7 @@ function makeHarness({ local, cloudByUid, cachedCloudByUid, serverReadMetadata, 
     document,
     Storage: FakeStorage,
     localStorage: storage,
+    navigator: navigatorObject,
     confirm(message) { prompts.push(message); return true; },
     setTimeout,
     clearTimeout,
@@ -271,13 +277,98 @@ function makeHarness({ local, cloudByUid, cachedCloudByUid, serverReadMetadata, 
       }
     },
     emitOffline() {
+      navigatorObject.onLine = false;
       for (const callback of windowListeners.offline || []) callback();
     },
     emitOnline() {
+      navigatorObject.onLine = true;
       for (const callback of windowListeners.online || []) callback();
     },
     async ready() { await delay(); await delay(); }
   };
+}
+
+
+async function testConflictUiSummarizesBothCopiesAndCloudTimestamp() {
+  const local = {
+    hd: [{ code: "2330", sh: 10, avg: 900 }],
+    wl: ["2317"],
+    tg: { "2330": { t: 1000, s: 900 } }
+  };
+  const cloud = {
+    hd: [{ code: "2330", sh: 20, avg: 800 }, { code: "2454", sh: 5, avg: 1200 }],
+    wl: ["2454"],
+    tg: {
+      "2330": { t: 1100, s: 950 },
+      "2454": { t: 1300, s: 1150 }
+    }
+  };
+  const user = { uid: "google-user", isAnonymous: false, email: "test@example.com" };
+  const h = makeHarness({
+    local,
+    cloudByUid: { "google-user": cloud },
+    cloudUpdatedAtByUid: { "google-user": "2026-12-21T06:00:00.000Z" },
+    initialUser: user
+  });
+  await h.ready();
+
+  assert.match(h.message.textContent, /本機快照比較時間：/);
+  assert.match(h.message.textContent, /雲端資料最後更新：2026-12-21/);
+  assert.match(h.message.textContent, /持股：本機 1、雲端 2；僅本機 0、僅雲端 1、內容不同 1/);
+  assert.match(h.message.textContent, /自選股：本機 1、雲端 1；僅本機 1、僅雲端 1、內容不同 0/);
+  assert.match(h.message.textContent, /目標價／停損：本機 1、雲端 2；僅本機 0、僅雲端 1、內容不同 1/);
+  assert.equal(h.writes.length, 0, "showing a conflict summary must remain read-only");
+  assert.deepEqual(JSON.parse(h.storage.getItem("hd")), local.hd);
+  assert.deepEqual(h.cloud.get("google-user"), cloud);
+}
+
+async function testConflictUiExplainsMissingCloudTimestamp() {
+  const local = {
+    hd: [{ code: "2330", sh: 10, avg: 900 }],
+    wl: ["2317"],
+    tg: {}
+  };
+  const cloud = {
+    hd: [{ code: "2330", sh: 20, avg: 800 }],
+    wl: ["2454"],
+    tg: {}
+  };
+  const user = { uid: "google-user", isAnonymous: false };
+  const h = makeHarness({ local, cloudByUid: { "google-user": cloud }, initialUser: user });
+  await h.ready();
+
+  assert.match(h.message.textContent, /雲端資料最後更新：未提供/);
+  assert.equal(h.writes.length, 0);
+}
+
+async function testExplicitGoogleSignOutPreservesLocalAndCloudData() {
+  const local = {
+    hd: [{ code: "2330", sh: 12, avg: 880 }],
+    wl: ["2317"],
+    tg: { "2330": { t: 1050, s: 900 } }
+  };
+  const user = { uid: "google-user", isAnonymous: false, email: "test@example.com" };
+  const h = makeHarness({ local, cloudByUid: { "google-user": local }, initialUser: user });
+  await h.ready();
+
+  const signOut = h.findButton(h.authArea, "登出 Google 帳號（保留本機資料）");
+  assert.ok(signOut, "a Google account should have an explicit in-app sign-out action");
+  await signOut.click();
+  await h.ready();
+
+  assert.match(h.message.textContent, /已登出 Google 帳號/);
+  assert.match(h.message.textContent, /本機資料保留/);
+  assert.ok(h.findButton(h.authArea, "重新連線"),
+    "after sign-out, old-account cloud controls must be replaced by reconnect");
+  assert.equal(h.findButton(h.authArea, "重新比較雲端資料"), null);
+  assert.equal(h.findButton(h.authArea, "登出 Google 帳號（保留本機資料）"), null);
+  assert.equal(h.writes.length, 0);
+  assert.deepEqual(h.cloud.get("google-user"), local,
+    "sign-out must not delete or modify the Firebase cloud document");
+  assert.deepEqual(JSON.parse(h.storage.getItem("hd")), local.hd,
+    "sign-out must preserve local holdings");
+  assert.deepEqual(JSON.parse(h.storage.getItem("wl")), local.wl);
+  assert.deepEqual(JSON.parse(h.storage.getItem("tg")), local.tg);
 }
 
 async function testConflictDoesNotSilentlyOverwrite() {
@@ -1840,12 +1931,18 @@ async function testOfflineAndOnlineEventsRequireExplicitRecomparison() {
   h.emitOffline();
   assert.match(h.message.textContent, /網路已中斷/,
     "the offline event must visibly pause cloud operations");
-  assert.ok(h.findButton(h.authArea, "重新比較雲端資料"));
+  const offlineCompare = h.findButton(h.authArea, "重新比較雲端資料");
+  assert.ok(offlineCompare);
+  assert.equal(offlineCompare.disabled, true,
+    "server-only comparison should be disabled while the browser is offline");
 
   h.emitOnline();
   assert.match(h.message.textContent, /網路已恢復；尚未執行同步/,
     "restoring connectivity must not silently resume synchronization");
-  assert.ok(h.findButton(h.authArea, "重新比較雲端資料"));
+  const onlineCompare = h.findButton(h.authArea, "重新比較雲端資料");
+  assert.ok(onlineCompare);
+  assert.equal(onlineCompare.disabled, false,
+    "manual server comparison should become available again after connectivity returns");
   assert.equal(h.writes.length, 0,
     "online recovery must require an explicit comparison and never auto-write");
 }
@@ -1993,6 +2090,9 @@ async function testFirebaseSyncRejectsUnsafeLocalShareCounts() {
 }
 
 (async () => {
+  await testConflictUiSummarizesBothCopiesAndCloudTimestamp();
+  await testConflictUiExplainsMissingCloudTimestamp();
+  await testExplicitGoogleSignOutPreservesLocalAndCloudData();
   await testConflictDoesNotSilentlyOverwrite();
   await testConflictBackupFailurePreventsCloudWrite();
   await testExplicitKeepLocalBacksUpBothSidesBeforeWrite();
@@ -2046,7 +2146,7 @@ async function testFirebaseSyncRejectsUnsafeLocalShareCounts() {
   assert.match(source, /auth\.setPersistence\(firebase\.auth\.Auth\.Persistence\.LOCAL\)/);
   assert.match(html, /stockAppState\.preGoogleLoginBackup\.v1/);
 
-  console.log("PASS: Firebase sync behavior (account safety, Auth observer recovery, server-only reads and snapshot metadata validation, Chinese Auth/Firestore error guidance and safe re-comparison failure, strict payload validation, atomic restore, cross-tab protection, ambiguous-write verification, and explicit offline recovery)");
+  console.log("PASS: Firebase sync behavior (conflict summaries and cloud timestamps, explicit safe sign-out, offline-disabled comparison, account safety, Auth observer recovery, server-only reads, strict payload validation, atomic restore, cross-tab protection, and explicit offline recovery)");
 })().catch(error => {
   console.error(error);
   process.exitCode = 1;
