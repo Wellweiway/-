@@ -1384,13 +1384,22 @@ $('bx').onclick=()=>{
  if(!conflictState.ok)return alert('雲端衝突備份匯出失敗：'+conflictState.reason+'；原始備份未變更。');
  const accountState=readOptionalBackupStorage('stockAppState.preGoogleLoginBackup.v1',HoldingsManagement.validateAccountSwitchBackup);
  if(!accountState.ok)return alert('Google 登入前備份匯出失敗：'+accountState.reason+'；原始備份未變更。');
- $('bt').value=JSON.stringify({
+ const backupText=JSON.stringify({
   v:1,wl:portfolioState.value.wl,hd:portfolioState.value.hd,tg:portfolioState.value.tg,
   pa:paState.value,sc:scState.value,
   syncConflictBackup:conflictState.value,
   preGoogleLoginBackup:accountState.value
  });
- $('bt').select();try{navigator.clipboard.writeText($('bt').value)}catch(e){}
+ $('bt').value=backupText;
+ $('bt').focus();$('bt').select();
+ try{
+  if(!navigator.clipboard||typeof navigator.clipboard.writeText!=='function')throw new Error('clipboard unavailable');
+  await navigator.clipboard.writeText(backupText);
+  alert('備份文字已產生並複製到剪貼簿。請妥善保存，勿公開分享。');
+ }catch(error){
+  $('bt').focus();$('bt').select();
+  alert('備份文字已產生，但瀏覽器未允許自動複製。文字仍保留在下方文字框，請長按選取並複製保存。');
+ }
 };
 function chk(o){return HoldingsManagement.validateBackup(o)&&(o.pa===undefined||PriceAlerts.validateAlerts(o.pa))&&(o.sc===undefined||StockScreener.validatePresets(o.sc))}
 $('bi').onclick=()=>{
