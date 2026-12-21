@@ -33,16 +33,25 @@ function writeStorageAtomically(storage, values, expectedRawByKey) {
   }
 
   const keys = Object.keys(values);
-  const previous = {};
-  const written = [];
+  const previous = Object.create(null);
+  const serialized = Object.create(null);
   try {
-    keys.forEach(key => { previous[key] = storage.getItem(key); });
+    // Capture every original value and serialize every replacement before the
+    // first write. Circular / unsupported values cannot partially restore.
+    keys.forEach(key => {
+      previous[key] = storage.getItem(key);
+      serialized[key] = JSON.stringify(values[key]);
+      if (typeof serialized[key] !== "string") {
+        throw new TypeError("還原資料無法序列化：" + key);
+      }
+    });
   } catch (cause) {
-    return { ok: false, reason: "讀取還原前資料失敗；原資料未變更", cause };
+    return { ok: false, reason: "讀取或準備還原資料失敗；原資料未變更", cause };
   }
 
-  if (expectedRawByKey && typeof expectedRawByKey === "object" &&
-      !Array.isArray(expectedRawByKey)) {
+  const hasExpectedSnapshot = expectedRawByKey &&
+    typeof expectedRawByKey === "object" && !Array.isArray(expectedRawByKey);
+  if (hasExpectedSnapshot) {
     for (const key of keys) {
       if (Object.prototype.hasOwnProperty.call(expectedRawByKey, key) &&
           previous[key] !== expectedRawByKey[key]) {
@@ -55,17 +64,33 @@ function writeStorageAtomically(storage, values, expectedRawByKey) {
     }
   }
 
+  const written = [];
   try {
-    keys.forEach(key => {
-      storage.setItem(key, JSON.stringify(values[key]));
+    for (const key of keys) {
+      // Recheck immediately before each key is written to narrow the race
+      // window after the initial all-key snapshot comparison.
+      if (hasExpectedSnapshot &&
+          Object.prototype.hasOwnProperty.call(expectedRawByKey, key) &&
+          storage.getItem(key) !== expectedRawByKey[key]) {
+        const error = new Error("其他分頁在還原途中更新了資料：" + key);
+        error.code = "storage/concurrent-change";
+        throw error;
+      }
+      storage.setItem(key, serialized[key]);
       written.push(key);
-    });
+    }
     return { ok: true };
   } catch (cause) {
     let rollbackFailed = false;
-    for (let i = written.length - 1; i >= 0; i -= 1) {
-      const key = written[i];
+    let concurrentChange = !!(cause && cause.code === "storage/concurrent-change");
+    for (let index = written.length - 1; index >= 0; index -= 1) {
+      const key = written[index];
       try {
+        // Never roll back over a value another tab changed after our write.
+        if (storage.getItem(key) !== serialized[key]) {
+          concurrentChange = true;
+          continue;
+        }
         if (previous[key] == null) {
           if (typeof storage.removeItem !== "function") {
             rollbackFailed = true;
@@ -81,9 +106,12 @@ function writeStorageAtomically(storage, values, expectedRawByKey) {
     }
     return {
       ok: false,
+      concurrentChange,
       reason: rollbackFailed
-        ? "儲存失敗，而且部分原始資料回復失敗"
-        : "儲存失敗；已回復寫入前的資料",
+        ? "還原失敗，而且部分原始資料回復失敗"
+        : (concurrentChange
+          ? "還原期間偵測到其他分頁更新；已保留偵測到的較新資料，請重新讀取後再操作"
+          : "儲存失敗；已回復寫入前的資料"),
       rollbackFailed,
       cause
     };
