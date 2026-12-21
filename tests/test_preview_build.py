@@ -27,7 +27,7 @@ def main() -> None:
     worker = (ROOT / "sw.js").read_text(encoding="utf-8")
     assert "data/latest/" in worker
     assert "X-App-Data-Cache" in worker
-    assert "taiwan-stock-app-shell-v7" in worker
+    assert "taiwan-stock-app-shell-v8" in worker
     assert "price-alerts.js" in worker
     assert "stock-screener.js" in worker
     assert "cross-tab-change-guard.js" in worker
@@ -40,6 +40,7 @@ def main() -> None:
     assert "firebase-sync.js" not in worker
     assert "localStorage" not in worker
     app_html = (ROOT / "index.html").read_text(encoding="utf-8")
+    assert '<script src="manual-backup.js"></script>' in app_html
     assert '<script src="cross-tab-change-guard.js"></script>' in app_html
     assert '<script src="pwa-update.js"></script>' in app_html
     assert 'type: "SKIP_WAITING"' in (ROOT / "pwa-update.js").read_text(encoding="utf-8")
