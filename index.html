@@ -272,7 +272,14 @@ button:focus-visible,a:focus-visible,summary:focus-visible{outline:2px solid var
 </div></details>
 <details class="card"><summary>持股風險檢查</summary><label>單一股票占比提醒門檻 %(自訂,不是建議值)</label><input id="th" type="number" value="30" inputmode="decimal"><div id="riskAlerts" style="margin-top:8px"></div></details>
 <details class="card"><summary>股息目標計算</summary><div class="g"><div><label>每月想領(元)</label><input id="dm" type="number" value="50000" inputmode="decimal"></div><div><label>假設年殖利率 %(自訂)</label><input id="dy" type="number" step="any" inputmode="decimal" placeholder="例:5"></div></div><div id="dv" style="margin-top:8px"></div></details>
-<details class="card"><summary>備份與還原</summary><div class="mu">可將自選股、持股、目標價／停損、價格提醒、選股條件，以及雲端衝突／Google 登入前快照匯出成 JSON 文字。可複製到安全的備忘錄或密碼管理器；換裝置時貼回還原。備份含有個人持股資料，請勿公開分享。</div><button class="btn sm" id="bx">產生備份文字</button><textarea id="bt" rows="5" style="width:100%;margin-top:8px;border-radius:12px;padding:8px;background:var(--bg);color:var(--fg);border:1px solid var(--bd)"></textarea><button class="btn sm" id="bi">用上方文字還原(會取代現有資料)</button></details>
+<details class="card"><summary>備份與還原</summary>
+<div class="mu">可將自選股、持股、目標價／停損、價格提醒、選股條件，以及雲端衝突／Google 登入前快照保存成 JSON 備份。可複製文字、下載檔案，或從檔案匯入。備份含有個人持股資料，請勿公開分享。</div>
+<div class="g" style="margin-top:8px"><button class="btn sm" id="bx" type="button">產生並複製備份文字</button><button class="btn sm" id="bd" type="button">下載 JSON 備份</button></div>
+<div class="g" style="margin-top:6px"><button class="btn sm" id="bf" type="button">從 JSON 檔匯入</button><input id="backupFile" type="file" accept=".json,application/json" hidden></div>
+<div id="backupStatus" class="mu" role="status" aria-live="polite" style="margin-top:8px">備份只會在你按下匯出時產生；匯入檔案後仍須再確認還原。</div>
+<textarea id="bt" rows="6" spellcheck="false" placeholder="可在這裡貼上備份 JSON；也可先從檔案匯入。" style="width:100%;margin-top:8px;border-radius:12px;padding:8px;background:var(--bg);color:var(--fg);border:1px solid var(--bd)"></textarea>
+<button class="btn" id="bi" type="button" style="margin-top:6px">驗證並還原備份（取代對應本機資料）</button>
+</details>
 <div class="card mu">持股、自選與目標價預設保存在本機；登入 Google 後可按「重新比較雲端資料」手動備份／同步。兩邊資料不同時會先暫停並讓你選擇，不會直接覆蓋。尚未備份前，清除網站資料或換手機可能會遺失。Safari 與「加入主畫面」的 App 資料是分開的，請固定使用其中一個。</div></section>
 <section id="d"><div class="card"><h2>資料狀態</h2><div id="st" class="mu">載入中…</div></div>
 <div class="card mu">同業估值參考價=收盤價×同市場同產業本益比中位數÷該股本益比,假設該股本益比回到同業水準,不是預測;產業用營收資料裡的分類,分類較粗,虧損股或同業少於 5 檔時不計算。限制:無盤中行情,不能做當沖訊號。技術指標依目前可取得的最近 30 筆收盤價計算,資料不足時不顯示;目前沒有策略回測。上市 ETF 可查詢與試算(不進前 20 名);上櫃 ETF、權證、金融保險業財報未納入。上市個股三大法人買賣超以 TWSE 官方 T86 報表為來源,實際資料日期可能晚於行情日;報表尚未發布或資料不可用時暫不顯示。上櫃法人資料依 TPEx 官方資料日期顯示。EPS 欄位疑為年度累計值。</div></section>
@@ -291,6 +298,7 @@ button:focus-visible,a:focus-visible,summary:focus-visible{outline:2px solid var
 <script src="technical-indicators.js"></script>
 <script src="price-alerts.js"></script>
 <script src="stock-screener.js"></script>
+<script src="manual-backup.js"></script>
 <script src="industry-heatmap.js"></script>
 <script>
 const $=id=>document.getElementById(id),N=x=>AppNumbers.parse(x);
@@ -1373,39 +1381,100 @@ function readOptionalBackupStorage(key,validator){
  if(value===null)return{ok:true,value:null};
  return validator(value)?{ok:true,value}:{ok:false,reason:'本機備份欄位不完整或格式錯誤'};
 }
-$('bx').onclick=async()=>{
+function backupStatus(message,isError){
+ const node=$('backupStatus');
+ if(!node)return;
+ node.textContent=message;
+ node.style.color=isError?'var(--bad)':'var(--mu)';
+}
+function currentManualBackup(){
  const portfolioState=HoldingsManagement.readSyncPayloadFromStorage(localStorage);
- if(!portfolioState.ok)return alert('持股備份失敗：'+portfolioState.reason+'；原始資料未變更，請先修復本機資料。');
+ if(!portfolioState.ok)return{ok:false,reason:'持股備份失敗：'+portfolioState.reason+'；原始資料未變更。'};
  const paState=readAppListStorage('pa',PriceAlerts.validateAlerts);
- if(!paState.ok)return alert('價格提醒備份失敗：'+paState.reason+' 請先檢查資料。');
+ if(!paState.ok)return{ok:false,reason:'價格提醒備份失敗：'+paState.reason};
  const scState=readAppListStorage('sc',StockScreener.validatePresets);
- if(!scState.ok)return alert('選股條件備份失敗：'+scState.reason+' 請先檢查資料。');
+ if(!scState.ok)return{ok:false,reason:'選股條件備份失敗：'+scState.reason};
  const conflictState=readOptionalBackupStorage('stockAppState.syncConflictBackup.v1',HoldingsManagement.validateConflictBackup);
- if(!conflictState.ok)return alert('雲端衝突備份匯出失敗：'+conflictState.reason+'；原始備份未變更。');
+ if(!conflictState.ok)return{ok:false,reason:'雲端衝突備份匯出失敗：'+conflictState.reason};
  const accountState=readOptionalBackupStorage('stockAppState.preGoogleLoginBackup.v1',HoldingsManagement.validateAccountSwitchBackup);
- if(!accountState.ok)return alert('Google 登入前備份匯出失敗：'+accountState.reason+'；原始備份未變更。');
- const backupText=JSON.stringify({
+ if(!accountState.ok)return{ok:false,reason:'Google 登入前備份匯出失敗：'+accountState.reason};
+ return ManualBackup.serialize({
   v:1,wl:portfolioState.value.wl,hd:portfolioState.value.hd,tg:portfolioState.value.tg,
   pa:paState.value,sc:scState.value,
   syncConflictBackup:conflictState.value,
   preGoogleLoginBackup:accountState.value
  });
- $('bt').value=backupText;
- $('bt').focus();$('bt').select();
+}
+function backupSummaryText(summary){
+ return '自選 '+summary.watchlist+' 筆・持股 '+summary.holdings+' 筆・目標價／停損 '+summary.targets+' 檔'+
+  (summary.alerts===null?'':'・價格提醒 '+summary.alerts+' 筆')+
+  (summary.screeners===null?'':'・選股條件 '+summary.screeners+' 組');
+}
+$('bx').onclick=async()=>{
+ const result=currentManualBackup();
+ if(!result.ok){backupStatus(result.reason,true);return alert(result.reason);}
+ $('bt').value=result.text;$('bt').focus();$('bt').select();
  try{
   if(!navigator.clipboard||typeof navigator.clipboard.writeText!=='function')throw new Error('clipboard unavailable');
-  await navigator.clipboard.writeText(backupText);
-  alert('備份文字已產生並複製到剪貼簿。請妥善保存，勿公開分享。');
+  await navigator.clipboard.writeText(result.text);
+  backupStatus('已產生並複製備份。'+backupSummaryText(result.summary)+'；請另存一份檔案，勿只依賴剪貼簿。');
  }catch(error){
   $('bt').focus();$('bt').select();
-  alert('備份文字已產生，但瀏覽器未允許自動複製。文字仍保留在下方文字框，請長按選取並複製保存。');
+  backupStatus('備份已產生，但自動複製失敗。'+backupSummaryText(result.summary)+'；文字已選取，請手動複製保存。',true);
  }
 };
-function chk(o){return HoldingsManagement.validateBackup(o)&&(o.pa===undefined||PriceAlerts.validateAlerts(o.pa))&&(o.sc===undefined||StockScreener.validatePresets(o.sc))}
+$('bd').onclick=()=>{
+ const result=currentManualBackup();
+ if(!result.ok){backupStatus(result.reason,true);return alert(result.reason);}
+ $('bt').value=result.text;
+ try{
+  const blob=new Blob([result.text],{type:'application/json;charset=utf-8'});
+  const url=URL.createObjectURL(blob);
+  const link=document.createElement('a');
+  const now=new Date();
+  const date=now.getFullYear()+'-'+String(now.getMonth()+1).padStart(2,'0')+'-'+String(now.getDate()).padStart(2,'0');
+  link.href=url;link.download='taiwan-stock-research-backup-'+date+'.json';
+  document.body.appendChild(link);link.click();link.remove();
+  setTimeout(()=>URL.revokeObjectURL(url),1000);
+  backupStatus('已建立 JSON 備份檔。'+backupSummaryText(result.summary)+'；請確認檔案已存入安全位置。');
+ }catch(error){
+  $('bt').focus();$('bt').select();
+  backupStatus('瀏覽器未能下載檔案；備份文字仍保留在下方，請手動複製保存。',true);
+ }
+};
+$('bf').onclick=()=>{$('backupFile').click()};
+function readBackupFile(file){
+ if(typeof file.text==='function')return file.text();
+ return new Promise((resolve,reject)=>{
+  const reader=new FileReader();
+  reader.onload=()=>resolve(String(reader.result||''));
+  reader.onerror=()=>reject(reader.error||new Error('讀取檔案失敗'));
+  reader.onabort=()=>reject(new Error('檔案讀取已取消'));
+  reader.readAsText(file,'UTF-8');
+ });
+}
+$('backupFile').onchange=async event=>{
+ const file=event.target.files&&event.target.files[0];
+ if(!file)return;
+ try{
+  if(Number.isFinite(file.size)&&file.size>ManualBackup.MAX_BYTES)throw new Error('備份檔超過 5 MiB 安全上限；未讀取檔案。');
+  const raw=await readBackupFile(file);
+  const parsed=ManualBackup.parse(raw);
+  if(!parsed.ok)throw new Error(parsed.reason);
+  const normalized=ManualBackup.serialize(parsed.value);
+  if(!normalized.ok)throw new Error(normalized.reason);
+  $('bt').value=normalized.text;
+  backupStatus('檔案驗證通過：'+file.name+'。'+backupSummaryText(parsed.summary)+'。尚未還原；請確認內容後再按下方「驗證並還原備份」。');
+ }catch(error){
+  backupStatus('匯入失敗：'+(error&&error.message?error.message:String(error))+'；本機資料沒有變更。',true);
+ }finally{
+  event.target.value='';
+ }
+};
 $('bi').onclick=()=>{
- let o;
- try{o=JSON.parse($('bt').value)}catch(e){return alert('格式不正確,無法還原')}
- if(!chk(o))return alert('內容不是有效的備份,無法還原');
+ const parsed=ManualBackup.parse($('bt').value);
+ if(!parsed.ok){backupStatus(parsed.reason,true);return alert(parsed.reason);}
+ const o=parsed.value;
  const portfolioValues=HoldingsManagement.backupPortfolioRestoreValues(o);
  const values={wl:portfolioValues.wl,hd:portfolioValues.hd,tg:portfolioValues.tg};
  if(o.pa!==undefined)values.pa=o.pa;
@@ -1413,10 +1482,11 @@ $('bi').onclick=()=>{
  try{
   Object.assign(values,HoldingsManagement.backupSnapshotRestoreValues(o));
  }catch(error){
+  backupStatus('備份中的帳號／衝突快照無法還原：'+error.message,true);
   return alert('備份中的帳號／衝突快照無法還原：'+error.message);
  }
  const storageSnapshot=captureStorageSnapshot(Object.keys(values));
- if(!storageSnapshot.ok)return alert(storageSnapshot.reason);
+ if(!storageSnapshot.ok){backupStatus(storageSnapshot.reason,true);return alert(storageSnapshot.reason);}
  const restoreSummary=[
   '自選股：'+o.wl.length+' 筆',
   '持股：'+o.hd.length+' 筆',
@@ -1430,19 +1500,18 @@ $('bi').onclick=()=>{
  const hasAccount=Object.prototype.hasOwnProperty.call(o,'preGoogleLoginBackup');
  restoreSummary.push('雲端衝突快照：'+(hasConflict?(o.syncConflictBackup===null?'清除本機快照':'以備份覆寫本機快照'):'備份未包含，保留本機原值'));
  restoreSummary.push('Google 登入前快照：'+(hasAccount?(o.preGoogleLoginBackup===null?'清除本機快照':'以備份覆寫本機快照'):'備份未包含，保留本機原值'));
- const restoreMessage='即將還原到這台裝置的本機儲存：\\n'+restoreSummary.join('\\n')+
-  '\\n\\n這次還原只寫入本機，不會自動上傳 Firebase。日後只有你主動按「重新比較雲端資料」才會啟動雲端流程；若兩邊都有不同資料會先停下來讓你選擇，本機沒有資料時可能載入雲端備份，而帳號尚無雲端文件時會建立首次備份。\\n\\n確定繼續嗎？';
+ const restoreMessage='即將還原到這台裝置的本機儲存：\n'+restoreSummary.join('\n')+
+  '\n\n這次還原只寫入本機，不會自動上傳 Firebase。日後只有你主動按「重新比較雲端資料」才會啟動雲端流程；若兩邊都有不同資料會先停下來讓你選擇，本機沒有資料時可能載入雲端備份，而帳號尚無雲端文件時會建立首次備份。\n\n確定繼續嗎？';
  if(!confirm(restoreMessage))return;
  const result=HoldingsManagement.writeStorageAtomically(localStorage,values,storageSnapshot.value);
  if(!result.ok){
-  return alert(result.concurrentChange
-   ?result.reason
-   :(result.rollbackFailed
-    ?'還原失敗，而且原始資料回復也不完整。請勿重新載入或繼續編輯，先檢查並匯出目前資料。'
-    :'還原失敗；已回復所有受影響的本機資料。請確認瀏覽器儲存空間後重試。'));
+  backupStatus(result.reason,true);
+  return alert(result.reason);
  }
  try{window.dispatchEvent(new Event('app-local-sync-data-changed'))}catch(eventError){console.warn('雲端同步狀態未能即時更新',eventError)}
- rw();rh();renderPriceAlerts();renderSavedScreenerPresets();alert('已還原');
+ rw();rh();renderPriceAlerts();renderSavedScreenerPresets();
+ backupStatus('已成功還原至目前裝置。雲端資料沒有因這次操作自動變更；請在確認本機內容後，再手動比較雲端。');
+ alert('已還原');
 };
 function tab(t){document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.t==t));document.querySelectorAll('section').forEach(s=>s.classList.toggle('on',s.id==t))}
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>tab(b.dataset.t));
