@@ -153,6 +153,10 @@ def check_inline_javascript() -> None:
     if result.returncode:
         fail("Holding management tests failed:\\n" + result.stderr + result.stdout)
     print(result.stdout.strip())
+    result = subprocess.run(["node", str(ROOT / "tests" / "test_manual_backup.js")], capture_output=True, text=True)
+    if result.returncode:
+        fail("Manual backup validation tests failed:\\n" + result.stderr + result.stdout)
+    print(result.stdout.strip())
     result = subprocess.run(["node", str(ROOT / "tests" / "test_holdings_image_import.js")], capture_output=True, text=True)
     if result.returncode:
         fail("Image-import parser tests failed:\\n" + result.stderr + result.stdout)
@@ -181,13 +185,14 @@ def check_inline_javascript() -> None:
         "readAppListStorage('sc',StockScreener.validatePresets)", "paState.value", "scState.value"):
         if required not in html:
             fail(f"Expected app feature marker is missing: {required}")
-    for required in ("備份未包含，保留本機原值",
-        "$('bx').onclick=async()=>{", "await navigator.clipboard.writeText(backupText)", "瀏覽器未允許自動複製", "文字仍保留在下方文字框", "這次還原只寫入本機，不會自動上傳 Firebase",
-        "若兩邊都有不同資料會先停下來讓你選擇",
-        "帳號尚無雲端文件時會建立首次備份", "本機沒有資料時可能載入雲端備份",
-        "已回復所有受影響的本機資料", "const hasConflict=Object.prototype.hasOwnProperty.call(o,'syncConflictBackup')", "const hasAccount=Object.prototype.hasOwnProperty.call(o,'preGoogleLoginBackup')"):
+    for required in ("從 JSON 檔匯入", "下載 JSON 備份",
+                     "ManualBackup.parse", "ManualBackup.serialize",
+                     "ManualBackup.MAX_BYTES", "function currentManualBackup()",
+                     "function readBackupFile(file)", "備份檔超過 5 MiB 安全上限"):
         if required not in html:
-            fail("Backup restore confirmation must disclose every affected local-data category and cloud-sync boundary: " + required)
+            fail("Complete manual backup file import/export flow is missing: " + required)
+    if "manual-backup.js" not in html:
+        fail("Manual backup validator module is not loaded by the app")
     pwa_update_source = (ROOT / "pwa-update.js").read_text(encoding="utf-8")
     if 'type: "SKIP_WAITING"' not in pwa_update_source:
         fail("PWA updates must require an explicit user message before skipWaiting")
