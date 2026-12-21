@@ -9,7 +9,15 @@ let confirmResult = false;
 let reloads = 0;
 function element(tag) {
   return {
-    tagName: tag.toUpperCase(), textContent: "", style: {}, children: [], attributes: {},
+    tagName: tag.toUpperCase(), textContent: "", style: {
+      _cssText: "",
+      set cssText(value) {
+        this._cssText = value;
+        const display = value.split(";").map(part => part.trim()).find(part => part.startsWith("display:"));
+        if (display) this.display = display.slice("display:".length);
+      },
+      get cssText() { return this._cssText; }
+    }, children: [], attributes: {},
     listeners: new Map(),
     setAttribute(name, value) { this.attributes[name] = value; },
     addEventListener(name, callback) { this.listeners.set(name, callback); },
