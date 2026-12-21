@@ -40,6 +40,7 @@ REQUIRED_FILES = (
     "public-data-snapshot.js",
     "holdings-image-import.js",
     "holdings-management.js",
+    "manual-backup.js",
     "price-alerts.js",
     "stock-screener.js",
     "industry-heatmap.js",
