@@ -1450,6 +1450,37 @@ async function testCrossTabStorageEventPausesOldSyncControls() {
 }
 
 
+async function testLocalRestoreEventNeverCreatesFirstCloudBackupAutomatically() {
+  const local = {
+    hd: [{ code: "2330", sh: 10, avg: 900 }],
+    wl: ["2317"],
+    tg: { "2330": { t: 1000, s: 900 } }
+  };
+  const user = { uid: "google-user", isAnonymous: false };
+  const h = makeHarness({ local, cloudByUid: { "google-user": local }, initialUser: user });
+  await h.ready();
+
+  // Simulate a local backup restore after the cloud document has disappeared.
+  // The restore event must pause sync and expose a manual action, not create
+  // a replacement cloud document as a side effect of local data restoration.
+  h.cloud.delete("google-user");
+  const restoredHoldings = [{ code: "2330", sh: 25, avg: 850 }];
+  h.storage.setItem("hd", JSON.stringify(restoredHoldings));
+  h.emitLocalSyncDataChanged();
+  await delay();
+
+  assert.equal(h.writes.length, 0,
+    "restoring local data must never create a first cloud backup automatically");
+  assert.equal(h.cloud.has("google-user"), false,
+    "the absent cloud document must remain absent until an explicit cloud action");
+  assert.deepEqual(JSON.parse(h.storage.getItem("hd")), restoredHoldings,
+    "the restored local holdings must remain untouched");
+  assert.match(h.message.textContent, /本機持股／自選／目標價已變更；雲端尚未更新/,
+    "the app must clearly pause sync after a local restore");
+  assert.ok(h.findButton(h.authArea, "重新比較雲端資料"),
+    "the user must retain an explicit action to start cloud reconciliation");
+}
+
 async function testSameTabLocalEditsMarkCloudStaleAndRequireFreshComparison() {
   const local = {
     hd: [{ code: "2330", sh: 10, avg: 900 }],
@@ -2006,6 +2037,7 @@ async function testFirebaseSyncRejectsUnsafeLocalShareCounts() {
   await testKeepLocalRejectsLocalChangesAfterConflictComparison();
   await testLoadCloudRejectsLocalChangesAfterConflictComparison();
   await testCrossTabStorageEventPausesOldSyncControls();
+  await testLocalRestoreEventNeverCreatesFirstCloudBackupAutomatically();
   await testSameTabLocalEditsMarkCloudStaleAndRequireFreshComparison();
   await testPendingTransactionAbortsWhenLocalDataChanges();
 
