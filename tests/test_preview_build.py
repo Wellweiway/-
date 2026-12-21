@@ -88,6 +88,7 @@ def main() -> None:
 <script src="portfolio-data-status.js"></script>
 <script src="public-data-snapshot.js"></script>
 <script src="holdings-image-import.js"></script>
+<script src="cross-tab-change-guard.js"></script>
 <script src="pwa-update.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
@@ -144,6 +145,7 @@ def main() -> None:
         preview_html = (output / "index.html").read_text(encoding="utf-8")
         assert (output / "sw.js").is_file()
         assert (output / "pwa-update.js").is_file()
+        assert (output / "cross-tab-change-guard.js").is_file()
         assert (output / "cross-tab-change-guard.js").is_file()
         assert (output / "numeric-values.js").is_file()
         assert PREVIEW_GUIDANCE in preview_html
