@@ -255,7 +255,7 @@ def check_inline_javascript() -> None:
             fail("Price-alert sparse-array validation is missing: " + required)
     holdings_management = (ROOT / "holdings-management.js").read_text(encoding="utf-8")
     for required in ("function denseArrayEvery(values, predicate)",
-                     "Object.create(null)", "storage/concurrent-change", "preserve a newer external value",
+                     "Object.create(null)", "storage/concurrent-change", "Never roll back over a value another tab changed",
                      "!Object.prototype.hasOwnProperty.call(values, index)",
                      "function validSyncPayload(payload)", "function readSyncPayloadFromStorage(storage)", "function isPortfolioStorageKey(key)", "function validPortfolioStorageValue(key, value)", "function writePortfolioStorageValue(storage, key, value, expectedRaw)", "function writeValidatedListStorageValue(storage, key, value, validator, expectedRaw)", "portfolio/concurrent-change", "list/concurrent-change", "本機持股、自選或目標價資料格式不正確", "function validateConflictBackup(backup)", "function validateAccountSwitchBackup(backup)", "function backupPortfolioRestoreValues(backup)", "function backupSnapshotRestoreValues(backup)", "Object.prototype.hasOwnProperty.call(backup, \"syncConflictBackup\")", "backup.syncConflictBackup === null", "backup.preGoogleLoginBackup === null"):
         if required not in holdings_management:
