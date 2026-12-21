@@ -163,6 +163,8 @@ async function main() {
   assert.ok(shell.addedPaths.includes("./price-alerts.js"));
   assert.ok(shell.addedPaths.includes("./stock-screener.js"));
   assert.ok(shell.addedPaths.includes("./industry-heatmap.js"));
+  assert.ok(shell.addedPaths.includes("./cross-tab-change-guard.js"),
+    "the cross-tab data warning must be available offline with the app shell");
   assert.equal(new Set(shell.addedPaths).size, shell.addedPaths.length,
     "the shell manifest should not contain duplicate cache paths");
 
