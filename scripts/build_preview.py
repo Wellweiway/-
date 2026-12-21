@@ -28,6 +28,7 @@ REQUIRED_FILES = (
     "index.html",
     "sw.js",
     "pwa-update.js",
+    "cross-tab-change-guard.js",
     "numeric-values.js",
     "costs.js",
     "holdings-risk.js",
