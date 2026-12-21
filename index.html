@@ -1373,7 +1373,7 @@ function readOptionalBackupStorage(key,validator){
  if(value===null)return{ok:true,value:null};
  return validator(value)?{ok:true,value}:{ok:false,reason:'本機備份欄位不完整或格式錯誤'};
 }
-$('bx').onclick=()=>{
+$('bx').onclick=async()=>{
  const portfolioState=HoldingsManagement.readSyncPayloadFromStorage(localStorage);
  if(!portfolioState.ok)return alert('持股備份失敗：'+portfolioState.reason+'；原始資料未變更，請先修復本機資料。');
  const paState=readAppListStorage('pa',PriceAlerts.validateAlerts);
