@@ -87,6 +87,74 @@
     message.style.color = error ? "#ff8a80" : "#ece8df";
   };
 
+  function browserIsOnline() {
+    return typeof navigator === "undefined" || navigator.onLine !== false;
+  }
+
+  function formatDateTime(value) {
+    const date = value instanceof Date ? value : new Date(value);
+    if (!Number.isFinite(date.getTime())) return "無法辨識";
+    const pad = number => String(number).padStart(2, "0");
+    return date.getFullYear() + "-" + pad(date.getMonth() + 1) + "-" +
+      pad(date.getDate()) + " " + pad(date.getHours()) + ":" + pad(date.getMinutes());
+  }
+
+  function formatCloudUpdatedAt(value) {
+    if (value == null) return "未提供（可能是舊版雲端紀錄）";
+    try {
+      let date = null;
+      if (value && typeof value.toDate === "function") date = value.toDate();
+      else if (value instanceof Date) date = value;
+      else if (value && Number.isFinite(value.seconds)) {
+        date = new Date(value.seconds * 1000 + (Number(value.nanoseconds) || 0) / 1000000);
+      } else if (typeof value === "string" || typeof value === "number") {
+        date = new Date(value);
+      }
+      return date && Number.isFinite(date.getTime()) ? formatDateTime(date) : "無法辨識";
+    } catch (error) {
+      return "無法辨識";
+    }
+  }
+
+  function compareRecordSets(localRecords, cloudRecords, keyOf) {
+    const group = records => {
+      const result = new Map();
+      records.forEach(record => {
+        const key = String(keyOf(record));
+        const values = result.get(key) || [];
+        values.push(JSON.stringify(record));
+        result.set(key, values);
+      });
+      result.forEach(values => values.sort());
+      return result;
+    };
+    const localMap = group(localRecords);
+    const cloudMap = group(cloudRecords);
+    let onlyLocal = 0;
+    let onlyCloud = 0;
+    let changed = 0;
+    localMap.forEach((values, key) => {
+      if (!cloudMap.has(key)) onlyLocal += 1;
+      else if (JSON.stringify(values) !== JSON.stringify(cloudMap.get(key))) changed += 1;
+    });
+    cloudMap.forEach((_values, key) => {
+      if (!localMap.has(key)) onlyCloud += 1;
+    });
+    return {
+      localCount: localRecords.length,
+      cloudCount: cloudRecords.length,
+      onlyLocal,
+      onlyCloud,
+      changed
+    };
+  }
+
+  function conflictSummaryLine(label, result) {
+    return label + "：本機 " + result.localCount + "、雲端 " + result.cloudCount +
+      "；僅本機 " + result.onlyLocal + "、僅雲端 " + result.onlyCloud +
+      "、內容不同 " + result.changed;
+  }
+
   function makeButton(label, handler, disabled) {
     const button = document.createElement("button");
     button.type = "button";
@@ -115,7 +183,18 @@
       account.textContent = "Google 帳號：" + (user.email || "已登入");
       account.style.cssText = "align-self:center;color:#7fd49a;font-size:12px";
       authArea.append(account);
-      authArea.append(makeButton("重新比較雲端資料", () => activateUser(user, true), false));
+      authArea.append(makeButton(
+        "重新比較雲端資料",
+        () => activateUser(user, true),
+        !browserIsOnline()
+      ));
+      if (!browserIsOnline()) {
+        const offlineNote = document.createElement("span");
+        offlineNote.textContent = "目前離線；恢復網路後才能重新比較。";
+        offlineNote.style.cssText = "align-self:center;color:#ffb36b;font-size:12px";
+        authArea.append(offlineNote);
+      }
+      authArea.append(makeButton("登出 Google 帳號（保留本機資料）", signOutGoogle, false));
     }
   }
 
@@ -226,7 +305,8 @@
         say("目前雲端尚無可確認的備份；本機資料與衝突快照均保留。請重新比較後再決定是否重試", true);
         return;
       }
-      const cloud = snapshot.data().payload;
+      const cloudDocument = snapshot.data();
+      const cloud = cloudDocument.payload;
       if (!valid(cloud)) {
         say("雲端資料格式不符；本機資料與衝突快照均保留，沒有再次寫入", true);
         return;
@@ -237,7 +317,7 @@
         updateApp();
         return;
       }
-      showConflict(latestLocal, cloud, user, version);
+      showConflict(latestLocal, cloud, user, version, cloudDocument.updatedAt);
     } catch (readError) {
       if (!sessionIsCurrent(user, version)) return;
       console.error("Cloud write outcome could not be verified:", readError);
@@ -399,15 +479,27 @@
     });
   }
 
-  function showConflict(local, cloud, user, version) {
+  function showConflict(local, cloud, user, version, cloudUpdatedAt) {
     ready = false;
     applying = false;
     say("本機與雲端資料不同，已暫停同步；尚未覆寫任何資料", true);
 
+    const holdingDiff = compareRecordSets(local.hd, cloud.hd, item => item.code);
+    const watchlistDiff = compareRecordSets(local.wl, cloud.wl, item => item);
+    const localTargets = Object.keys(local.tg).map(code => ({ code, target: local.tg[code] }));
+    const cloudTargets = Object.keys(cloud.tg).map(code => ({ code, target: cloud.tg[code] }));
+    const targetDiff = compareRecordSets(localTargets, cloudTargets, item => item.code);
     const details = document.createElement("div");
-    details.style.cssText = "margin-top:8px;color:#e8b25e";
-    details.textContent =
-      "為避免覆蓋持股、自選或目標價，請選擇資料來源。執行前會先把兩邊快照保存在本機備份鍵。";
+    details.style.cssText = "white-space:pre-line;margin-top:8px;color:#e8b25e;line-height:1.55";
+    details.textContent = [
+      "資料差異摘要（顯示筆數，不列出個別持股明細）",
+      "本機快照比較時間：" + formatDateTime(new Date()),
+      "雲端資料最後更新：" + formatCloudUpdatedAt(cloudUpdatedAt),
+      conflictSummaryLine("持股", holdingDiff),
+      conflictSummaryLine("自選股", watchlistDiff),
+      conflictSummaryLine("目標價／停損", targetDiff),
+      "尚未覆寫任何資料；選擇前請確認兩邊資料與備份。"
+    ].join("\n");
     const actions = document.createElement("div");
     actions.style.cssText = "display:flex;flex-wrap:wrap;gap:6px;margin-top:8px";
     const keepLocal = makeButton("保留本機並更新雲端", async () => {
@@ -528,7 +620,8 @@
     const local = readLocal();
 
     if (snapshot.exists) {
-      const cloud = snapshot.data().payload;
+      const cloudDocument = snapshot.data();
+      const cloud = cloudDocument.payload;
       if (!valid(cloud)) {
         say("雲端資料格式不符，已暫停同步；沒有覆寫本機或雲端資料", true);
         return;
@@ -558,7 +651,7 @@
         updateApp();
         return;
       }
-      showConflict(local, cloud, user, version);
+      showConflict(local, cloud, user, version, cloudDocument.updatedAt);
       return;
     }
 
@@ -754,6 +847,53 @@
         return;
       }
       say("Google 登入／連結失敗：" + authErrorText(e), true);
+    }
+  }
+
+  async function signOutGoogle() {
+    const user = currentObservedUser();
+    if (!user || user.isAnonymous || !authObserverHealthy ||
+        typeof auth.signOut !== "function") return;
+    if (!confirm(
+      "確定登出目前 Google 帳號？本機持股、自選、目標價與本機備份會保留；Firebase 雲端帳號及雲端備份不會被刪除。"
+    )) return;
+    const version = sessionVersion;
+    if (!sessionIsCurrent(user, version)) return;
+
+    // Invalidate pending reads/writes before asking Firebase to end the session.
+    sessionVersion += 1;
+    activeUid = null;
+    uid = null;
+    ready = false;
+    updateAuthControls(null);
+    say("正在登出 Google 帳號；本機資料不會清除…");
+    try {
+      await auth.signOut();
+      if (auth.currentUser && auth.currentUser.uid !== user.uid) return;
+      if (auth.currentUser && auth.currentUser.uid === user.uid) {
+        activeUid = user.uid;
+        uid = user.uid;
+        updateAuthControls(user);
+        say("Firebase 尚未確認登出；目前帳號仍保持登入，請重新操作", true);
+        return;
+      }
+      activeUid = null;
+      uid = null;
+      ready = false;
+      updateAuthControls(null);
+      say("已登出 Google 帳號；本機資料保留，雲端帳號與雲端備份未刪除");
+    } catch (error) {
+      console.error("Firebase Google sign-out failed:", error);
+      const current = currentObservedUser();
+      if (current && current.uid === user.uid) {
+        activeUid = user.uid;
+        uid = user.uid;
+        updateAuthControls(user);
+      } else {
+        updateAuthControls(null);
+      }
+      say("Google 帳號登出失敗：" + authErrorText(error) +
+        "；本機資料與雲端備份均未刪除", true);
     }
   }
 
