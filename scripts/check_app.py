@@ -181,7 +181,8 @@ def check_inline_javascript() -> None:
         "readAppListStorage('sc',StockScreener.validatePresets)", "paState.value", "scState.value"):
         if required not in html:
             fail(f"Expected app feature marker is missing: {required}")
-    for required in ("備份未包含，保留本機原值", "不會直接寫入 Firebase 雲端", "仍須由你明確選擇同步方式", "const hasConflict=Object.prototype.hasOwnProperty.call(o,'syncConflictBackup')", "const hasAccount=Object.prototype.hasOwnProperty.call(o,'preGoogleLoginBackup')"):
+    for required in ("備份未包含，保留本機原值", "不會直接寫入 Firebase 雲端", "仍須由你明確選擇同步方式",
+        "已回復所有受影響的本機資料", "const hasConflict=Object.prototype.hasOwnProperty.call(o,'syncConflictBackup')", "const hasAccount=Object.prototype.hasOwnProperty.call(o,'preGoogleLoginBackup')"):
         if required not in html:
             fail("Backup restore confirmation must disclose every affected local-data category and cloud-sync boundary: " + required)
     pwa_update_source = (ROOT / "pwa-update.js").read_text(encoding="utf-8")
