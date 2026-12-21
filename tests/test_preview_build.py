@@ -146,7 +146,6 @@ def main() -> None:
         assert (output / "sw.js").is_file()
         assert (output / "pwa-update.js").is_file()
         assert (output / "cross-tab-change-guard.js").is_file()
-        assert (output / "cross-tab-change-guard.js").is_file()
         assert (output / "numeric-values.js").is_file()
         assert PREVIEW_GUIDANCE in preview_html
         assert "safePreviewBanner" in preview_html
