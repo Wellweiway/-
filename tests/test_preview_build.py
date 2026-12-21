@@ -83,6 +83,7 @@ def main() -> None:
 <script src="technical-indicators.js"></script>
 <script src="price-alerts.js"></script>
 <script src="stock-screener.js"></script>
+<script src="manual-backup.js"></script>
 <script src="industry-heatmap.js"></script>
 <script src="r2-history.js"></script>
 <script src="portfolio-data-status.js"></script>
@@ -161,6 +162,7 @@ def main() -> None:
         assert (output / "public-data-snapshot.js").is_file()
         assert (output / "holdings-image-import.js").is_file()
         assert (output / "holdings-management.js").is_file()
+        assert (output / "manual-backup.js").is_file()
         assert (output / "price-alerts.js").is_file()
         assert (output / "stock-screener.js").is_file()
         assert (output / "industry-heatmap.js").is_file()
