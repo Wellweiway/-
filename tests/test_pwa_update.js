@@ -120,7 +120,53 @@ assert.equal(banner.style.display, "none");
   assert.equal(updateChecks, 1,
     "returning to the foreground should check for an available worker update");
 
-  console.log("PASS: PWA update prompt, explicit confirmation, controller handoff, one-time reload, and foreground update check");
+
+  const secondDocumentListeners = new Map();
+  const secondWindowListeners = new Map();
+  const secondServiceWorkerListeners = new Map();
+  const secondBodyChildren = [];
+  let secondConfirm = false;
+  let secondReloads = 0;
+  const secondDocument = {
+    body: { appendChild(node) { secondBodyChildren.push(node); } },
+    visibilityState: "visible",
+    createElement: element,
+    addEventListener(name, callback) { secondDocumentListeners.set(name, callback); }
+  };
+  const secondRegistration = { waiting: null, installing: null, addEventListener() {}, async update() {} };
+  const secondNavigator = {
+    onLine: true,
+    serviceWorker: {
+      controller: {},
+      addEventListener(name, callback) { secondServiceWorkerListeners.set(name, callback); },
+      async register() { return secondRegistration; }
+    }
+  };
+  const secondWindow = {
+    confirm() { return secondConfirm; },
+    location: { reload() { secondReloads += 1; } },
+    addEventListener(name, callback) { secondWindowListeners.set(name, callback); }
+  };
+  vm.runInNewContext(source, {
+    navigator: secondNavigator,
+    location: { protocol: "https:", hostname: "app.example.test" },
+    document: secondDocument, window: secondWindow, console
+  }, { filename: "pwa-update-second-tab.js" });
+  secondDocumentListeners.get("DOMContentLoaded")();
+  await secondWindowListeners.get("load")();
+  secondServiceWorkerListeners.get("controllerchange")();
+  const secondBanner = secondBodyChildren[0];
+  const secondButton = secondBanner.children[1];
+  assert.equal(secondBanner.style.display, "block",
+    "a previously controlled second tab must be notified when another tab activates the update");
+  assert.equal(secondButton.textContent, "重新載入 App");
+  secondButton.click();
+  assert.equal(secondReloads, 0, "the second tab must not reload without confirmation");
+  secondConfirm = true;
+  secondButton.click();
+  assert.equal(secondReloads, 1, "the second tab should reload only after the user confirms");
+
+  console.log("PASS: PWA update prompt, explicit confirmation, controller handoff, one-time reload, foreground check, and safe multi-tab reload");
 })().catch(error => {
   console.error(error);
   process.exitCode = 1;
