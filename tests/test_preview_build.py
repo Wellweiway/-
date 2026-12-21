@@ -41,8 +41,7 @@ def main() -> None:
     assert "localStorage" not in worker
     app_html = (ROOT / "index.html").read_text(encoding="utf-8")
     assert '<script src="cross-tab-change-guard.js"></script>' in app_html
-    assert '<script src="cross-tab-change-guard.js"></script>
-<script src="pwa-update.js"></script>' in app_html
+    assert '<script src="pwa-update.js"></script>' in app_html
     assert 'type: "SKIP_WAITING"' in (ROOT / "pwa-update.js").read_text(encoding="utf-8")
     workflow = (ROOT / ".github" / "workflows" / "safe-hosting-preview.yml").read_text(encoding="utf-8")
     assert "vars.FIREBASE_PREVIEW_PROJECT_ID" in workflow
