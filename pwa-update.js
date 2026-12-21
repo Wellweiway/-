@@ -8,6 +8,8 @@
   let registration = null;
   let updateRequested = false;
   let reloading = false;
+  let reloadRequired = false;
+  const wasControlledAtLoad = !!navigator.serviceWorker.controller;
 
   const banner = document.createElement("div");
   banner.setAttribute("role", "status");
@@ -29,7 +31,12 @@
   button.textContent = "更新 App";
   button.style.cssText = "margin-left:12px;padding:7px 12px;border:0;border-radius:9px;background:#9bc9e8;color:#111722;font-weight:700";
   button.addEventListener("click", () => {
-    if (!registration || !registration.waiting) return;
+    if (reloadRequired) {
+      if (!window.confirm("其他分頁已完成 App 更新。請先確認目前頁面沒有尚未儲存的輸入，確定重新載入嗎？")) return;
+      window.location.reload();
+      return;
+    }
+    if (!registration || !registration.waiting || updateRequested) return;
     if (!window.confirm("更新會重新載入目前頁面。請先確認沒有尚未儲存的輸入，確定現在更新嗎？")) return;
     updateRequested = true;
     registration.waiting.postMessage({ type: "SKIP_WAITING" });
@@ -57,9 +64,17 @@
   }
 
   navigator.serviceWorker.addEventListener("controllerchange", () => {
-    if (!updateRequested || reloading) return;
-    reloading = true;
-    window.location.reload();
+    if (updateRequested) {
+      if (reloading) return;
+      reloading = true;
+      window.location.reload();
+      return;
+    }
+    if (!wasControlledAtLoad || reloadRequired) return;
+    reloadRequired = true;
+    message.textContent = "App 已在其他分頁更新。請先完成目前輸入，再重新載入以使用最新版。";
+    button.textContent = "重新載入 App";
+    banner.style.display = "block";
   });
 
   window.addEventListener("load", async () => {
