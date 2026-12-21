@@ -66,6 +66,7 @@ def fixture() -> Path:
         "public-data-snapshot.js",
         "holdings-image-import.js",
         "holdings-management.js",
+        "manual-backup.js",
         "price-alerts.js",
         "stock-screener.js",
         "industry-heatmap.js",
@@ -171,6 +172,7 @@ def main() -> None:
         assert (output / "public-data-snapshot.js").is_file()
         assert (output / "holdings-image-import.js").is_file()
         assert (output / "holdings-management.js").is_file()
+        assert (output / "manual-backup.js").is_file()
         assert (output / "price-alerts.js").is_file()
         assert (output / "stock-screener.js").is_file()
         assert (output / "industry-heatmap.js").is_file()
