@@ -44,6 +44,7 @@ def fixture() -> Path:
 <script src="portfolio-data-status.js"></script>
 <script src="public-data-snapshot.js"></script>
 <script src="holdings-image-import.js"></script>
+<script src="cross-tab-change-guard.js"></script>
 <script src="pwa-update.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
@@ -70,6 +71,7 @@ def fixture() -> Path:
         "industry-heatmap.js",
         "sw.js",
         "pwa-update.js",
+        "cross-tab-change-guard.js",
         "firebase-sync.js",
         "icon-180.png",
         "icon-192.png",
