@@ -277,7 +277,7 @@ button:focus-visible,a:focus-visible,summary:focus-visible{outline:2px solid var
 <div class="g" style="margin-top:8px"><button class="btn sm" id="bx" type="button">產生並複製備份文字</button><button class="btn sm" id="bd" type="button">下載 JSON 備份</button></div>
 <div class="g" style="margin-top:6px"><button class="btn sm" id="bf" type="button">從 JSON 檔匯入</button><input id="backupFile" type="file" accept=".json,application/json" hidden></div>
 <div id="backupStatus" class="mu" role="status" aria-live="polite" style="margin-top:8px">備份只會在你按下匯出時產生；匯入檔案後仍須再確認還原。</div>
-<textarea id="bt" rows="6" spellcheck="false" placeholder="可在這裡貼上備份 JSON；也可先從檔案匯入。" style="width:100%;margin-top:8px;border-radius:12px;padding:8px;background:var(--bg);color:var(--fg);border:1px solid var(--bd)"></textarea>
+<label for="bt" style="margin-top:10px">備份 JSON 內容（可貼上或檢查匯入資料）</label><textarea id="bt" rows="6" spellcheck="false" autocomplete="off" placeholder="可在這裡貼上備份 JSON；也可先從檔案匯入。" style="width:100%;margin-top:8px;border-radius:12px;padding:8px;background:var(--bg);color:var(--fg);border:1px solid var(--bd)"></textarea>
 <button class="btn" id="bi" type="button" style="margin-top:6px">驗證並還原備份（取代對應本機資料）</button>
 </details>
 <div class="card mu">持股、自選與目標價預設保存在本機；登入 Google 後可按「重新比較雲端資料」手動備份／同步。兩邊資料不同時會先暫停並讓你選擇，不會直接覆蓋。尚未備份前，清除網站資料或換手機可能會遺失。Safari 與「加入主畫面」的 App 資料是分開的，請固定使用其中一個。</div></section>
@@ -1423,19 +1423,37 @@ $('bx').onclick=async()=>{
   backupStatus('備份已產生，但自動複製失敗。'+backupSummaryText(result.summary)+'；文字已選取，請手動複製保存。',true);
  }
 };
-$('bd').onclick=()=>{
+$('bd').onclick=async()=>{
  const result=currentManualBackup();
  if(!result.ok){backupStatus(result.reason,true);return alert(result.reason);}
  $('bt').value=result.text;
+ const now=new Date();
+ const date=now.getFullYear()+'-'+String(now.getMonth()+1).padStart(2,'0')+'-'+String(now.getDate()).padStart(2,'0');
+ const time=String(now.getHours()).padStart(2,'0')+String(now.getMinutes()).padStart(2,'0')+String(now.getSeconds()).padStart(2,'0');
+ const filename='taiwan-stock-research-backup-'+date+'-'+time+'.json';
  try{
+  if(typeof File==='function'&&navigator.share&&typeof navigator.canShare==='function'){
+   const sharedFile=new File([result.text],filename,{type:'application/json'});
+   if(navigator.canShare({files:[sharedFile]})){
+    try{
+     await navigator.share({files:[sharedFile],title:'台股研究備份',text:'請將備份檔儲存到安全位置。'});
+     backupStatus('已開啟系統分享並完成交付。'+backupSummaryText(result.summary)+'；請確認備份檔已儲存到安全位置。');
+     return;
+    }catch(shareError){
+     if(shareError&&shareError.name==='AbortError'){
+      backupStatus('已取消系統分享；備份文字仍保留在下方，沒有修改任何本機或雲端資料。',true);
+      return;
+     }
+     // Fall through to a regular download if file sharing is unavailable.
+    }
+   }
+  }
   const blob=new Blob([result.text],{type:'application/json;charset=utf-8'});
   const url=URL.createObjectURL(blob);
   const link=document.createElement('a');
-  const now=new Date();
-  const date=now.getFullYear()+'-'+String(now.getMonth()+1).padStart(2,'0')+'-'+String(now.getDate()).padStart(2,'0');
-  link.href=url;link.download='taiwan-stock-research-backup-'+date+'.json';
+  link.href=url;link.download=filename;
   document.body.appendChild(link);link.click();link.remove();
-  setTimeout(()=>URL.revokeObjectURL(url),1000);
+  setTimeout(()=>URL.revokeObjectURL(url),1500);
   backupStatus('已建立 JSON 備份檔。'+backupSummaryText(result.summary)+'；請確認檔案已存入安全位置。');
  }catch(error){
   $('bt').focus();$('bt').select();
