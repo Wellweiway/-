@@ -43,6 +43,8 @@ def check_inline_javascript() -> None:
         fail("Initial market status rendering must be inside the refresh try/finally boundary")
     if "DATA_REFRESH.busy=false;" not in refresh_block or "DATA_REFRESH.refreshQueued" not in refresh_block:
         fail("Market refresh must release its busy state and drain queued refresh requests")
+    if '<script src="cross-tab-change-guard.js"></script>' not in html:
+        fail("The app must load the cross-tab data-change guard.")
     if r"</script>\n<script" in html:
         fail("HTML script tags contain a literal escaped newline instead of a real line break")
     if "持股只存在這支手機的瀏覽器,不會上傳" in html:
