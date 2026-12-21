@@ -329,6 +329,7 @@ const interleavedWrittenKeyStorage = new FakeStorage(oldState);
 const interleavedWrittenSet = interleavedWrittenKeyStorage.setItem.bind(interleavedWrittenKeyStorage);
 let changedWrittenKey = false;
 interleavedWrittenKeyStorage.setItem = (key, value) => {
+  if (key === "wl") throw new Error("simulated later write failure");
   interleavedWrittenSet(key, value);
   if (key === "hd" && !changedWrittenKey) {
     changedWrittenKey = true;
@@ -336,7 +337,6 @@ interleavedWrittenKeyStorage.setItem = (key, value) => {
       "hd", JSON.stringify([{ code: "2330", sh: 350, avg: 920 }])
     );
   }
-  if (key === "wl") throw new Error("simulated later write failure");
 };
 const interleavedWrittenKeyResult = writeStorageAtomically(
   interleavedWrittenKeyStorage, nextState
