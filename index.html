@@ -1422,7 +1422,7 @@ $('bi').onclick=()=>{
  restoreSummary.push('雲端衝突快照：'+(hasConflict?(o.syncConflictBackup===null?'清除本機快照':'以備份覆寫本機快照'):'備份未包含，保留本機原值'));
  restoreSummary.push('Google 登入前快照：'+(hasAccount?(o.preGoogleLoginBackup===null?'清除本機快照':'以備份覆寫本機快照'):'備份未包含，保留本機原值'));
  const restoreMessage='即將還原到這台裝置的本機儲存：\\n'+restoreSummary.join('\\n')+
-  '\\n\\n這項操作不會直接寫入 Firebase 雲端；登入中的同步狀態會重新檢查，仍須由你明確選擇同步方式。\\n\\n確定繼續嗎？';
+  '\\n\\n這次還原只寫入本機，不會自動上傳 Firebase。日後只有你主動按「重新比較雲端資料」才會啟動雲端流程；若兩邊都有不同資料會先停下來讓你選擇，本機沒有資料時可能載入雲端備份，而帳號尚無雲端文件時會建立首次備份。\\n\\n確定繼續嗎？';
  if(!confirm(restoreMessage))return;
  const result=HoldingsManagement.writeStorageAtomically(localStorage,values,storageSnapshot.value);
  if(!result.ok){
