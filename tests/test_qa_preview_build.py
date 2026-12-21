@@ -39,6 +39,7 @@ def fixture() -> Path:
 <script src="technical-indicators.js"></script>
 <script src="price-alerts.js"></script>
 <script src="stock-screener.js"></script>
+<script src="manual-backup.js"></script>
 <script src="industry-heatmap.js"></script>
 <script src="r2-history.js"></script>
 <script src="portfolio-data-status.js"></script>
