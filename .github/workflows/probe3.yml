@@ -3,11 +3,14 @@ on:
   workflow_dispatch:
 permissions:
   contents: write
+concurrency:
+  group: data-update
+  cancel-in-progress: false
 jobs:
   probe3:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - run: python3 scripts/probe3.py
       - name: Commit results
         if: always()

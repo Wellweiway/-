@@ -169,6 +169,10 @@ def check_inline_javascript() -> None:
     if result.returncode:
         fail("Historical close-series parsing tests failed:\\n" + result.stderr + result.stdout)
     print(result.stdout.strip())
+    result = subprocess.run([sys.executable, str(ROOT / "tests" / "test_data_workflow_guards.py")], capture_output=True, text=True)
+    if result.returncode:
+        fail("Data-update workflow concurrency / push-safety tests failed:\n" + result.stderr + result.stdout)
+    print(result.stdout.strip())
     result = subprocess.run([sys.executable, str(ROOT / "tests" / "test_preview_build.py")], capture_output=True, text=True)
     if result.returncode:
         fail("Safe preview build tests failed:\\n" + result.stderr + result.stdout)
