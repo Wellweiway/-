@@ -6,6 +6,7 @@
   const LAST_MONTH = "2026-11";
   const CODE_RE = /^\d{4,6}$/;
   const MARKETS = new Set(["TWSE", "TPEx"]);
+  const BAR_STATUSES = new Set(["normal", "no_trade", "volume_only", "suspended", "missing"]);
 
   function buildMonths(start = FIRST_MONTH, end = LAST_MONTH) {
     if (!/^\d{4}-\d{2}$/.test(start) || !/^\d{4}-\d{2}$/.test(end)) {
@@ -57,16 +58,31 @@
         throw new Error("R2 歷史檔案有重複日期：" + bar.data_date);
       }
       seen.add(bar.data_date);
-      // Only regular OHLC rows are charted. no_trade, volume_only,
-      // suspended, and missing days never become invented price points.
-      if (bar.status !== "normal") continue;
+
+      // Unknown statuses indicate schema drift. Never silently interpret a
+      // new status as a non-trading day and return a partial five-year chart.
+      if (!BAR_STATUSES.has(bar.status)) {
+        throw new Error("R2 歷史檔案交易狀態無效：" + bar.data_date);
+      }
+      // Only normal rows may carry a close; special/non-trading rows must
+      // never smuggle a price into the source archive.
+      if (bar.status !== "normal") {
+        if (bar.close !== null && bar.close !== undefined) {
+          throw new Error("R2 非一般行情不可含收盤價：" + bar.data_date);
+        }
+        continue;
+      }
       if (typeof bar.close !== "number" || !Number.isFinite(bar.close) || bar.close <= 0) {
         throw new Error("R2 一般行情收盤價無效：" + bar.data_date);
+      }
+      if (bar.volume !== null && bar.volume !== undefined &&
+          (typeof bar.volume !== "number" || !Number.isFinite(bar.volume) || bar.volume < 0)) {
+        throw new Error("R2 一般行情成交量無效：" + bar.data_date);
       }
       bars.push({
         data_date: bar.data_date,
         close: bar.close,
-        volume: typeof bar.volume === "number" && Number.isFinite(bar.volume) && bar.volume >= 0 ? bar.volume : null
+        volume: bar.volume == null ? null : bar.volume
       });
     }
     return bars;

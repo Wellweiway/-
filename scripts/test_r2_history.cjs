@@ -97,6 +97,47 @@ async function main() {
     "R2 must reject non-leap-year February 29"
   );
 
+  const nonTradingStatusClient = createClient({
+    months: ["2026-02"],
+    fetchImpl: async () => ({
+      status: 200, ok: true,
+      json: async () => ({
+        schema_version: 1, market: "TWSE", code: "2330", price_basis: "raw",
+        bars: [
+          { data_date: "2026-02-02", status: "no_trade", close: null, volume: 0 },
+          { data_date: "2026-02-03", status: "volume_only", close: null, volume: 100 },
+          { data_date: "2026-02-04", status: "suspended", close: null, volume: null },
+          { data_date: "2026-02-05", status: "missing", close: null, volume: null }
+        ]
+      })
+    })
+  });
+  const nonTradingResult = await nonTradingStatusClient.loadStockHistory("2330", "TWSE");
+  assert.equal(nonTradingResult.bars.length, 0,
+    "all documented non-trading statuses must be accepted but never create close-price observations");
+
+  for (const invalidBar of [
+    { data_date: "2026-02-06", status: "future_new_status", close: null, volume: null },
+    { data_date: "2026-02-06", status: "no_trade", close: 99, volume: 0 },
+    { data_date: "2026-02-06", status: "normal", close: 100, volume: "1,000" }
+  ]) {
+    const invalidStatusClient = createClient({
+      months: ["2026-02"],
+      fetchImpl: async () => ({
+        status: 200, ok: true,
+        json: async () => ({
+          schema_version: 1, market: "TWSE", code: "2330", price_basis: "raw",
+          bars: [invalidBar]
+        })
+      })
+    });
+    await assert.rejects(
+      () => invalidStatusClient.loadStockHistory("2330", "TWSE"),
+      /狀態無效|不可含收盤價|成交量無效/,
+      "unknown status and inconsistent special/normal price fields must fail closed"
+    );
+  }
+
   const corsClient = createClient({ fetchImpl: async () => { throw new TypeError("Failed to fetch"); } });
   await assert.rejects(
     () => corsClient.loadStockHistory("2330", "TWSE"),
