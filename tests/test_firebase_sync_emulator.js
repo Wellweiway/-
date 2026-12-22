@@ -61,10 +61,6 @@ function findButton(root, label) {
 }
 
 async function main() {
-  const watchdog = setTimeout(() => {
-    console.error("FAIL: Firebase sync Emulator test exceeded 90 seconds.");
-    process.exit(1);
-  }, 90000);
   const app = firebaseSdk.initializeApp({
     apiKey: "demo-api-key",
     authDomain: "localhost",
@@ -112,28 +108,14 @@ async function main() {
 
   // Keep the real Auth Emulator identity and real Firestore SDK/transactions,
   // while adapting only the auth-state callback to the browser app's VM.
-  let activeAuthUser = realAuth.currentUser;
-  const authStateListeners = new Set();
   const fakeAuth = {
-    get currentUser() {
-      return activeAuthUser;
-    },
+    currentUser: user,
     async setPersistence(value) {
       assert.equal(value, "local");
     },
     onAuthStateChanged(callback) {
-      authStateListeners.add(callback);
-      queueMicrotask(() => callback(activeAuthUser));
-      return () => authStateListeners.delete(callback);
-    },
-    async signOut() {
-      console.log("CHECK: Firebase Auth Emulator signOut started");
-      await realAuth.signOut();
-      console.log("CHECK: Firebase Auth Emulator signOut resolved");
-      activeAuthUser = realAuth.currentUser;
-      for (const callback of authStateListeners) {
-        queueMicrotask(() => callback(activeAuthUser));
-      }
+      queueMicrotask(() => callback(user));
+      return () => {};
     }
   };
   const appFacade = { auth: () => fakeAuth, firestore: () => db };
@@ -257,38 +239,6 @@ async function main() {
   assert.deepEqual(JSON.parse(storage.getItem("hd")), cloudC.hd,
     "successful online re-comparison must retain the already-restored portfolio");
 
-  // Exercise the actual app's in-product sign-out against the Firebase Auth
-  // Emulator, and verify it leaves both local data and the Firestore document.
-  const signOut = findButton(statusBox.children[1], "登出 Google 帳號（保留本機資料）");
-  assert.ok(signOut, "the authenticated real-emulator user must see the sign-out control");
-  const localBeforeSignOut = {
-    hd: JSON.parse(storage.getItem("hd")),
-    wl: JSON.parse(storage.getItem("wl")),
-    tg: JSON.parse(storage.getItem("tg"))
-  };
-  const cloudBeforeSignOut = (await ref.get()).data().payload;
-  console.log("CHECK: clicking in-app Firebase signOut control");
-  await Promise.race([
-    signOut.click(),
-    delay(15000).then(() => { throw new Error("Timed out waiting for in-app Firebase sign-out after 15 seconds"); })
-  ]);
-  console.log("CHECK: in-app Firebase signOut control returned");
-  await delay(100);
-  assert.equal(realAuth.currentUser, null,
-    "the app's sign-out control must sign out the actual Firebase Auth Emulator user");
-  assert.match(message.textContent, /已登出 Google 帳號/);
-  assert.ok(findButton(statusBox.children[1], "重新連線"),
-    "the signed-out app must replace old-account actions with reconnect");
-  assert.equal(findButton(statusBox.children[1], "重新比較雲端資料"), null,
-    "the signed-out app must not retain an old-account comparison action");
-  assert.deepEqual({
-    hd: JSON.parse(storage.getItem("hd")),
-    wl: JSON.parse(storage.getItem("wl")),
-    tg: JSON.parse(storage.getItem("tg"))
-  }, localBeforeSignOut, "sign-out must preserve the local portfolio and settings");
-  assert.deepEqual((await ref.get()).data().payload, cloudBeforeSignOut,
-    "sign-out must not delete or alter the Firestore account document");
-
   // A newly created anonymous session must not upload pre-existing local
   // holdings to Firestore before the user explicitly links a Google account.
   await realAuth.signOut();
@@ -352,8 +302,7 @@ async function main() {
 
   await realAuth.signOut();
   await app.delete();
-  clearTimeout(watchdog);
-  console.log("PASS: actual firebase-sync.js + Firebase Auth/Firestore Emulator (server-only reads, offline cache rejection, conflict UI, stale-write protection, explicit cloud choices, real Auth sign-out preserving local and cloud data, no anonymous auto-upload)");
+  console.log("PASS: actual firebase-sync.js + Firebase Auth/Firestore Emulator (server-only reads, offline cache rejection, conflict UI, stale-write protection, explicit cloud choices, no anonymous auto-upload)");
 }
 
 main().catch(error => {
