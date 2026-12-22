@@ -1,6 +1,7 @@
 "use strict";
 const assert = require("node:assert/strict");
-const { normalizeOcrText, parseOcrHoldings } = require("../holdings-image-import.js");
+const HoldingsImageImport = require("../holdings-image-import.js");
+const { normalizeOcrText, parseOcrHoldings } = HoldingsImageImport;
 
 assert.equal(normalizeOcrText("２３３０　台積電，１,０００股，1,450．50"), "2330　台積電,1,000股,1,450.50");
 
