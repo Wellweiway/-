@@ -1,6 +1,9 @@
 (function (root) {
   "use strict";
 
+  const Numbers = typeof module !== "undefined" && module.exports
+    ? require("./numeric-values.js")
+    : root.AppNumbers;
   const MARKETS = new Set(["上市", "上櫃"]);
 
   function validDate(value) {
@@ -10,10 +13,7 @@
   }
 
   function finite(value) {
-    if (value === null || value === undefined || typeof value === "boolean") return null;
-    if (typeof value === "string" && value.trim() === "") return null;
-    const number = Number(value);
-    return Number.isFinite(number) ? number : null;
+    return Numbers ? Numbers.parse(value) : null;
   }
 
   function denseArray(values) {

@@ -64,6 +64,23 @@ function main() {
   assert.equal(StockScreener.numeric(true), null);
   assert.equal(StockScreener.numeric(""), null);
   assert.equal(StockScreener.normalizeCriteria({ maxPe: "1,2" }).errors.length > 0, true);
+  assert.equal(StockScreener.numeric([20]), null,
+    "arrays must not be coerced into numeric stock observations");
+  assert.equal(StockScreener.normalizeCriteria({ maxPe: [20] }).errors.length > 0, true,
+    "array-valued thresholds must not pass input validation");
+  const coercedStock = StockScreener.runScreener([
+    { code: "9999", mk: "上市", pe: [10] }
+  ], { maxPe: 20 });
+  assert.equal(coercedStock.totalMatches, 0);
+  assert.equal(coercedStock.excludedMissing, 1);
+  assert.equal(coercedStock.missing.pe, 1,
+    "array-valued PE must be reported as missing rather than accepted as 10");
+  const sparseUniverse = stocks.slice();
+  delete sparseUniverse[1];
+  const sparseUniverseResult = StockScreener.runScreener(sparseUniverse, {});
+  assert.equal(sparseUniverseResult.ok, false,
+    "a sparse stock universe must be rejected instead of silently omitting a security");
+  assert.match(sparseUniverseResult.errors[0], /包含缺漏項目/);
 
 
   const now = Date.parse("2026-12-17T06:00:00.000Z");

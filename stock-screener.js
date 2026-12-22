@@ -1,14 +1,22 @@
 (function (root) {
   "use strict";
 
+  const Numbers = typeof module !== "undefined" && module.exports
+    ? require("./numeric-values.js")
+    : root.AppNumbers;
   const SORTS = new Set(["volume", "growth", "yield", "pe", "change"]);
   const MARKETS = new Set(["all", "上市", "上櫃", "上市ETF"]);
 
   function numeric(value) {
-    if (value === null || value === undefined || typeof value === "boolean") return null;
-    if (typeof value === "string" && value.trim() === "") return null;
-    const result = Number(value);
-    return Number.isFinite(result) ? result : null;
+    return Numbers ? Numbers.parse(value) : null;
+  }
+
+  function denseArray(values) {
+    if (!Array.isArray(values)) return false;
+    for (let index = 0; index < values.length; index += 1) {
+      if (!Object.prototype.hasOwnProperty.call(values, index)) return false;
+    }
+    return true;
   }
 
   function validDate(value) {
@@ -170,6 +178,9 @@
   function runScreener(stocks, input, limit = 100, options = {}) {
     if (!Array.isArray(stocks)) {
       return { ok: false, errors: ["股票資料格式無效。"], results: [], totalMatches: 0, scanned: 0, missing: {} };
+    }
+    if (!denseArray(stocks)) {
+      return { ok: false, errors: ["股票資料包含缺漏項目；為避免少算，暫不執行選股。"], results: [], totalMatches: 0, scanned: 0, missing: {} };
     }
     if (!Number.isInteger(limit) || limit < 1 || limit > 500) {
       return { ok: false, errors: ["顯示筆數必須介於 1 到 500。"], results: [], totalMatches: 0, scanned: 0, missing: {} };

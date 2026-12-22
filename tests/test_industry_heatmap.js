@@ -43,6 +43,19 @@ function main() {
   assert.equal(otc.groups[0].unchanged, 1);
   assert.equal(otc.groups[0].declines, 1);
 
+  assert.equal(IndustryHeatmap.finite([105]), null,
+    "array values must not be coerced into numeric market observations");
+  assert.equal(IndustryHeatmap.finite(true), null,
+    "boolean values must not be coerced into numeric market observations");
+  const coercedRows = IndustryHeatmap.aggregate([
+    { code: "9901", mk: "上市", ind: "A", close: [105], chg: 5, pd: "2026-12-17" },
+    { code: "9902", mk: "上市", ind: "A", close: 105, chg: true, pd: "2026-12-17" },
+    { code: "9903", mk: "上市", ind: "A", close: "1,05", chg: 5, pd: "2026-12-17" }
+  ], "上市", { now });
+  assert.equal(coercedRows.ok, true);
+  assert.equal(coercedRows.eligibleStocks, 0);
+  assert.equal(coercedRows.excludedMissing, 3,
+    "coercible arrays, booleans and malformed numeric grouping must be excluded");
   const nullOptions = IndustryHeatmap.aggregate(stocks, "上市", null);
   assert.equal(nullOptions.ok, true, "non-object optional settings should safely use defaults");
 

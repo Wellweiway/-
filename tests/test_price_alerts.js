@@ -33,6 +33,18 @@ function main() {
   assert.equal(create({ lastDate: "2026-02-30" }).ok, false);
   assert.equal(create({ currentPrice: Infinity }).ok, false);
   assert.equal(create({ target: true }).ok, false);
+  assert.equal(create({ target: [1100] }).ok, false,
+    "array-valued alert targets must not be coerced into prices");
+  assert.equal(create({ currentPrice: [1000] }).ok, false,
+    "array-valued current prices must be rejected");
+  assert.equal(PriceAlerts.validateAlerts([
+    { ...created.alert, target: [1100] }
+  ]), false, "imported alerts with coercible array prices must fail validation");
+  const coercedQuote = PriceAlerts.evaluate(created.alerts, {
+    "2330": { price: [1200], date: "2026-12-17" }
+  });
+  assert.equal(coercedQuote.changed, false,
+    "array-valued quote prices must not advance an alert baseline");
   assert.equal(create({ id: "bad id" }).ok, false);
   assert.equal(create({ id: base.id }, [created.alert]).ok, false, "duplicate IDs must be rejected");
 

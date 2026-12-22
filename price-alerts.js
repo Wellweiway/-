@@ -1,6 +1,9 @@
 (function (root) {
   "use strict";
 
+  const Numbers = typeof module !== "undefined" && module.exports
+    ? require("./numeric-values.js")
+    : root.AppNumbers;
   const CODE_RE = /^\d{4,6}$/;
   const ID_RE = /^[A-Za-z0-9_-]{1,80}$/;
   const MARKETS = new Set(["上市", "上櫃", "上市ETF"]);
@@ -13,10 +16,8 @@
   }
 
   function positiveNumber(value) {
-    if (value === null || value === undefined || typeof value === "boolean") return null;
-    if (typeof value === "string" && value.trim() === "") return null;
-    const number = Number(value);
-    return Number.isFinite(number) && number > 0 ? number : null;
+    const number = Numbers ? Numbers.parse(value) : null;
+    return number !== null && number > 0 ? number : null;
   }
 
   function validAlert(alert) {
