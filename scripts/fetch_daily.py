@@ -735,11 +735,29 @@ def process(cfg, whitelists, fetch_date, now_iso, first_seen, fetch):
                 or (len(old_records) == 0 and cfg["allow_empty"])
             )
         )
+        old_record_dates_valid = True
+        if old_records and cfg["date_key"]:
+            old_record_dates = [
+                parse_date(get_field(record, cfg["date_key"]))
+                for record in old_records
+            ]
+            old_record_dates_valid = all(value is not None for value in old_record_dates)
+            if old_record_dates_valid:
+                old_record_dates_set = set(old_record_dates)
+                old_record_dates_valid = max(old_record_dates) == old_dd
+                if cfg.get("single_date"):
+                    old_record_dates_valid = (
+                        old_record_dates_valid and
+                        len(old_record_dates_set) == 1 and
+                        old_record_dates[0] == old_dd
+                    )
 
         # A newer date is meaningful only if the old snapshot itself is a
-        # structurally usable snapshot for this dataset. Corrupt rows or a
-        # mismatched dataset marker must not permanently block good updates.
-        if dd and old_dd and dd < old_dd and old_name_matches and old_records_valid:
+        # structurally usable, date-consistent snapshot for this dataset.
+        # Corrupt rows, mixed single-day dates, or a mismatched dataset marker
+        # must not permanently block good updates.
+        if (dd and old_dd and dd < old_dd and old_name_matches and
+                old_records_valid and old_record_dates_valid):
             st["result"] = "stale_skipped"
             st["data_date"] = old_dd
             st["kept_count"] = len(old_records)
