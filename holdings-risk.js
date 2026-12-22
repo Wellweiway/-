@@ -1,14 +1,11 @@
 "use strict";
 
+const Numbers = typeof module !== "undefined" && module.exports
+  ? require("./numeric-values.js")
+  : typeof window !== "undefined" ? window.AppNumbers : null;
+
 function numericInput(value) {
-  if (typeof value === "number") return Number.isFinite(value) ? value : null;
-  if (typeof value !== "string") return null;
-  const text = value.trim();
-  if (!text || !/^[+-]?(?:(?:[0-9]{1,3}(?:,[0-9]{3})+|[0-9]+)(?:[.][0-9]*)?|[.][0-9]+)(?:[eE][+-]?[0-9]+)?$/.test(text)) {
-    return null;
-  }
-  const parsed = Number(text.replace(/,/g, ""));
-  return Number.isFinite(parsed) ? parsed : null;
+  return Numbers ? Numbers.parse(value) : null;
 }
 
 function marketValue(price, shares) {

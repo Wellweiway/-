@@ -1,5 +1,9 @@
 "use strict";
 
+const Numbers = typeof module !== "undefined" && module.exports
+  ? require("./numeric-values.js")
+  : typeof window !== "undefined" ? window.AppNumbers : null;
+
 function updateHolding(holdings, index, shares, average) {
   if (!Array.isArray(holdings) || !Number.isInteger(index) || index < 0 || index >= holdings.length) {
     return { ok: false, reason: "找不到要修改的持股資料" };
@@ -180,12 +184,7 @@ function validStockCode(value) {
 }
 
 function numericValue(value) {
-  if (typeof value === "number") return Number.isFinite(value) ? value : null;
-  if (typeof value !== "string") return null;
-  const text = value.trim();
-  if (!/^[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?$/.test(text)) return null;
-  const number = Number(text);
-  return Number.isFinite(number) ? number : null;
+  return Numbers ? Numbers.parse(value) : null;
 }
 
 function finitePositive(value) {

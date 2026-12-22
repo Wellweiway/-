@@ -58,6 +58,15 @@ assert.equal(HoldingsManagement.validPortfolioStorageValue("hd", [
 assert.equal(HoldingsManagement.validPortfolioStorageValue("hd", [
   { code: "2330", sh: Number.MAX_SAFE_INTEGER + 1, avg: 900 }
 ]), false);
+assert.equal(HoldingsManagement.validPortfolioStorageValue("hd", [
+  { code: "2330", sh: "1,000", avg: "950.50" }
+]), true, "valid grouped legacy numbers must share the same parser as market and risk modules");
+assert.equal(HoldingsManagement.validPortfolioStorageValue("hd", [
+  { code: "2330", sh: "1,00", avg: 950 }
+]), false, "malformed grouping must never pass portfolio storage validation");
+assert.equal(HoldingsManagement.validPortfolioStorageValue("hd", [
+  { code: "2330", sh: [100], avg: 950 }
+]), false, "array-valued holdings must never pass portfolio storage validation");
 assert.equal(HoldingsManagement.validPortfolioStorageValue("hd", null), false);
 const sparseHoldings = new Array(1);
 const sparseWatchlist = new Array(1);
@@ -76,6 +85,12 @@ assert.equal(HoldingsManagement.validPortfolioStorageValue("tg", {
 assert.equal(HoldingsManagement.validPortfolioStorageValue("pa", { legacy: true }), true,
   "non-portfolio keys retain their existing storage behavior");
 
+const groupedEdit = updateHolding(original, 0, "1,000", "950.5");
+assert.equal(groupedEdit.ok, true,
+  "a correctly grouped copied quantity must be parsed without changing its magnitude");
+assert.equal(groupedEdit.holdings[0].sh, 1000);
+assert.equal(updateHolding(original, 0, "1,00", "950").ok, false,
+  "a malformed grouped quantity must be rejected");
 const changed = updateHolding(original, 0, "200", "950.5");
 assert.equal(changed.ok, true);
 assert.deepEqual(changed.holdings[0], { code: "2330", sh: 200, avg: 950.5, note: "keep" });

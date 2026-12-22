@@ -16,6 +16,13 @@ assert.equal(marketValue(123.45, Number.MAX_SAFE_INTEGER + 1), null,
 assert.equal(marketValue(1e308, 2), null, "overflowed position values must be rejected");
 assert.equal(marketValue("1,234.5", "10"), 12345,
   "valid grouped numeric strings remain supported");
+assert.equal(marketValue("1,2", 10), null,
+  "malformed grouped prices must be rejected");
+assert.equal(marketValue([123.45], 10), null,
+  "array values must not be coerced into holding prices");
+assert.equal(HoldingsRisk.dailyChangeTotal([
+  { shares: 100, change: [2] }
+]).valid, false, "array change values must not be coerced into portfolio P&L");
 
 const over = concentrationReduction({
   positionValue: 50000, portfolioValue: 100000,
