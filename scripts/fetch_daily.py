@@ -81,49 +81,49 @@ def get_field(record, wanted):
 
 def parse_date(raw):
     """
-    支援：
-    民國日期：1151102、115/11/02
+    僅接受完整日期欄位：
+    民國日期：1151102、115/11/02、115年11月2日
     西元日期：20261102、2026/11/02
-    全形數字、引號、空白及其他分隔符號。
+    支援全形數字及常見分隔符號；不從任意文字中擷取數字當日期。
     """
-
     if raw is None:
         return None
+    value = normalize_text(raw).strip().strip('"').strip("'")
+    if not value:
+        return None
 
-    s = normalize_text(raw).strip().strip('"').strip("'")
+    year_text = month_text = day_text = None
+    separated = re.fullmatch(
+        r"(?P<year>\d{3,4})\s*(?:[-/.]|年)\s*"
+        r"(?P<month>\d{1,2})\s*(?:[-/.]|月)\s*"
+        r"(?P<day>\d{1,2})\s*日?",
+        value,
+    )
+    if separated:
+        year_text = separated.group("year")
+        month_text = separated.group("month")
+        day_text = separated.group("day")
+    elif re.fullmatch(r"\d{7,8}", value):
+        if len(value) == 7:
+            year_text, month_text, day_text = value[:3], value[3:5], value[5:7]
+        else:
+            year_text, month_text, day_text = value[:4], value[4:6], value[6:8]
+    else:
+        return None
 
-    if not s:
+    year = int(year_text)
+    month = int(month_text)
+    day = int(day_text)
+    if len(year_text) == 3:
+        if year < 1:
+            return None
+        year += 1911
+    elif year < 1911:
         return None
 
     try:
-        parts = re.findall(r"\d+", s)
-
-        if len(parts) == 3:
-            y, m, d = [int(x) for x in parts]
-
-            if y < 1911:
-                y += 1911
-
-            return datetime(y, m, d).date().isoformat()
-
-        digits = re.sub(r"\D", "", s)
-
-        if len(digits) == 7:
-            y = int(digits[:3]) + 1911
-            m = int(digits[3:5])
-            d = int(digits[5:7])
-
-        elif len(digits) == 8:
-            y = int(digits[:4])
-            m = int(digits[4:6])
-            d = int(digits[6:8])
-
-        else:
-            return None
-
-        return datetime(y, m, d).date().isoformat()
-
-    except (TypeError, ValueError):
+        return datetime(year, month, day).date().isoformat()
+    except (TypeError, ValueError, OverflowError):
         return None
 
 

@@ -14,7 +14,40 @@ from urllib.parse import parse_qs, urlparse
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from scripts.fetch_daily import D, fetch_twse_t86, process, read_json, write_json
+from scripts.fetch_daily import D, fetch_twse_t86, parse_date, process, read_json, write_json
+
+
+class StrictSourceDateParsingTests(unittest.TestCase):
+    def test_accepts_supported_roc_gregorian_and_fullwidth_dates(self):
+        cases = {
+            "1151124": "2026-11-24",
+            "115/11/24": "2026-11-24",
+            "115年11月24日": "2026-11-24",
+            "20261124": "2026-11-24",
+            "2026/11/24": "2026-11-24",
+            "１１５／１１／２４": "2026-11-24",
+            "115-1-4": "2026-01-04",
+        }
+        for source, expected in cases.items():
+            with self.subTest(source=source):
+                self.assertEqual(parse_date(source), expected)
+
+    def test_rejects_partial_text_invalid_calendar_dates_and_invalid_years(self):
+        for source in (
+            "memo 115/11/24",
+            "115/11/24 note",
+            "115/11/24 12:00",
+            "00011224",
+            "19000101",
+            "20260229",
+            "2026-02-30",
+            "115/13/24",
+            "115年11月24日備註",
+            "",
+            None,
+        ):
+            with self.subTest(source=source):
+                self.assertIsNone(parse_date(source))
 
 
 class TwseT86Tests(unittest.TestCase):
