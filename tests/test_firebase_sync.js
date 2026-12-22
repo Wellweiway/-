@@ -462,6 +462,45 @@ async function testGoogleAccountSwitchCancellationAndPopupBlockedFailure() {
     "the original account controls must remain available after a blocked popup");
 }
 
+
+async function testGoogleAccountSwitchPopupClosedByUserPreservesOriginalSession() {
+  const local = {
+    hd: [{ code: "2330", sh: 10, avg: 900 }],
+    wl: ["2317"],
+    tg: { "2330": { t: 1000, s: 900 } }
+  };
+  const oldUser = { uid: "old-google-user", isAnonymous: false };
+  const newUser = { uid: "new-google-user", isAnonymous: false };
+  const popupClosed = Object.assign(new Error("popup closed by user"), {
+    code: "auth/popup-closed-by-user"
+  });
+  const h = makeHarness({
+    local,
+    cloudByUid: { "old-google-user": local },
+    initialUser: oldUser,
+    googleUser: newUser,
+    popupError: popupClosed
+  });
+  await h.ready();
+
+  await h.findButton(h.authArea, "切換 Google 帳號").click();
+  await h.ready();
+
+  assert.match(h.message.textContent, /你已關閉登入視窗，資料沒有變更/);
+  assert.ok(h.storage.getItem("stockAppState.preGoogleLoginBackup.v1"),
+    "the pre-switch snapshot remains available after the user closes the popup");
+  assert.ok(h.findButton(h.authArea, "切換 Google 帳號"),
+    "closing the popup must leave the original account available");
+  assert.ok(h.findButton(h.authArea, "登出 Google 帳號（保留本機資料）"));
+  assert.deepEqual(h.cloud.get("old-google-user"), local);
+  assert.equal(h.cloud.has("new-google-user"), false);
+  assert.deepEqual(JSON.parse(h.storage.getItem("hd")), local.hd);
+  assert.deepEqual(JSON.parse(h.storage.getItem("wl")), local.wl);
+  assert.deepEqual(JSON.parse(h.storage.getItem("tg")), local.tg);
+  assert.equal(h.writes.length, 0,
+    "closing the Google popup must never trigger account switching or cloud writes");
+}
+
 async function testGoogleSignOutCancellationAndFailureAreSafe() {
   const local = {
     hd: [{ code: "2330", sh: 12, avg: 880 }],
@@ -2339,6 +2378,7 @@ async function testFirebaseSyncRejectsUnsafeLocalShareCounts() {
 }
 
 (async () => {
+  await testGoogleAccountSwitchPopupClosedByUserPreservesOriginalSession();
   await testSyncStatusUsesAccessibleLiveRegionAndMobileControls();
   await testGoogleAccountSwitchCancellationAndPopupBlockedFailure();
   await testGoogleSignOutCancellationAndFailureAreSafe();
@@ -2401,7 +2441,7 @@ async function testFirebaseSyncRejectsUnsafeLocalShareCounts() {
   assert.match(source, /auth\.setPersistence\(firebase\.auth\.Auth\.Persistence\.LOCAL\)/);
   assert.match(html, /stockAppState\.preGoogleLoginBackup\.v1/);
 
-  console.log("PASS: Firebase sync behavior (accessible live status, mobile touch controls, popup failure/cancellation, Google account switch and backup-failure guards, sign-out cancel/failure/success, conflict summaries and cloud timestamps, offline-disabled comparison, Auth observer recovery, server-only reads, strict payload validation and atomic restore)");
+  console.log("PASS: Firebase sync behavior (accessible live status, mobile touch controls, popup blocked/closed/cancelled paths, Google account switch and backup-failure guards, sign-out cancel/failure/success, conflict summaries and cloud timestamps, offline-disabled comparison, Auth observer recovery, server-only reads, strict payload validation and atomic restore)");
 })().catch(error => {
   console.error(error);
   process.exitCode = 1;
