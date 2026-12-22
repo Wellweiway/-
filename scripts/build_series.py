@@ -1,4 +1,4 @@
-import json, math, os, re
+import json, math, os, re, tempfile
 from datetime import date
 
 KEEP = 60
@@ -43,6 +43,32 @@ def num(x):
     return value if math.isfinite(value) and value > 0 else None
 
 
+def write_json_atomic(path, value):
+    folder = os.path.dirname(path) or "."
+    os.makedirs(folder, exist_ok=True)
+    fd, temporary_path = tempfile.mkstemp(
+        prefix="." + os.path.basename(path) + ".",
+        suffix=".tmp",
+        dir=folder,
+    )
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            json.dump(value, f, ensure_ascii=False, separators=(",", ":"))
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(temporary_path, path)
+    except BaseException:
+        try:
+            os.close(fd)
+        except OSError:
+            pass
+        try:
+            os.unlink(temporary_path)
+        except FileNotFoundError:
+            pass
+        raise
+
+
 def run():
     root = "data/history"
     if not os.path.isdir(root):
@@ -82,9 +108,7 @@ def run():
     out = {"meta": {"dates": dates, "keep": KEEP,
                     "note": "各日收盤價,來源為 data/history;未還原除權息;null=當日沒有資料"},
            "closes": closes}
-    os.makedirs("data/series", exist_ok=True)
-    with open("data/series/closes.json", "w", encoding="utf-8") as f:
-        json.dump(out, f, ensure_ascii=False, separators=(",", ":"))
+    write_json_atomic("data/series/closes.json", out)
     print("series:", len(dates), "days,", len(closes), "codes")
 
 

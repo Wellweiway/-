@@ -8,7 +8,9 @@ import unittest
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from scripts.build_series import num, run, valid_date_folder
+from unittest.mock import patch
+
+from scripts.build_series import num, run, valid_date_folder, write_json_atomic
 
 
 class HistoricalCloseParsingTests(unittest.TestCase):
@@ -85,6 +87,23 @@ class HistoricalCloseParsingTests(unittest.TestCase):
                     )
                 finally:
                     os.chdir(previous_cwd)
+
+    def test_atomic_write_failure_preserves_previous_series_file(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            target = pathlib.Path(temporary) / "closes.json"
+            previous = '{"last_good":true}'
+            target.write_text(previous, encoding="utf-8")
+
+            with patch("scripts.build_series.os.replace",
+                       side_effect=OSError("simulated atomic replace failure")):
+                with self.assertRaisesRegex(OSError, "simulated atomic replace failure"):
+                    write_json_atomic(target, {"new": True})
+
+            self.assertEqual(target.read_text(encoding="utf-8"), previous)
+            self.assertEqual(list(pathlib.Path(temporary).glob(".closes.json.*.tmp")), [])
+
+            write_json_atomic(target, {"new": True})
+            self.assertEqual(json.loads(target.read_text(encoding="utf-8")), {"new": True})
 
     def test_accepts_valid_positive_prices(self):
         self.assertEqual(num("1,234.56"), 1234.56)
