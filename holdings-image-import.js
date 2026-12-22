@@ -78,5 +78,25 @@ function parseOcrHoldings(text, stocks) {
   return { rows, skipped };
 }
 
-const HoldingsImageImport = { normalizeOcrText, parseOcrHoldings };
+function createRecognitionGuard() {
+  let generation = 0;
+  return {
+    begin() {
+      generation += 1;
+      return generation;
+    },
+    invalidate() {
+      generation += 1;
+    },
+    isCurrent(token) {
+      return token === generation;
+    }
+  };
+}
+
+const HoldingsImageImport = {
+  normalizeOcrText,
+  parseOcrHoldings,
+  createRecognitionGuard
+};
 if (typeof module !== "undefined") module.exports = HoldingsImageImport;

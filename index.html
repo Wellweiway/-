@@ -1260,7 +1260,10 @@ $('bgo').onclick=()=>{const r=parseHold($('bb').value);if(r.err.length)return al
 
 let hiPreviewUrl=null;
 let hiOcrBusy=false;
+const hiOcrGuard=HoldingsImageImport.createRecognitionGuard();
 function hiSetProgress(message){$('hiProgress').textContent=message}
+function hiCurrentFile(){return $('hiFile').files&&$('hiFile').files[0]||null}
+function hiCurrentFileIsImage(){const file=hiCurrentFile();return !!file&&typeof file.type==='string'&&file.type.startsWith('image/')}
 function hiLoadTesseract(){
  if(window.Tesseract)return Promise.resolve(window.Tesseract);
  if(window.hiTesseractPromise)return window.hiTesseractPromise;
@@ -1308,40 +1311,68 @@ function hiParseText(){
  else hiSetProgress('解析完成。請核對下方每一筆資料，確認後才會寫入持股。'+(result.skipped.length?' 有 '+result.skipped.length+' 行未能解析。':''));
 }
 $('hiFile').onchange=()=>{
- const file=$('hiFile').files&&$('hiFile').files[0];
- $('hiRows').replaceChildren();$('hiText').value='';$('hiImport').disabled=true;$('hiRecognize').disabled=!file;
+ hiOcrGuard.invalidate();
+ const file=hiCurrentFile();
+ $('hiRows').replaceChildren();$('hiText').value='';$('hiImport').disabled=true;$('hiRecognize').disabled=!file||hiOcrBusy;
  if(hiPreviewUrl)URL.revokeObjectURL(hiPreviewUrl);
  hiPreviewUrl=null;
  if(!file){$('hiPreview').hidden=true;$('hiPreview').style.display='none';hiSetProgress('請先選擇一張圖片。');return}
  if(!file.type.startsWith('image/')){hiSetProgress('檔案不是圖片格式，請重新選擇。');$('hiRecognize').disabled=true;return}
  hiPreviewUrl=URL.createObjectURL(file);$('hiPreview').src=hiPreviewUrl;$('hiPreview').hidden=false;$('hiPreview').style.display='block';
- hiSetProgress('圖片已選取，按「辨識圖片內容」開始本機 OCR。');
+ hiSetProgress(hiOcrBusy
+  ?'新圖片已選取；上一張圖片仍在辨識，舊結果會丟棄。完成後請再次按「辨識圖片內容」。'
+  :'圖片已選取，按「辨識圖片內容」開始本機 OCR。');
 };
 $('hiRecognize').onclick=async()=>{
- const file=$('hiFile').files&&$('hiFile').files[0];if(!file||hiOcrBusy)return;
+ const file=hiCurrentFile();if(!file||!file.type.startsWith('image/')||hiOcrBusy)return;
+ const recognitionToken=hiOcrGuard.begin();
  hiOcrBusy=true;$('hiRecognize').disabled=true;$('hiImport').disabled=true;
  let worker=null;
  try{
   hiSetProgress('正在載入 OCR 引擎與繁體中文辨識資料（第一次可能需要較久）…');
   const Tesseract=await hiLoadTesseract();
+  if(!hiOcrGuard.isCurrent(recognitionToken))return;
   worker=await Tesseract.createWorker('chi_tra+eng',1,{logger:message=>{
+   if(!hiOcrGuard.isCurrent(recognitionToken))return;
    if(message.status==='recognizing text')hiSetProgress('正在辨識圖片：'+Math.round((message.progress||0)*100)+'%');
    else if(message.status==='loading language traineddata')hiSetProgress('正在下載繁體中文辨識資料…');
    else if(message.status==='loading tesseract core')hiSetProgress('正在載入辨識核心…');
   }});
+  if(!hiOcrGuard.isCurrent(recognitionToken))return;
   hiSetProgress('正在辨識圖片…');
   const result=await worker.recognize(file);
+  if(!hiOcrGuard.isCurrent(recognitionToken))return;
   $('hiText').value=result&&result.data&&result.data.text||'';
   hiParseText();
   if(!$('hiText').value.trim())hiSetProgress('OCR 沒有讀到文字。請換清晰、完整且未裁切的庫存截圖再試一次。');
  }catch(error){
-  hiSetProgress('圖片辨識失敗：'+(error&&error.message?error.message:'未知錯誤')+'。你仍可在上方文字框手動貼上資料。');
+  if(hiOcrGuard.isCurrent(recognitionToken)){
+   hiSetProgress('圖片辨識失敗：'+(error&&error.message?error.message:'未知錯誤')+'。你仍可在上方文字框手動貼上資料。');
+  }
  }finally{
   if(worker){try{await worker.terminate()}catch(e){}}
-  hiOcrBusy=false;$('hiRecognize').disabled=!($('hiFile').files&&$('hiFile').files[0]);
+  hiOcrBusy=false;
+  const currentFile=hiCurrentFile();
+  $('hiRecognize').disabled=!currentFile||!currentFile.type.startsWith('image/');
+  if(!hiOcrGuard.isCurrent(recognitionToken)){
+   if(!currentFile)hiSetProgress('請先選擇一張圖片。');
+   else if(currentFile.type&&currentFile.type.startsWith('image/')){
+    hiSetProgress('先前辨識作業已取消；舊結果不會覆蓋目前文字或圖片。請重新解析目前文字，或確認圖片後再重新辨識。');
+   }
+  }
  }
 };
-$('hiParse').onclick=hiParseText;
+$('hiText').oninput=()=>{
+ hiOcrGuard.invalidate();
+ if($('hiRows').children.length){
+  $('hiRows').replaceChildren();
+  $('hiImport').disabled=true;
+  hiSetProgress('辨識文字已修改；舊解析結果已清除。請重新按「解析辨識文字」後再匯入。');
+ }else if(hiOcrBusy){
+  hiSetProgress('已手動修改辨識文字；目前 OCR 結果將被丟棄，不會覆蓋你的文字。');
+ }
+};
+$('hiParse').onclick=()=>{hiOcrGuard.invalidate();hiParseText()};
 $('hiImport').onclick=()=>{
  const inputs=Array.from($('hiRows').querySelectorAll('.hi-code'));
  const rows=inputs.map((input,index)=>{

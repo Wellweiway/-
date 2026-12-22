@@ -30,4 +30,34 @@ const bad = parseOcrHoldings("2330 台積電 0 0\n2317 鴻海 200", stocks);
 assert.equal(bad.rows.length, 0);
 assert.equal(bad.skipped.length, 2);
 
-console.log("PASS: image OCR holdings text parsing, full-width digits, unknown rows, and invalid values");
+
+const recognitionGuard = HoldingsImageImport.createRecognitionGuard();
+const oldImageRecognition = recognitionGuard.begin();
+assert.equal(recognitionGuard.isCurrent(oldImageRecognition), true);
+recognitionGuard.invalidate();
+assert.equal(recognitionGuard.isCurrent(oldImageRecognition), false,
+  "selecting another image must invalidate an in-flight OCR result");
+const newImageRecognition = recognitionGuard.begin();
+assert.equal(recognitionGuard.isCurrent(newImageRecognition), true,
+  "the newly selected image may start a fresh recognition run");
+const editedTextRecognition = recognitionGuard.begin();
+assert.equal(recognitionGuard.isCurrent(newImageRecognition), false,
+  "a later OCR attempt invalidates any earlier recognition");
+recognitionGuard.invalidate();
+assert.equal(recognitionGuard.isCurrent(editedTextRecognition), false,
+  "editing OCR text or requesting a fresh parse must invalidate pending recognition");
+
+const html = require("node:fs").readFileSync("index.html", "utf8");
+for (const marker of [
+  "const hiOcrGuard=HoldingsImageImport.createRecognitionGuard()",
+  "hiOcrGuard.invalidate()",
+  "hiOcrGuard.isCurrent(recognitionToken)",
+  "const recognitionToken=hiOcrGuard.begin()",
+  "辨識文字已修改；舊解析結果已清除"
+]) {
+  assert.ok(html.includes(marker), "OCR UI must include stale-result protection: " + marker);
+}
+assert.match(html, /const result=await worker\.recognize\(file\);\s*if\(!hiOcrGuard\.isCurrent\(recognitionToken\)\)return;\s*\$\('hiText'\)\.value=/,
+  "a stale image recognition result must never overwrite the current OCR text");
+
+console.log("PASS: image OCR parsing, invalid rows, stale-image race protection, and edited-text invalidation");
