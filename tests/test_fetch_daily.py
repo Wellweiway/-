@@ -138,6 +138,51 @@ class TwseT86Tests(unittest.TestCase):
 
 
 class StaleSnapshotProtectionTests(unittest.TestCase):
+    def test_stale_source_does_not_preserve_corrupt_rows_just_because_metadata_is_newer(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            previous_cwd = os.getcwd()
+            os.chdir(temporary)
+            try:
+                damaged = {
+                    "meta": {"name": "twse_price", "data_date": "2026-12-17"},
+                    "records": ["corrupt-row"],
+                }
+                write_json("data/latest/twse_price.json", damaged)
+                cfg = D("twse_price", "twse", "/price", "daily", "Date",
+                        filt=False, min_rows=1, single_date=True)
+                status, records = process(
+                    cfg, {}, "2026-12-18", "2026-12-18T15:30:00+08:00", {},
+                    lambda _url: [{"Code": "2330", "Date": "115/12/16"}]
+                )
+                self.assertEqual(status["result"], "ok")
+                self.assertEqual(status["data_date"], "2026-12-16")
+                self.assertEqual(records, [{"Code": "2330", "Date": "115/12/16"}])
+                self.assertEqual(read_json("data/latest/twse_price.json")["records"], records)
+            finally:
+                os.chdir(previous_cwd)
+
+    def test_stale_source_does_not_preserve_snapshot_for_a_different_dataset(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            previous_cwd = os.getcwd()
+            os.chdir(temporary)
+            try:
+                mismatched = {
+                    "meta": {"name": "tpex_price", "data_date": "2026-12-17"},
+                    "records": [{"Code": "2330", "Date": "115/12/17"}],
+                }
+                write_json("data/latest/twse_price.json", mismatched)
+                cfg = D("twse_price", "twse", "/price", "daily", "Date",
+                        filt=False, min_rows=1, single_date=True)
+                status, records = process(
+                    cfg, {}, "2026-12-18", "2026-12-18T15:30:00+08:00", {},
+                    lambda _url: [{"Code": "2330", "Date": "115/12/16"}]
+                )
+                self.assertEqual(status["result"], "ok")
+                self.assertEqual(status["data_date"], "2026-12-16")
+                self.assertEqual(records[0]["Code"], "2330")
+            finally:
+                os.chdir(previous_cwd)
+
     def test_stale_source_keeps_newer_records_and_reports_the_retained_date(self):
         with tempfile.TemporaryDirectory() as temporary:
             previous_cwd = os.getcwd()

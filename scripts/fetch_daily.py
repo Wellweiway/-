@@ -726,18 +726,28 @@ def process(cfg, whitelists, fetch_date, now_iso, first_seen, fetch):
             old_meta = {}
         old_dd = parse_date(old_meta.get("data_date"))
         old_records = old.get("records") if isinstance(old, dict) else None
+        old_name_matches = old_meta.get("name") in (None, cfg["name"])
+        old_records_valid = (
+            isinstance(old_records, list)
+            and all(isinstance(record, dict) for record in old_records)
+            and (
+                (len(old_records) > 0 and len(old_records) >= cfg["min_rows"])
+                or (len(old_records) == 0 and cfg["allow_empty"])
+            )
+        )
 
-        # Only compare validated calendar dates. A damaged old metadata value
-        # must not block every future update through lexicographic comparison.
-        if dd and old_dd and dd < old_dd:
+        # A newer date is meaningful only if the old snapshot itself is a
+        # structurally usable snapshot for this dataset. Corrupt rows or a
+        # mismatched dataset marker must not permanently block good updates.
+        if dd and old_dd and dd < old_dd and old_name_matches and old_records_valid:
             st["result"] = "stale_skipped"
             st["data_date"] = old_dd
-            st["kept_count"] = len(old_records) if isinstance(old_records, list) else 0
+            st["kept_count"] = len(old_records)
             st["note"] = (
                 "來源回傳日期 %s 早於目前快照 %s；已保留目前可用資料"
                 % (dd, old_dd)
             )
-            return st, old_records if isinstance(old_records, list) else None
+            return st, old_records
 
         # 計算雜湊值
         h = hashlib.sha256(
