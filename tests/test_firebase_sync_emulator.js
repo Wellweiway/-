@@ -61,6 +61,10 @@ function findButton(root, label) {
 }
 
 async function main() {
+  const watchdog = setTimeout(() => {
+    console.error("FAIL: Firebase sync Emulator test exceeded 90 seconds.");
+    process.exit(1);
+  }, 90000);
   const app = firebaseSdk.initializeApp({
     apiKey: "demo-api-key",
     authDomain: "localhost",
@@ -123,7 +127,9 @@ async function main() {
       return () => authStateListeners.delete(callback);
     },
     async signOut() {
+      console.log("CHECK: Firebase Auth Emulator signOut started");
       await realAuth.signOut();
+      console.log("CHECK: Firebase Auth Emulator signOut resolved");
       activeAuthUser = realAuth.currentUser;
       for (const callback of authStateListeners) {
         queueMicrotask(() => callback(activeAuthUser));
@@ -261,7 +267,12 @@ async function main() {
     tg: JSON.parse(storage.getItem("tg"))
   };
   const cloudBeforeSignOut = (await ref.get()).data().payload;
-  await signOut.click();
+  console.log("CHECK: clicking in-app Firebase signOut control");
+  await Promise.race([
+    signOut.click(),
+    delay(15000).then(() => { throw new Error("Timed out waiting for in-app Firebase sign-out after 15 seconds"); })
+  ]);
+  console.log("CHECK: in-app Firebase signOut control returned");
   await delay(100);
   assert.equal(realAuth.currentUser, null,
     "the app's sign-out control must sign out the actual Firebase Auth Emulator user");
@@ -341,7 +352,8 @@ async function main() {
 
   await realAuth.signOut();
   await app.delete();
-  console.log("PASS: actual firebase-sync.js + Firebase Auth/Firestore Emulator (server-only reads, offline cache rejection, conflict UI, stale-write protection, explicit cloud choices, no anonymous auto-upload)");
+  clearTimeout(watchdog);
+  console.log("PASS: actual firebase-sync.js + Firebase Auth/Firestore Emulator (server-only reads, offline cache rejection, conflict UI, stale-write protection, explicit cloud choices, real Auth sign-out preserving local and cloud data, no anonymous auto-upload)");
 }
 
 main().catch(error => {
