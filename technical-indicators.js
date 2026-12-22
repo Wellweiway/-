@@ -1,16 +1,12 @@
 (function (root) {
   "use strict";
 
+  const Numbers = typeof module !== "undefined" && module.exports
+    ? require("./numeric-values.js")
+    : root.AppNumbers;
+
   function finiteNumeric(value) {
-    if (value === null || value === undefined || typeof value === "boolean") return null;
-    if (typeof value === "string" && value.trim() === "") return null;
-    let number;
-    try {
-      number = Number(value);
-    } catch (error) {
-      return null;
-    }
-    return Number.isFinite(number) ? number : null;
+    return Numbers ? Numbers.parse(value) : null;
   }
 
   function validDate(value) {

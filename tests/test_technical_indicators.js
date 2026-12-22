@@ -13,6 +13,12 @@ assert.equal(wilderRsi14([1,2,3,4,5,6,7,8,9,10,11,12,13,14,null]), null,
   "missing close values must not be interpreted as zero");
 assert.equal(wilderRsi14([1,2,3,4,5,6,7,8,9,10,11,12,13,14,""]), null,
   "blank close values must not be interpreted as zero");
+assert.equal(wilderRsi14(Array.from({ length: 15 }, () => [10])), null,
+  "array-valued observations must not be coerced into RSI close prices");
+assert.deepEqual(ema([[1],[2],[3]], 2), [],
+  "array-valued observations must not be coerced into EMA inputs");
+assert.equal(macd(Array.from({ length: 34 }, (_, index) => [100 + index])), null,
+  "array-valued observations must not be coerced into MACD prices");
 const sparseCloses = Array(15).fill(10);
 delete sparseCloses[7];
 assert.equal(wilderRsi14(sparseCloses), null, "sparse price arrays must be rejected");
@@ -94,5 +100,8 @@ assert.deepEqual(mergePricePoints(
 assert.deepEqual(mergePricePoints(
   [{data_date:"2024-01-01",close:true}],[false],["2024-01-01"]
 ),[],"boolean values must not be coerced into stock prices");
+assert.deepEqual(mergePricePoints(
+  [{data_date:"2024-01-01",close:[100]}],[[101]],["2024-01-01"]
+),[],"array-valued monthly and daily closes must not be coerced into prices");
 
 console.log("PASS: RSI14, EMA, MACD, and R2/daily historical-series merge");
