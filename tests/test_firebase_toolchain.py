@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Keep Firebase browser SDK, CLI, and emulator runtimes on a tested compatible baseline."""
 
+import json
 from pathlib import Path
 import re
 
@@ -51,7 +52,17 @@ def main() -> None:
         "Firestore emulator workflow must use Java 25 or later"
     )
     assert "firebasejs/10.14.1/" not in html, "Obsolete browser SDK must not return"
-    print("PASS: Firebase SDK 13.5.1, CLI 16.0.1, Node 24 and Java 25 are pinned consistently")
+
+    emulator_config = json.loads((ROOT / "firebase.emulator.json").read_text(encoding="utf-8"))
+    assert emulator_config.get("firestore", {}).get("rules") == "firestore.rules", (
+        "Firebase emulator must exercise the production Firestore rules file"
+    )
+    production_rules = (ROOT / "firestore.rules").read_text(encoding="utf-8")
+    test_rules = (ROOT / "tests" / "firestore.emulator.rules").read_text(encoding="utf-8")
+    assert test_rules == production_rules, (
+        "The dormant emulator rules fixture must never be more permissive than production"
+    )
+    print("PASS: Firebase SDK 13.5.1, CLI 16.0.1, Node 24, Java 25 and strict rules parity")
 
 
 if __name__ == "__main__":
