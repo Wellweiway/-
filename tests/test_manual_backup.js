@@ -116,7 +116,7 @@ assert.throws(() => ManualBackup.buildRestoreValues({ ...completeBackup, pa: [{ 
   /價格提醒資料格式不正確/,
   "the restore-value builder must validate all categories before producing any storage mutation");
 assert.throws(() => ManualBackup.buildRestoreValues({ ...completeBackup, preGoogleLoginBackup: { broken: true } }),
-  /Google 登入前備份格式不正確/,
+  /帳號快照資料格式不正確/,
   "the restore-value builder must reject malformed recovery snapshots before writing");
 
 class BackupRestoreStorage {
