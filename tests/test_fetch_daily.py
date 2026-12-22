@@ -104,6 +104,56 @@ class TwseT86Tests(unittest.TestCase):
 
 
 
+class StaleSnapshotProtectionTests(unittest.TestCase):
+    def test_stale_source_keeps_newer_records_and_reports_the_retained_date(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            previous_cwd = os.getcwd()
+            os.chdir(temporary)
+            try:
+                previous = {
+                    "meta": {"data_date": "2026-12-17", "content_hash": "newer"},
+                    "records": [{"Code": "2330", "Date": "115/12/17"}],
+                }
+                write_json("data/latest/twse_price.json", previous)
+                cfg = D("twse_price", "twse", "/price", "daily", "Date",
+                        filt=False, min_rows=1, single_date=True)
+                status, records = process(
+                    cfg, {}, "2026-12-18", "2026-12-18T15:30:00+08:00", {},
+                    lambda _url: [{"Code": "2330", "Date": "115/12/16"}]
+                )
+                self.assertEqual(status["result"], "stale_skipped")
+                self.assertEqual(status["data_date"], "2026-12-17")
+                self.assertIn("早於目前快照", status["note"])
+                self.assertEqual(records, previous["records"])
+                self.assertEqual(read_json("data/latest/twse_price.json"), previous)
+            finally:
+                os.chdir(previous_cwd)
+
+    def test_invalid_old_date_metadata_does_not_block_a_valid_new_snapshot(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            previous_cwd = os.getcwd()
+            os.chdir(temporary)
+            try:
+                previous = {
+                    "meta": {"data_date": "not-a-calendar-date", "content_hash": "bad-meta"},
+                    "records": [{"Code": "2330", "Date": "invalid"}],
+                }
+                write_json("data/latest/twse_price.json", previous)
+                cfg = D("twse_price", "twse", "/price", "daily", "Date",
+                        filt=False, min_rows=1, single_date=True)
+                status, records = process(
+                    cfg, {}, "2026-12-18", "2026-12-18T15:30:00+08:00", {},
+                    lambda _url: [{"Code": "2330", "Date": "115/12/18"}]
+                )
+                self.assertEqual(status["result"], "ok")
+                self.assertEqual(status["data_date"], "2026-12-18")
+                self.assertEqual(records[0]["Code"], "2330")
+                self.assertEqual(read_json("data/latest/twse_price.json")["meta"]["data_date"],
+                                 "2026-12-18")
+            finally:
+                os.chdir(previous_cwd)
+
+
 class AtomicDailyJsonWriteTests(unittest.TestCase):
     def test_failed_serialization_preserves_previous_snapshot(self):
         with tempfile.TemporaryDirectory() as temporary:

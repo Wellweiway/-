@@ -721,19 +721,23 @@ def process(cfg, whitelists, fetch_date, now_iso, first_seen, fetch):
         st["data_date"] = dd
 
         old = read_json(latest_path)
+        old_meta = old.get("meta") if isinstance(old, dict) else {}
+        if not isinstance(old_meta, dict):
+            old_meta = {}
+        old_dd = parse_date(old_meta.get("data_date"))
+        old_records = old.get("records") if isinstance(old, dict) else None
 
-        old_dd = (
-            (old or {})
-            .get("meta", {})
-            .get("data_date")
-        )
-
-        # 避免舊資料覆蓋新資料
+        # Only compare validated calendar dates. A damaged old metadata value
+        # must not block every future update through lexicographic comparison.
         if dd and old_dd and dd < old_dd:
-
             st["result"] = "stale_skipped"
-
-            return st, (old or {}).get("records")
+            st["data_date"] = old_dd
+            st["kept_count"] = len(old_records) if isinstance(old_records, list) else 0
+            st["note"] = (
+                "來源回傳日期 %s 早於目前快照 %s；已保留目前可用資料"
+                % (dd, old_dd)
+            )
+            return st, old_records if isinstance(old_records, list) else None
 
         # 計算雜湊值
         h = hashlib.sha256(
