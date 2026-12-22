@@ -1,6 +1,15 @@
 import json, math, os, re
+from datetime import date
 
 KEEP = 60
+
+def valid_date_folder(value):
+    if not isinstance(value, str) or re.fullmatch(r"\d{4}-\d{2}-\d{2}", value) is None:
+        return False
+    try:
+        return date.fromisoformat(value).isoformat() == value
+    except ValueError:
+        return False
 SRC = [
     ("twse_price", "Code", "ClosingPrice"),
     ("tpex_price", "SecuritiesCompanyCode", "Close"),
@@ -36,14 +45,19 @@ def num(x):
 
 def run():
     root = "data/history"
-    dates = sorted(d for d in os.listdir(root) if re.match(r"^\d{4}-\d{2}-\d{2}$", d))[-KEEP:]
+    dates = sorted(
+        d for d in os.listdir(root)
+        if valid_date_folder(d) and os.path.isdir(os.path.join(root, d))
+    )[-KEEP:]
     by = {}
     for i, d in enumerate(dates):
         for name, ck, pk in SRC:
             j = load("%s/%s/%s.json" % (root, d, name))
-            if not j:
+            if not isinstance(j, dict) or not isinstance(j.get("records"), list):
                 continue
-            for r in j.get("records", []):
+            for r in j["records"]:
+                if not isinstance(r, dict):
+                    continue
                 c = str(r.get(ck, "")).strip()
                 p = num(r.get(pk))
                 if c and p is not None:
