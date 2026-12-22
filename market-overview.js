@@ -53,6 +53,21 @@
     return result;
   }
 
+  function sumField(records, field) {
+    if (!denseArray(records) || typeof field !== "string" || !field) return null;
+    let total = 0;
+    let count = 0;
+    for (const record of records) {
+      if (!record || typeof record !== "object" || Array.isArray(record)) continue;
+      const value = number(record[field]);
+      if (value === null) continue;
+      total += value;
+      if (!Number.isFinite(total)) return null;
+      count += 1;
+    }
+    return count ? { total, count } : null;
+  }
+
   function combine(left, right) {
     return {
       available: true, date: left.date,
@@ -71,7 +86,7 @@
     return { listed, otc, datesMatch, combined };
   }
 
-  const api = { validDate, summarize, summarizePair };
+  const api = { validDate, summarize, summarizePair, sumField };
   root.MarketOverview = api;
   if (typeof module !== "undefined" && module.exports) module.exports = api;
 })(typeof window !== "undefined" ? window : globalThis);

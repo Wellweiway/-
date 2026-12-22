@@ -737,11 +737,7 @@ function marketPulse(){
   }
   const breadthHtml='<div style="margin-top:14px;padding-top:12px;border-top:1px solid var(--bd)"><div class="row"><b>上市／上櫃漲跌與成交量</b><span class="mu">成交量單位：億股</span></div><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:8px;margin-top:8px">'+statCell('上市',breadth.listed)+statCell('上櫃',breadth.otc)+(breadth.combined?statCell('同日合計',breadth.combined):'')+'</div>'+breadthNotice+'<div class="mu" style="margin-top:6px">漲跌家數只統計有有效漲跌值的個股；成交量僅加總有效漲跌紀錄中大於 0 的成交股數。上市與上櫃只有資料日期相同且雙方均有有效資料時才合計。</div></div>';
   const rows=obj=>obj&&Array.isArray(obj.records)?obj.records:[];
-  const sumField=(records,key)=>{
-   let total=0,count=0;
-   records.forEach(r=>{const raw=r&&r[key];if(raw==null||String(raw).trim()==='')return;const v=N(String(raw).replace(/,/g,''));if(v==null)return;total+=v;count++});
-   return count?{total,count}:null;
-  };
+  const sumField=(records,key)=>MarketOverview.sumField(records,key);
   const tw=D.twse_institutional||null,ot=D.tpex_institutional||null;
   const twDate=tw&&tw.meta&&tw.meta.data_date||null,otDate=ot&&ot.meta&&ot.meta.data_date||null;
   const twRows=rows(tw),otRows=rows(ot);

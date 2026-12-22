@@ -56,4 +56,17 @@ assert.equal(MarketOverview.summarizePair(null,otc).combined,null);
 assert.equal(MarketOverview.summarizePair(
  {meta:{data_date:date},records:[{Change:"",TradeVolume:10}]},otc
 ).combined,null,"empty change data must not be presented as a valid total");
+
+assert.deepEqual(MarketOverview.sumField([
+ { flow: "1,234" }, { flow: "-500" }, { flow: "0" }, { flow: "1,2" },
+ { flow: [1200] }, { flow: true }, null
+], "flow"), { total: 734, count: 3 },
+"market flow totals must use strict grouped-number parsing, accept negatives and zero, and reject malformed/coercible values");
+assert.equal(MarketOverview.sumField([
+ { flow: "1,2" }, { flow: "bad" }, { flow: true }
+], "flow"), null, "a market flow with no valid observations must remain unavailable");
+const sparseFlows = [{ flow: "100" }];
+sparseFlows.length = 2;
+assert.equal(MarketOverview.sumField(sparseFlows, "flow"), null,
+"an incomplete flow source must not be partially summed");
 console.log("PASS: listed/OTC breadth and turnover are separated and only combined on matching valid dates");
