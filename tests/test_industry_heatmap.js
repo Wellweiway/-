@@ -36,6 +36,9 @@ function main() {
   assert.equal(listed.groups[0].advances, 2);
   assert.equal(listed.groups[0].medianChangePct, (5 / 100 * 100 + 2 / 100 * 100) / 2);
   assert.equal(listed.groups[1].declines, 1);
+  assert.equal(listed.groups[0].totalVolume, 1800);
+  assert.equal(listed.groups[0].volumeObservedCount, 2);
+  assert.equal(listed.groups[0].missingVolumeCount, 0);
 
   const otc = IndustryHeatmap.aggregate(stocks, "上櫃", { now });
   assert.equal(otc.ok, true);
@@ -58,6 +61,28 @@ function main() {
     "coercible arrays, booleans and malformed numeric grouping must be excluded");
   const nullOptions = IndustryHeatmap.aggregate(stocks, "上市", null);
   assert.equal(nullOptions.ok, true, "non-object optional settings should safely use defaults");
+
+  const incompleteVolume = IndustryHeatmap.aggregate([
+    { code: "9001", mk: "上市", ind: "A", close: 105, chg: 5, pd: "2026-12-17" },
+    { code: "9002", mk: "上市", ind: "A", close: 102, chg: 2, vol: "1,2", pd: "2026-12-17" }
+  ], "上市", { now });
+  assert.equal(incompleteVolume.ok, true,
+    "missing volume must not remove an otherwise valid price-return observation");
+  assert.equal(incompleteVolume.eligibleStocks, 2);
+  assert.equal(incompleteVolume.groups[0].medianChangePct, 3.5);
+  assert.equal(incompleteVolume.groups[0].totalVolume, null,
+    "partial or malformed industry volume must be unavailable, not displayed or returned as zero");
+  assert.equal(incompleteVolume.groups[0].volumeObservedCount, 0);
+  assert.equal(incompleteVolume.groups[0].missingVolumeCount, 2);
+
+  const volumeOverflow = IndustryHeatmap.aggregate([
+    { code: "9003", mk: "上市", ind: "B", close: 105, chg: 5, vol: Number.MAX_VALUE, pd: "2026-12-17" },
+    { code: "9004", mk: "上市", ind: "B", close: 102, chg: 2, vol: Number.MAX_VALUE, pd: "2026-12-17" }
+  ], "上市", { now });
+  assert.equal(volumeOverflow.ok, true);
+  assert.equal(volumeOverflow.groups[0].totalVolume, null,
+    "overflowed industry volume totals must be marked unavailable");
+  assert.equal(volumeOverflow.groups[0].volumeOverflow, true);
 
   const overflow = IndustryHeatmap.aggregate([
     { code: "9", mk: "上市", ind: "X", close: Number.MAX_VALUE, chg: -Number.MAX_VALUE, pd: "2026-12-17" }

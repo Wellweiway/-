@@ -85,7 +85,10 @@
         industry: stock.ind.trim(),
         date: stock.pd,
         changePct: change / previousClose * 100,
-        volume: Math.max(0, finite(stock.vol) || 0)
+        volume: (() => {
+          const value = finite(stock.vol);
+          return value !== null && value >= 0 ? value : null;
+        })()
       });
     });
 
@@ -104,7 +107,8 @@
       if (!grouped.has(row.industry)) {
         grouped.set(row.industry, {
           industry: row.industry, returns: [], stockCount: 0,
-          advances: 0, declines: 0, unchanged: 0, totalVolume: 0
+          advances: 0, declines: 0, unchanged: 0,
+          totalVolume: 0, missingVolumeCount: 0, volumeOverflow: false
         });
       }
       const group = grouped.get(row.industry);
@@ -113,7 +117,13 @@
       if (row.changePct > 0) group.advances += 1;
       else if (row.changePct < 0) group.declines += 1;
       else group.unchanged += 1;
-      group.totalVolume += row.volume;
+      if (row.volume === null) {
+        group.missingVolumeCount += 1;
+      } else if (!group.volumeOverflow) {
+        const nextVolume = group.totalVolume + row.volume;
+        if (Number.isFinite(nextVolume)) group.totalVolume = nextVolume;
+        else group.volumeOverflow = true;
+      }
     });
 
     const groups = Array.from(grouped.values()).map(group => ({
@@ -123,7 +133,10 @@
       advances: group.advances,
       declines: group.declines,
       unchanged: group.unchanged,
-      totalVolume: group.totalVolume
+      totalVolume: group.missingVolumeCount || group.volumeOverflow ? null : group.totalVolume,
+      volumeObservedCount: group.stockCount - group.missingVolumeCount,
+      missingVolumeCount: group.missingVolumeCount,
+      volumeOverflow: group.volumeOverflow
     })).sort((a, b) =>
       b.medianChangePct - a.medianChangePct ||
       b.stockCount - a.stockCount ||
