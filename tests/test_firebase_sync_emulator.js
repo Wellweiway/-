@@ -108,14 +108,26 @@ async function main() {
 
   // Keep the real Auth Emulator identity and real Firestore SDK/transactions,
   // while adapting only the auth-state callback to the browser app's VM.
+  let activeAuthUser = realAuth.currentUser;
+  const authStateListeners = new Set();
   const fakeAuth = {
-    currentUser: user,
+    get currentUser() {
+      return activeAuthUser;
+    },
     async setPersistence(value) {
       assert.equal(value, "local");
     },
     onAuthStateChanged(callback) {
-      queueMicrotask(() => callback(user));
-      return () => {};
+      authStateListeners.add(callback);
+      queueMicrotask(() => callback(activeAuthUser));
+      return () => authStateListeners.delete(callback);
+    },
+    async signOut() {
+      await realAuth.signOut();
+      activeAuthUser = realAuth.currentUser;
+      for (const callback of authStateListeners) {
+        queueMicrotask(() => callback(activeAuthUser));
+      }
     }
   };
   const appFacade = { auth: () => fakeAuth, firestore: () => db };
@@ -238,6 +250,33 @@ async function main() {
     "a server-only comparison should recover after network connectivity returns");
   assert.deepEqual(JSON.parse(storage.getItem("hd")), cloudC.hd,
     "successful online re-comparison must retain the already-restored portfolio");
+
+  // Exercise the actual app's in-product sign-out against the Firebase Auth
+  // Emulator, and verify it leaves both local data and the Firestore document.
+  const signOut = findButton(statusBox.children[1], "登出 Google 帳號（保留本機資料）");
+  assert.ok(signOut, "the authenticated real-emulator user must see the sign-out control");
+  const localBeforeSignOut = {
+    hd: JSON.parse(storage.getItem("hd")),
+    wl: JSON.parse(storage.getItem("wl")),
+    tg: JSON.parse(storage.getItem("tg"))
+  };
+  const cloudBeforeSignOut = (await ref.get()).data().payload;
+  await signOut.click();
+  await delay(100);
+  assert.equal(realAuth.currentUser, null,
+    "the app's sign-out control must sign out the actual Firebase Auth Emulator user");
+  assert.match(message.textContent, /已登出 Google 帳號/);
+  assert.ok(findButton(statusBox.children[1], "重新連線"),
+    "the signed-out app must replace old-account actions with reconnect");
+  assert.equal(findButton(statusBox.children[1], "重新比較雲端資料"), null,
+    "the signed-out app must not retain an old-account comparison action");
+  assert.deepEqual({
+    hd: JSON.parse(storage.getItem("hd")),
+    wl: JSON.parse(storage.getItem("wl")),
+    tg: JSON.parse(storage.getItem("tg"))
+  }, localBeforeSignOut, "sign-out must preserve the local portfolio and settings");
+  assert.deepEqual((await ref.get()).data().payload, cloudBeforeSignOut,
+    "sign-out must not delete or alter the Firestore account document");
 
   // A newly created anonymous session must not upload pre-existing local
   // holdings to Firestore before the user explicitly links a Google account.
