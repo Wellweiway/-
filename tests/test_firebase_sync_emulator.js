@@ -3,6 +3,7 @@
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const vm = require("node:vm");
+const HoldingsManagement = require("../holdings-management.js");
 const firebaseSdk = require("firebase/compat/app");
 require("firebase/compat/auth");
 require("firebase/compat/firestore");
@@ -148,6 +149,7 @@ async function main() {
   const context = vm.createContext({
     window: { firebaseConfig: { projectId: PROJECT_ID }, firebase: firebaseFacade },
     firebase: firebaseFacade,
+    HoldingsManagement,
     document,
     localStorage: storage,
     confirm: () => true,
@@ -284,6 +286,7 @@ async function main() {
   const anonymousContext = vm.createContext({
     window: { firebaseConfig: { projectId: PROJECT_ID }, firebase: anonymousFirebaseFacade },
     firebase: anonymousFirebaseFacade,
+    HoldingsManagement,
     document: anonymousDocument,
     localStorage: anonymousStorage,
     confirm: () => true,
