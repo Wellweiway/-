@@ -46,6 +46,40 @@ class HistoricalCloseParsingTests(unittest.TestCase):
             finally:
                 os.chdir(previous_cwd)
 
+    def test_run_preserves_previous_series_when_no_valid_history_exists(self):
+        for mode in ("no-dates", "no-prices"):
+            with self.subTest(mode=mode), tempfile.TemporaryDirectory() as temporary:
+                previous_cwd = os.getcwd()
+                os.chdir(temporary)
+                try:
+                    history = pathlib.Path("data/history")
+                    if mode == "no-dates":
+                        (history / "2026-99-99").mkdir(parents=True)
+                    else:
+                        empty_day = history / "2026-12-01"
+                        empty_day.mkdir(parents=True)
+                        (empty_day / "twse_price.json").write_text(
+                            json.dumps({"records": [{"Code": "2330", "ClosingPrice": "1,2"}]}),
+                            encoding="utf-8"
+                        )
+                    series_path = pathlib.Path("data/series/closes.json")
+                    series_path.parent.mkdir(parents=True)
+                    previous = {
+                        "meta": {"dates": ["2026-11-30"], "keep": 60},
+                        "closes": {"2330": [1400.0]}
+                    }
+                    series_path.write_text(json.dumps(previous), encoding="utf-8")
+
+                    with self.assertRaisesRegex(RuntimeError, "為避免清空既有序列"):
+                        run()
+                    self.assertEqual(
+                        json.loads(series_path.read_text(encoding="utf-8")),
+                        previous,
+                        "an empty/incomplete rebuild must never overwrite the last good history series"
+                    )
+                finally:
+                    os.chdir(previous_cwd)
+
     def test_accepts_valid_positive_prices(self):
         self.assertEqual(num("1,234.56"), 1234.56)
         self.assertEqual(num("1234"), 1234.0)

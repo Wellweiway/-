@@ -45,10 +45,14 @@ def num(x):
 
 def run():
     root = "data/history"
+    if not os.path.isdir(root):
+        raise RuntimeError("歷史資料目錄不存在；為避免清空既有序列，已停止更新")
     dates = sorted(
         d for d in os.listdir(root)
         if valid_date_folder(d) and os.path.isdir(os.path.join(root, d))
     )[-KEEP:]
+    if not dates:
+        raise RuntimeError("沒有有效的歷史交易日資料夾；為避免清空既有序列，已停止更新")
     by = {}
     for i, d in enumerate(dates):
         for name, ck, pk in SRC:
@@ -62,6 +66,8 @@ def run():
                 p = num(r.get(pk))
                 if c and p is not None:
                     by.setdefault(c, {})[i] = round(p, 2)
+    if not by:
+        raise RuntimeError("歷史資料夾中沒有任何有效收盤價；為避免清空既有序列，已停止更新")
     closes = {c: [m.get(i) for i in range(len(dates))] for c, m in sorted(by.items())}
     out = {"meta": {"dates": dates, "keep": KEEP,
                     "note": "各日收盤價,來源為 data/history;未還原除權息;null=當日沒有資料"},
