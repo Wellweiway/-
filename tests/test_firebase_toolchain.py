@@ -12,7 +12,7 @@ CLI_VERSION = "16.0.1"
 def main() -> None:
     html = (ROOT / "index.html").read_text(encoding="utf-8")
     cdn_versions = re.findall(
-        r"https://www\\.gstatic\\.com/firebasejs/([^/]+)/firebase-(?:app|auth|firestore)-compat\\.js",
+        r"https://www\.gstatic\.com/firebasejs/([^/]+)/firebase-(?:app|auth|firestore)-compat\.js",
         html,
     )
     assert len(cdn_versions) == 3, "App must load app/auth/firestore compat bundles"
@@ -43,11 +43,11 @@ def main() -> None:
         assert "firebase-tools@13.29.2" not in source, (
             f"{name}: obsolete Firebase CLI version must not return"
         )
-        assert "node-version: \"20\"" not in source, (
+        assert 'node-version: "20"' not in source, (
             f"{name}: Firebase CLI workflow must use a supported Node runtime"
         )
     app_workflow = (ROOT / ".github" / "workflows" / "app-smoke-check.yml").read_text(encoding="utf-8")
-    assert "java-version: \"21\"" not in app_workflow, (
+    assert 'java-version: "21"' not in app_workflow, (
         "Firestore emulator workflow must use Java 25 or later"
     )
     assert "firebasejs/10.14.1/" not in html, "Obsolete browser SDK must not return"
