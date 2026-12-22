@@ -11,6 +11,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
+from scripts.build_preview import REQUIRED_FILES  # noqa: E402
 from scripts.build_qa_preview import (  # noqa: E402
     QA_GUIDANCE,
     SYNC_GUIDANCE,
@@ -144,6 +145,7 @@ def assert_preview_assets_are_workflow_triggers(workflow: str) -> None:
 def main() -> None:
     workflow = (ROOT / ".github" / "workflows" / "qa-firebase-preview.yml").read_text(encoding="utf-8")
     assert_preview_assets_are_workflow_triggers(workflow)
+    assert '"firebase-sync.js"' in workflow, "QA preview must rebuild when its Firebase sync module changes"
     assert "vars.FIREBASE_PREVIEW_PROJECT_ID" in workflow
     assert "vars.FIREBASE_PREVIEW_API_KEY" in workflow
     assert "vars.FIREBASE_PREVIEW_AUTH_DOMAIN" in workflow

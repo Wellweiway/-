@@ -61,7 +61,6 @@ def main() -> None:
     assert 'type: "SKIP_WAITING"' in (ROOT / "pwa-update.js").read_text(encoding="utf-8")
     workflow = (ROOT / ".github" / "workflows" / "safe-hosting-preview.yml").read_text(encoding="utf-8")
     assert_preview_assets_are_workflow_triggers(workflow)
-    assert '"firebase-sync.js"' in workflow, "QA preview must rebuild when its Firebase sync module changes"
     assert "vars.FIREBASE_PREVIEW_PROJECT_ID" in workflow
     assert "secrets.FIREBASE_PREVIEW_SERVICE_ACCOUNT" in workflow
     assert 'if [ "$FIREBASE_PREVIEW_PROJECT_ID" = "taiwan-stock-research-7d037" ]' in workflow
