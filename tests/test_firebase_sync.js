@@ -14,6 +14,7 @@ class FakeElement {
     this.disabled = false;
     this._text = "";
     this.id = "";
+    this.attributes = {};
   }
   set textContent(value) {
     this._text = String(value);
@@ -26,6 +27,7 @@ class FakeElement {
   replaceChildren(...items) { this.children = [...items]; }
   insertAdjacentElement(_where, element) { this.children.push(element); }
   addEventListener(name, callback) { this.listeners[name] = callback; }
+  setAttribute(name, value) { this.attributes[name] = String(value); }
   async click() {
     if (this.disabled) throw new Error("Attempted to click a disabled control");
     if (this.listeners.click) return await this.listeners.click();
@@ -44,7 +46,7 @@ class FakeStorage {
 const clone = value => JSON.parse(JSON.stringify(value));
 const delay = () => new Promise(resolve => setTimeout(resolve, 0));
 
-function makeHarness({ local, cloudByUid, cachedCloudByUid, serverReadMetadata, cloudUpdatedAtByUid, initialUser, initialObserverError, googleUser, linkError, signOutError, confirmResult, beforeTransaction, afterTransaction, beforeRead, beforeLink, failStorageKey } = {}) {
+function makeHarness({ local, cloudByUid, cachedCloudByUid, serverReadMetadata, cloudUpdatedAtByUid, initialUser, initialObserverError, googleUser, linkError, signOutError, popupError, confirmResult, beforeTransaction, afterTransaction, beforeRead, beforeLink, failStorageKey } = {}) {
   const elements = [];
   const header = new FakeElement("header");
   const storage = new FakeStorage({
@@ -110,6 +112,7 @@ function makeHarness({ local, cloudByUid, cachedCloudByUid, serverReadMetadata, 
     },
     async signInWithPopup(provider) {
       popupCalls.push(provider);
+      if (popupError) throw popupError;
       if (!googleUser) throw new Error("No fake Google account configured");
       currentUser = googleUser;
       emitAuthState(googleUser);
@@ -378,6 +381,86 @@ async function testSwitchToEmptyGoogleAccountBacksUpBeforeFirstCloudWrite() {
   assert.deepEqual(backup.local, local);
 }
 
+
+
+async function testSyncStatusUsesAccessibleLiveRegionAndMobileControls() {
+  const local = {
+    hd: [{ code: "2330", sh: 10, avg: 900 }],
+    wl: ["2317"],
+    tg: { "2330": { t: 1000, s: 900 } }
+  };
+  const user = { uid: "google-user", isAnonymous: false, email: "test@example.com" };
+  const h = makeHarness({ local, cloudByUid: { "google-user": local }, initialUser: user });
+  await h.ready();
+
+  const statusText = h.message.children[0];
+  assert.equal(statusText.attributes.role, "status",
+    "the live status text must expose the status role without wrapping interactive controls");
+  assert.equal(statusText.attributes["aria-live"], "polite");
+  assert.equal(statusText.attributes["aria-atomic"], "true");
+  assert.equal(h.authArea.attributes.role, "group");
+  assert.match(h.authArea.attributes["aria-label"], /雲端同步/);
+  const compare = h.findButton(h.authArea, "重新比較雲端資料");
+  assert.ok(compare);
+  assert.match(compare.style.cssText, /min-height:44px/,
+    "sync controls must have a mobile-friendly touch target");
+  assert.match(h.message.textContent, /本機與此帳號的雲端資料一致/);
+}
+
+async function testGoogleAccountSwitchCancellationAndPopupBlockedFailure() {
+  const local = {
+    hd: [{ code: "2330", sh: 10, avg: 900 }],
+    wl: ["2317"],
+    tg: { "2330": { t: 1000, s: 900 } }
+  };
+  const oldUser = { uid: "old-google-user", isAnonymous: false };
+  const newUser = { uid: "new-google-user", isAnonymous: false };
+
+  const cancelled = makeHarness({
+    local,
+    cloudByUid: { "old-google-user": local },
+    initialUser: oldUser,
+    googleUser: newUser,
+    confirmResult: false
+  });
+  await cancelled.ready();
+  await cancelled.findButton(cancelled.authArea, "切換 Google 帳號").click();
+  await cancelled.ready();
+  assert.equal(cancelled.prompts.length, 1);
+  assert.equal(cancelled.popupCalls.length, 0,
+    "cancelling the account-switch confirmation must not open a Google popup");
+  assert.equal(cancelled.storage.getItem("stockAppState.preGoogleLoginBackup.v1"), null,
+    "cancelling before the backup step must not create a false account-switch snapshot");
+  assert.equal(cancelled.writes.length, 0);
+  assert.deepEqual(cancelled.cloud.get("old-google-user"), local);
+  assert.ok(cancelled.findButton(cancelled.authArea, "切換 Google 帳號"));
+  assert.ok(cancelled.findButton(cancelled.authArea, "登出 Google 帳號（保留本機資料）"));
+
+  const popupBlocked = Object.assign(new Error("popup blocked by browser"), {
+    code: "auth/popup-blocked"
+  });
+  const blocked = makeHarness({
+    local,
+    cloudByUid: { "old-google-user": local },
+    initialUser: oldUser,
+    googleUser: newUser,
+    popupError: popupBlocked
+  });
+  await blocked.ready();
+  await blocked.findButton(blocked.authArea, "切換 Google 帳號").click();
+  await blocked.ready();
+
+  assert.equal(blocked.popupCalls.length, 1);
+  assert.match(blocked.message.textContent, /登入視窗被瀏覽器封鎖/);
+  assert.match(blocked.message.textContent, /一般瀏覽器/);
+  assert.ok(blocked.storage.getItem("stockAppState.preGoogleLoginBackup.v1"),
+    "the local snapshot must be retained when the popup cannot open");
+  assert.equal(blocked.writes.length, 0);
+  assert.deepEqual(blocked.cloud.get("old-google-user"), local);
+  assert.equal(blocked.cloud.has("new-google-user"), false);
+  assert.ok(blocked.findButton(blocked.authArea, "切換 Google 帳號"),
+    "the original account controls must remain available after a blocked popup");
+}
 
 async function testGoogleSignOutCancellationAndFailureAreSafe() {
   const local = {
@@ -2256,6 +2339,8 @@ async function testFirebaseSyncRejectsUnsafeLocalShareCounts() {
 }
 
 (async () => {
+  await testSyncStatusUsesAccessibleLiveRegionAndMobileControls();
+  await testGoogleAccountSwitchCancellationAndPopupBlockedFailure();
   await testGoogleSignOutCancellationAndFailureAreSafe();
   await testGoogleAccountSwitchStopsWhenPreSwitchBackupFails();
   await testSwitchGoogleAccountBacksUpAndComparesExistingCloud();
@@ -2316,7 +2401,7 @@ async function testFirebaseSyncRejectsUnsafeLocalShareCounts() {
   assert.match(source, /auth\.setPersistence\(firebase\.auth\.Auth\.Persistence\.LOCAL\)/);
   assert.match(html, /stockAppState\.preGoogleLoginBackup\.v1/);
 
-  console.log("PASS: Firebase sync behavior (Google account switch and backup-failure guards, sign-out cancel/failure/success, conflict summaries and cloud timestamps, offline-disabled comparison, Auth observer recovery, server-only reads, strict payload validation and atomic restore)");
+  console.log("PASS: Firebase sync behavior (accessible live status, mobile touch controls, popup failure/cancellation, Google account switch and backup-failure guards, sign-out cancel/failure/success, conflict summaries and cloud timestamps, offline-disabled comparison, Auth observer recovery, server-only reads, strict payload validation and atomic restore)");
 })().catch(error => {
   console.error(error);
   process.exitCode = 1;
