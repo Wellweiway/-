@@ -18,7 +18,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
-          node-version: "20"
+          node-version: "24"
       - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
@@ -28,14 +28,14 @@ jobs:
         uses: actions/setup-java@v6
         with:
           distribution: temurin
-          java-version: "21"
+          java-version: "25"
       - name: Cache Firebase emulator binaries
         uses: actions/cache@v6
         with:
           path: ~/.cache/firebase/emulators
           key: firebase-emulators-${{ runner.os }}-auth-firestore-v1
       - name: Install Firebase SDK and emulator CLI
-        run: npm install --no-save --package-lock=false firebase@10.14.1 firebase-tools@13.29.2
+        run: npm install --no-save --package-lock=false firebase@13.5.1 firebase-tools@16.0.1
       - name: Run isolated Firebase Auth and Firestore emulator tests
         run: >-
           timeout 12m npx firebase emulators:exec

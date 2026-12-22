@@ -173,6 +173,10 @@ def check_inline_javascript() -> None:
     if result.returncode:
         fail("Data-update workflow concurrency / push-safety tests failed:\n" + result.stderr + result.stdout)
     print(result.stdout.strip())
+    result = subprocess.run([sys.executable, str(ROOT / "tests" / "test_firebase_toolchain.py")], capture_output=True, text=True)
+    if result.returncode:
+        fail("Firebase SDK / CLI / emulator runtime version checks failed:\n" + result.stderr + result.stdout)
+    print(result.stdout.strip())
     result = subprocess.run([sys.executable, str(ROOT / "tests" / "test_preview_build.py")], capture_output=True, text=True)
     if result.returncode:
         fail("Safe preview build tests failed:\\n" + result.stderr + result.stdout)

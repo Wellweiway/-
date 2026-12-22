@@ -48,9 +48,9 @@ def fixture() -> Path:
 <script src="holdings-image-import.js"></script>
 <script src="cross-tab-change-guard.js"></script>
 <script src="pwa-update.js"></script>
-<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
-<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
-<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/13.5.1/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/13.5.1/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore-compat.js"></script>
 <script src="firebase-config.js"></script>
 <script src="firebase-sync.js"></script>
 </body></html>
@@ -176,6 +176,9 @@ def main() -> None:
         assert 'name="robots" content="noindex,nofollow"' in html
         assert "firebase-auth-compat.js" in html
         assert "firebase-firestore-compat.js" in html
+        assert "firebasejs/13.5.1/firebase-app-compat.js" in html
+        assert "firebasejs/13.5.1/firebase-auth-compat.js" in html
+        assert "firebasejs/13.5.1/firebase-firestore-compat.js" in html
         assert "firebase-config.js" in html
         assert "firebase-sync.js" in html
         assert "taiwan-stock-research-qa" in config_js

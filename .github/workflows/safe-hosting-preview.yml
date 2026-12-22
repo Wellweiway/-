@@ -54,7 +54,7 @@ jobs:
           python-version: "3.12"
       - uses: actions/setup-node@v7
         with:
-          node-version: "20"
+          node-version: "24"
 
       - name: Build Firebase-disconnected preview
         run: |
@@ -120,7 +120,7 @@ jobs:
 
       - name: Install Firebase CLI
         if: steps.credentials.outputs.available == 'true'
-        run: npm install --global firebase-tools@13.29.2
+        run: npm install --global firebase-tools@16.0.1
 
       - name: Deploy isolated preview channel
         if: steps.credentials.outputs.available == 'true'
