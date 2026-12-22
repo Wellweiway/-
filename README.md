@@ -91,6 +91,7 @@ GitHub Actions 會對 Push 與 PR 執行 App Smoke、QA Preview、Safe Hosting P
 
 ## 重要文件
 
+- [每日公開行情資料更新](docs/DATA-UPDATE.md)
 - [Google 登入設定](docs/FIREBASE_GOOGLE_SIGN_IN_SETUP.md)
 - [Firebase 雲端同步安全邊界](docs/FIREBASE-SYNC-SECURITY.md)
 - [PWA 離線快取與更新](docs/PWA-OFFLINE-CACHE.md)
