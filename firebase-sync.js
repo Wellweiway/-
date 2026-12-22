@@ -461,6 +461,9 @@
   }
 
   function localApplyFailureText(error) {
+    if (error && error.snapshotRefreshFailed) {
+      return "雲端資料已載入本機，但畫面資料版本快照更新失敗；請重新載入 App 後再編輯";
+    }
     if (error && error.concurrentChange) {
       return "另一個分頁已更新本機資料；較新的內容已保留，請重新比較後再決定";
     }
@@ -632,9 +635,17 @@
       } catch (error) {
         console.error("Explicit cloud payload apply failed:", error);
         if (await recoverConcurrentLocalApply(error, user, version, "載入雲端")) return;
-        say(error && error.code === "sync/local-apply-failed"
-          ? "載入雲端失敗；" + localApplyFailureText(error) + "。雲端資料未變更"
-          : "雲端資料未能安全套用；本機資料未變更", true);
+        if (error && error.snapshotRefreshFailed) {
+          say(localApplyFailureText(error), true);
+        } else {
+          if (error && error.snapshotRefreshFailed) {
+            say(localApplyFailureText(error), true);
+          } else {
+            say(error && error.code === "sync/local-apply-failed"
+              ? "載入雲端失敗；" + localApplyFailureText(error) + "。雲端資料未變更"
+              : "雲端資料未能安全套用；本機資料未變更", true);
+          }
+        }
         return;
       }
       ready = true;
@@ -765,6 +776,8 @@
         say("本機同步資料超過雲端文件安全容量；沒有寫入雲端，完整本機資料仍保留。請先匯出完整備份，再檢查是否有不必要的大型備註欄位", true);
       } else if (e && e.code === "sync/local-apply-failed") {
         say("套用雲端資料失敗；" + localApplyFailureText(e) + "。雲端資料未變更", true);
+      } else if (e && e.code === "sync/local-snapshot-refresh-failed") {
+        say(localApplyFailureText(e), true);
       } else {
         say("讀取雲端失敗：" + firebaseServiceErrorText(e), true);
       }
