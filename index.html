@@ -741,7 +741,10 @@ function marketPulse(){
   const rows=obj=>obj&&Array.isArray(obj.records)?obj.records:[];
   const sumField=(records,key)=>MarketOverview.sumField(records,key);
   const tw=D.twse_institutional||null,ot=D.tpex_institutional||null;
-  const twDate=tw&&tw.meta&&tw.meta.data_date||null,otDate=ot&&ot.meta&&ot.meta.data_date||null;
+  const twDateRaw=tw&&tw.meta&&tw.meta.data_date||null;
+  const otDateRaw=ot&&ot.meta&&ot.meta.data_date||null;
+  const twDate=PortfolioDataStatus.validCalendarDate(twDateRaw)?twDateRaw:null;
+  const otDate=PortfolioDataStatus.validCalendarDate(otDateRaw)?otDateRaw:null;
   const twRows=rows(tw),otRows=rows(ot);
   const twTotal=sumField(twRows,'三大法人買賣超股數');
   const otTotal=sumField(otRows,'TotalDifference');
@@ -762,8 +765,8 @@ function marketPulse(){
    :(!twDate||!otDate
      ?'<div class="mu w" style="margin-top:8px">'+(!tw?'上市三大法人（T86）資料來源尚未載入；':(!twDate?'上市 T86 資料日期缺漏；':''))+(!ot?'上櫃三大法人資料來源尚未載入；':(!otDate?'上櫃法人資料日期缺漏；':''))+'不計算兩市場合計。</div>'
      :'');
-  const twStale=!!twDate&&PortfolioDataStatus.classifyDate(twDate,Date.now(),5)!=='fresh';
-  const otStale=!!otDate&&PortfolioDataStatus.classifyDate(otDate,Date.now(),5)!=='fresh';
+  const twStale=!!twDateRaw&&PortfolioDataStatus.classifyDate(twDateRaw,Date.now(),5)!=='fresh';
+  const otStale=!!otDateRaw&&PortfolioDataStatus.classifyDate(otDateRaw,Date.now(),5)!=='fresh';
   const flowHtml='<div style="margin-top:14px;padding-top:12px;border-top:1px solid var(--bd)"><div class="row"><b>三大法人買賣超</b><span class="mu">單位：萬股</span></div><div class="hb"><div>'+flowCell('上市・三大法人',twTotal,twDateText,!!tw)+'</div><div>'+flowCell('上櫃・三大法人',otTotal,otDateText,!!ot)+'</div>'+combined+'</div>'+
    (twTotal?'<div class="mu" style="margin-top:8px">上市法人拆分：外陸資 '+(twForeign?sign(twForeign.total)+f(twForeign.total/10000,2):'資料不足')+'、投信 '+(twTrust?sign(twTrust.total)+f(twTrust.total/10000,2):'資料不足')+'、自營商 '+(twDealer?sign(twDealer.total)+f(twDealer.total/10000,2):'資料不足')+' 萬股。</div>':'')+
    dateNotice+(twStale||otStale?'<div class="mu bad" style="margin-top:6px">法人資料日期過舊或無效，請勿視為今日資金流向。</div>':'')+
@@ -1093,22 +1096,24 @@ function stockInstitutional(s){
  const name=twse?'twse_institutional':(s.mk==='上櫃'?'tpex_institutional':null);
  if(!name)return null;
  const source=D[name];
- if(!source||!Array.isArray(source.records)){
+ if(!source||!Array.isArray(source.records)||source.records.length===0){
   return{date:null,sourceUnavailable:true,marketName:twse?'上市':'上櫃'};
  }
  const records=source.records;
+ const rawDate=source.meta&&source.meta.data_date||null;
+ const date=PortfolioDataStatus.validCalendarDate(rawDate)?rawDate:null;
  const codeKey=twse?'證券代號':'SecuritiesCompanyCode';
  const rec=records.find(r=>String(r[codeKey]||'').trim()===String(s.code));
- if(!rec)return{date:source&&source.meta&&source.meta.data_date||null,missing:true};
+ if(!rec)return{date,missing:true};
  if(twse)return{
-  date:source.meta&&source.meta.data_date||null,
+  date,
   foreign:N(rec['外陸資買賣超股數(不含外資自營商)']),
   trust:N(rec['投信買賣超股數']),
   dealer:N(rec['自營商買賣超股數']),
   total:N(rec['三大法人買賣超股數'])
  };
  return{
-  date:source.meta&&source.meta.data_date||null,
+  date,
   foreign:N(rec['Foreign Investors include Mainland Area Investors (Foreign Dealers excluded)-Difference']),
   trust:N(rec['SecuritiesInvestmentTrustCompanies-Difference']),
   dealer:N(rec['Dealers-Difference']),
