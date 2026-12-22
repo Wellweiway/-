@@ -108,7 +108,8 @@
 | `auth/operation-not-allowed` | Firebase Authentication 尚未啟用 Google Provider |
 | `auth/unauthorized-domain` | Firebase Authentication 的 Authorized domains 未包含目前網域，或 API Key 無效 |
 | `auth/api-key-not-valid.-please-pass-a-valid-api-key.` | 檢查 Web App 的 apiKey、專案 ID、金鑰是否被刪除，以及 API／HTTP referrer 限制 |
-| `auth/popup-blocked` | 瀏覽器封鎖登入彈出視窗 |
+| `auth/popup-blocked` | 瀏覽器封鎖登入彈出視窗；允許網站開啟彈出視窗，或改用 Safari／Chrome 一般瀏覽器，不要使用 App 內建瀏覽器 |
+| `auth/popup-closed-by-user` | 使用者已關閉登入視窗；原帳號、本機資料及切換前快照均保留，可重新開啟帳號選擇器 |
 | `auth/credential-already-in-use` | Google 帳號已連結另一個 Firebase UID；依程式備份與資料比較流程處理 |
 
 **完成 Google Provider 與 API Key 修復之前，跨裝置 Google 同步仍不可視為已驗證。** 本 PR 只完成程式流程與安全檢查，沒有更動 Firebase Console 設定。
