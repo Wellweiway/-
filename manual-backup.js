@@ -55,6 +55,21 @@
     return { ok: true, summary: summarize(value) };
   }
 
+  function buildRestoreValues(value) {
+    const checked = validate(value);
+    if (!checked.ok) throw new TypeError(checked.reason);
+    const portfolio = root.HoldingsManagement.backupPortfolioRestoreValues(value);
+    const values = {
+      wl: portfolio.wl,
+      hd: portfolio.hd,
+      tg: portfolio.tg
+    };
+    if (Object.prototype.hasOwnProperty.call(value, "pa")) values.pa = value.pa;
+    if (Object.prototype.hasOwnProperty.call(value, "sc")) values.sc = value.sc;
+    Object.assign(values, root.HoldingsManagement.backupSnapshotRestoreValues(value));
+    return values;
+  }
+
   function parse(raw) {
     if (typeof raw !== "string") {
       return { ok: false, reason: "請提供 JSON 備份文字。" };
@@ -128,6 +143,7 @@
     utf8ByteLength,
     summarize,
     validate,
+    buildRestoreValues,
     parse,
     serialize,
     createImportGuard

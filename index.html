@@ -1547,15 +1547,12 @@ $('bi').onclick=()=>{
  const parsed=ManualBackup.parse($('bt').value);
  if(!parsed.ok){backupStatus(parsed.reason,true);return alert(parsed.reason);}
  const o=parsed.value;
- const portfolioValues=HoldingsManagement.backupPortfolioRestoreValues(o);
- const values={wl:portfolioValues.wl,hd:portfolioValues.hd,tg:portfolioValues.tg};
- if(o.pa!==undefined)values.pa=o.pa;
- if(o.sc!==undefined)values.sc=o.sc;
+ let values;
  try{
-  Object.assign(values,HoldingsManagement.backupSnapshotRestoreValues(o));
+  values=ManualBackup.buildRestoreValues(o);
  }catch(error){
-  backupStatus('備份中的帳號／衝突快照無法還原：'+error.message,true);
-  return alert('備份中的帳號／衝突快照無法還原：'+error.message);
+  backupStatus('備份資料無法安全準備還原：'+error.message,true);
+  return alert('備份資料無法安全準備還原：'+error.message);
  }
  const storageSnapshot=captureStorageSnapshot(Object.keys(values));
  if(!storageSnapshot.ok){backupStatus(storageSnapshot.reason,true);return alert(storageSnapshot.reason);}

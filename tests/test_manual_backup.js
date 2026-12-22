@@ -60,6 +60,187 @@ for (const invalid of [
     "a bad category must reject the whole archive rather than partially restoring it");
 }
 
+
+const restorePayload = {
+  hd: [{ code: "2330", sh: 20, avg: 900 }],
+  wl: ["2317", "0050"],
+  tg: { "2330": { t: 1200, s: 900 } }
+};
+const restoreAlertResult = PriceAlerts.createAlert([], {
+  id: "pa_restore_1", code: "2330", name: "台積電", market: "上市",
+  direction: "above", target: 1100, currentPrice: 1000,
+  lastDate: "2026-12-21", createdAt: "2026-12-22T04:30:00.000Z"
+});
+assert.equal(restoreAlertResult.ok, true);
+const restoreCriteria = {
+  market: "all", industry: "all", sortBy: "volume",
+  maxPe: null, maxPb: null, minEps: null,
+  minRevenueGrowth: null, minDividendYield: null, minVolume: null
+};
+const restorePresetResult = StockScreener.savePreset(
+  [], "還原測試條件", restoreCriteria, "sc_restore_1"
+);
+assert.equal(restorePresetResult.ok, true);
+const conflictRecovery = {
+  savedAt: "2026-12-22T04:00:00.000Z",
+  local: restorePayload,
+  cloud: {
+    hd: [{ code: "2330", sh: 10, avg: 950 }],
+    wl: ["2317"],
+    tg: { "2330": { t: 1150, s: 880 } }
+  }
+};
+const accountRecovery = {
+  savedAt: "2026-12-22T04:10:00.000Z",
+  previousUid: "previous-google-account",
+  previousAccountWasAnonymous: false,
+  local: restorePayload
+};
+const completeBackup = {
+  v: 1,
+  wl: restorePayload.wl,
+  hd: restorePayload.hd,
+  tg: restorePayload.tg,
+  pa: restoreAlertResult.alerts,
+  sc: restorePresetResult.presets,
+  syncConflictBackup: conflictRecovery,
+  preGoogleLoginBackup: accountRecovery
+};
+const completeRestore = ManualBackup.buildRestoreValues(completeBackup);
+const conflictKey = "stockAppState.syncConflictBackup.v1";
+const accountKey = "stockAppState.preGoogleLoginBackup.v1";
+assert.deepEqual(Object.keys(completeRestore), [
+  "wl", "hd", "tg", "pa", "sc", conflictKey, accountKey
+], "a complete archive must map every supported local and recovery category to its storage key");
+
+class BackupRestoreStorage {
+  constructor(values) { this.values = new Map(Object.entries(values)); }
+  getItem(key) { return this.values.has(key) ? this.values.get(key) : null; }
+  setItem(key, value) { this.values.set(String(key), String(value)); }
+  removeItem(key) { this.values.delete(String(key)); }
+}
+const previousPayload = {
+  hd: [{ code: "2454", sh: 5, avg: 100 }],
+  wl: ["2454"],
+  tg: { "2454": { t: 130, s: 100 } }
+};
+const previousAlertResult = PriceAlerts.createAlert([], {
+  id: "pa_previous_1", code: "2454", name: "聯發科", market: "上市",
+  direction: "above", target: 120, currentPrice: 100,
+  lastDate: "2026-12-21", createdAt: "2026-12-22T04:20:00.000Z"
+});
+assert.equal(previousAlertResult.ok, true);
+const previousPresetResult = StockScreener.savePreset(
+  [], "原有條件", restoreCriteria, "sc_previous_1"
+);
+assert.equal(previousPresetResult.ok, true);
+const previousConflict = {
+  savedAt: "2026-12-21T04:00:00.000Z",
+  local: previousPayload,
+  cloud: previousPayload
+};
+const previousAccount = {
+  savedAt: "2026-12-21T04:10:00.000Z",
+  previousUid: "older-google-account",
+  previousAccountWasAnonymous: false,
+  local: previousPayload
+};
+const originalStorageValues = {
+  hd: JSON.stringify(previousPayload.hd),
+  wl: JSON.stringify(previousPayload.wl),
+  tg: JSON.stringify(previousPayload.tg),
+  pa: JSON.stringify(previousAlertResult.alerts),
+  sc: JSON.stringify(previousPresetResult.presets),
+  [conflictKey]: JSON.stringify(previousConflict),
+  [accountKey]: JSON.stringify(previousAccount)
+};
+const restoreKeys = Object.keys(completeRestore);
+const rawSnapshot = storage => Object.fromEntries(
+  restoreKeys.map(key => [key, storage.getItem(key)])
+);
+
+const fullRestoreStorage = new BackupRestoreStorage(originalStorageValues);
+const fullRestoreResult = HoldingsManagement.writeStorageAtomically(
+  fullRestoreStorage, completeRestore, rawSnapshot(fullRestoreStorage)
+);
+assert.equal(fullRestoreResult.ok, true,
+  "all seven backup categories must restore in one atomic operation");
+for (const key of restoreKeys) {
+  assert.deepEqual(JSON.parse(fullRestoreStorage.getItem(key)), completeRestore[key],
+    "the restored local value must match the archive for " + key);
+}
+const portfolioCache = { hd: "old-hd", wl: "old-wl", tg: "old-tg" };
+const listCache = { pa: "old-pa", sc: "old-sc" };
+const cacheRefresh = HoldingsManagement.refreshStorageWriteSnapshots(
+  completeRestore, portfolioCache, listCache
+);
+assert.equal(cacheRefresh.ok, true);
+for (const key of ["hd", "wl", "tg"]) {
+  assert.equal(portfolioCache[key], JSON.stringify(completeRestore[key]));
+}
+for (const key of ["pa", "sc"]) {
+  assert.equal(listCache[key], JSON.stringify(completeRestore[key]));
+}
+assert.deepEqual(cacheRefresh.updatedKeys, ["wl", "hd", "tg", "pa", "sc"],
+  "all five editable categories must refresh their in-memory write guards after restore");
+
+const rollbackStorage = new BackupRestoreStorage(originalStorageValues);
+const rollbackSetItem = rollbackStorage.setItem.bind(rollbackStorage);
+rollbackStorage.setItem = (key, value) => {
+  if (key === accountKey) throw new Error("simulated quota failure at final recovery key");
+  rollbackSetItem(key, value);
+};
+const rollbackResult = HoldingsManagement.writeStorageAtomically(
+  rollbackStorage, completeRestore, rawSnapshot(rollbackStorage)
+);
+assert.equal(rollbackResult.ok, false);
+assert.equal(rollbackResult.rollbackFailed, false);
+for (const key of restoreKeys) {
+  assert.equal(rollbackStorage.getItem(key), originalStorageValues[key],
+    "a late write failure must roll back every earlier category: " + key);
+}
+
+const concurrentStorage = new BackupRestoreStorage(originalStorageValues);
+const concurrentSetItem = concurrentStorage.setItem.bind(concurrentStorage);
+concurrentStorage.setItem = (key, value) => {
+  if (key === accountKey) throw new Error("simulated final write failure");
+  concurrentSetItem(key, value);
+  if (key === "pa") concurrentStorage.values.set("pa", JSON.stringify([]));
+};
+const concurrentResult = HoldingsManagement.writeStorageAtomically(
+  concurrentStorage, completeRestore, rawSnapshot(concurrentStorage)
+);
+assert.equal(concurrentResult.ok, false);
+assert.equal(concurrentResult.concurrentChange, true,
+  "restore rollback must detect a newer cross-tab edit in an optional local category");
+assert.equal(concurrentResult.rollbackFailed, false);
+assert.equal(concurrentStorage.getItem("pa"), JSON.stringify([]),
+  "rollback must preserve the other tab's newer price-alert list");
+for (const key of restoreKeys.filter(key => key !== "pa")) {
+  assert.equal(concurrentStorage.getItem(key), originalStorageValues[key],
+    "other keys must return to their prior state without overwriting the newer pa value: " + key);
+}
+
+const legacyRestoreValues = ManualBackup.buildRestoreValues(legacyBackup);
+assert.deepEqual(Object.keys(legacyRestoreValues), ["wl", "hd", "tg"],
+  "legacy v1 archives must not synthesize absent optional categories");
+const legacyStorage = new BackupRestoreStorage(originalStorageValues);
+const legacyOptionalBefore = Object.fromEntries(
+  ["pa", "sc", conflictKey, accountKey].map(key => [key, legacyStorage.getItem(key)])
+);
+const legacyResult = HoldingsManagement.writeStorageAtomically(
+  legacyStorage, legacyRestoreValues, {
+    wl: legacyStorage.getItem("wl"),
+    hd: legacyStorage.getItem("hd"),
+    tg: legacyStorage.getItem("tg")
+  }
+);
+assert.equal(legacyResult.ok, true);
+for (const key of Object.keys(legacyOptionalBefore)) {
+  assert.equal(legacyStorage.getItem(key), legacyOptionalBefore[key],
+    "an older backup without " + key + " must preserve this device's existing value");
+}
+
 const tooLarge = " ".repeat(ManualBackup.MAX_BYTES + 1);
 assert.match(ManualBackup.parse(tooLarge).reason, /超過 5 MiB/);
 const oversizedRecord = {
@@ -98,6 +279,8 @@ const atomicRestorePosition = indexHtml.indexOf("HoldingsManagement.writeStorage
 const sharedSnapshotRefreshPosition = indexHtml.indexOf("window.refreshAppStorageWriteSnapshots=function(values)");
 const snapshotRefreshPosition = indexHtml.indexOf("window.refreshAppStorageWriteSnapshots(values)", atomicRestorePosition);
 const syncEventPosition = indexHtml.indexOf("window.dispatchEvent(new Event('app-local-sync-data-changed'))", atomicRestorePosition);
+assert.ok(indexHtml.includes("values=ManualBackup.buildRestoreValues(o)"),
+  "the restore UI must use the validated, directly tested key mapper");
 assert.ok(sharedSnapshotRefreshPosition >= 0 &&
   atomicRestorePosition >= 0 && snapshotRefreshPosition > atomicRestorePosition &&
   syncEventPosition > snapshotRefreshPosition,

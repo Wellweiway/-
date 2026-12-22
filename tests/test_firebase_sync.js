@@ -47,7 +47,7 @@ class FakeStorage {
 const clone = value => JSON.parse(JSON.stringify(value));
 const delay = () => new Promise(resolve => setTimeout(resolve, 0));
 
-function makeHarness({ local, cloudByUid, cachedCloudByUid, serverReadMetadata, cloudUpdatedAtByUid, initialUser, initialObserverError, googleUser, linkError, signOutError, onSignOutError, popupError, confirmResult, beforeTransaction, afterTransaction, beforeRead, beforeLink, failStorageKey, onStorageWrite, failSnapshotRefresh } = {}) {
+function makeHarness({ local, cloudByUid, cachedCloudByUid, serverReadMetadata, cloudUpdatedAtByUid, initialUser, initialObserverError, googleUser, linkError, signOutError, onSignOutError, popupError, confirmResult, beforeTransaction, afterTransaction, beforeRead, beforeLink, failStorageKey, onStorageWrite, failSnapshotRefresh, throwSnapshotRefresh } = {}) {
   const elements = [];
   const header = new FakeElement("header");
   const storage = new FakeStorage({
@@ -248,6 +248,7 @@ function makeHarness({ local, cloudByUid, cachedCloudByUid, serverReadMetadata, 
     firebaseConfig: { projectId: "test-project" },
     firebase,
     refreshAppStorageWriteSnapshots(values) {
+      if (throwSnapshotRefresh) throw new Error("simulated snapshot refresh exception");
       if (failSnapshotRefresh) return { ok: false, reason: "simulated snapshot refresh failure" };
       return HoldingsManagement.refreshStorageWriteSnapshots(
         values, portfolioWriteSnapshots, Object.create(null)
@@ -1769,6 +1770,36 @@ async function testCloudApplySnapshotRefreshFailureExplainsLocalState() {
   assert.equal(h.writes.length, 0);
 }
 
+
+
+async function testInitialCloudApplySnapshotRefreshFailureExplainsLocalState() {
+  const local = { hd: [], wl: [], tg: {} };
+  const cloud = {
+    hd: [{ code: "2330", sh: 25, avg: 780 }],
+    wl: ["2454"],
+    tg: { "2330": { t: 1200, s: 1050 } }
+  };
+  const user = { uid: "google-user", isAnonymous: false };
+  const h = makeHarness({
+    local, cloudByUid: { "google-user": cloud },
+    initialUser: user, throwSnapshotRefresh: true
+  });
+  await h.ready();
+
+  assert.deepEqual(JSON.parse(h.storage.getItem("hd")), cloud.hd,
+    "the first-login cloud payload is already written locally when snapshot refresh throws");
+  assert.deepEqual(JSON.parse(h.storage.getItem("wl")), cloud.wl);
+  assert.deepEqual(JSON.parse(h.storage.getItem("tg")), cloud.tg);
+  assert.match(h.message.textContent, /雲端資料已載入本機/);
+  assert.match(h.message.textContent, /重新載入 App/);
+  assert.match(h.message.textContent, /沒有寫入 Firestore/);
+  assert.doesNotMatch(h.message.textContent, /本機資料未變更|本機資料已回復/,
+    "automatic first-login load must not claim that already-applied local data was unchanged");
+  assert.deepEqual(h.cloud.get("google-user"), cloud,
+    "a snapshot refresh exception must not write to Firestore");
+  assert.equal(h.writes.length, 0);
+}
+
 async function testCloudApplyFailureRollsBackEarlierLocalKeys() {
   const local = {
     hd: [{ code: "2330", sh: 10, avg: 900 }],
@@ -2621,6 +2652,7 @@ async function testFirebaseSyncRejectsUnsafeLocalShareCounts() {
   await testFirebaseSyncRejectsUnsafeLocalShareCounts();
   await testCloudApplyRefreshesLocalWriteSnapshotForNextEdit();
   await testCloudApplySnapshotRefreshFailureExplainsLocalState();
+  await testInitialCloudApplySnapshotRefreshFailureExplainsLocalState();
   await testCloudApplyFailureRollsBackEarlierLocalKeys();
   await testCloudApplyRollbackPreservesNewerCrossTabValue();
   await testAutomaticCloudRestoreRollsBackOnLocalStorageFailure();
