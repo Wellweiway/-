@@ -47,14 +47,13 @@ def run():
     root = "data/history"
     if not os.path.isdir(root):
         raise RuntimeError("歷史資料目錄不存在；為避免清空既有序列，已停止更新")
-    dates = sorted(
+    date_folders = sorted(
         d for d in os.listdir(root)
         if valid_date_folder(d) and os.path.isdir(os.path.join(root, d))
-    )[-KEEP:]
-    if not dates:
-        raise RuntimeError("沒有有效的歷史交易日資料夾；為避免清空既有序列，已停止更新")
-    by = {}
-    for i, d in enumerate(dates):
+    )
+    date_prices = []
+    for d in date_folders:
+        day_values = {}
         for name, ck, pk in SRC:
             j = load("%s/%s/%s.json" % (root, d, name))
             if not isinstance(j, dict) or not isinstance(j.get("records"), list):
@@ -65,9 +64,20 @@ def run():
                 c = str(r.get(ck, "")).strip()
                 p = num(r.get(pk))
                 if c and p is not None:
-                    by.setdefault(c, {})[i] = round(p, 2)
-    if not by:
-        raise RuntimeError("歷史資料夾中沒有任何有效收盤價；為避免清空既有序列，已停止更新")
+                    day_values[c] = round(p, 2)
+        # History also stores announcements and other non-price snapshots.
+        # They must not consume one of the 60 slots in the close-price series.
+        if day_values:
+            date_prices.append((d, day_values))
+
+    date_prices = date_prices[-KEEP:]
+    if not date_prices:
+        raise RuntimeError("沒有有效的歷史收盤價日期；為避免清空既有序列，已停止更新")
+    dates = [d for d, _ in date_prices]
+    by = {}
+    for index, (_, day_values) in enumerate(date_prices):
+        for code, price in day_values.items():
+            by.setdefault(code, {})[index] = price
     closes = {c: [m.get(i) for i in range(len(dates))] for c, m in sorted(by.items())}
     out = {"meta": {"dates": dates, "keep": KEEP,
                     "note": "各日收盤價,來源為 data/history;未還原除權息;null=當日沒有資料"},

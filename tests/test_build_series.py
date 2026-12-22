@@ -28,6 +28,11 @@ class HistoricalCloseParsingTests(unittest.TestCase):
                 invalid_dir = pathlib.Path("data/history/2026-99-99")
                 valid_dir.mkdir(parents=True)
                 invalid_dir.mkdir(parents=True)
+                announcement_only_dir = pathlib.Path("data/history/2026-12-02")
+                announcement_only_dir.mkdir(parents=True)
+                (announcement_only_dir / "twse_notice.json").write_text(
+                    json.dumps({"records": []}), encoding="utf-8"
+                )
                 (valid_dir / "twse_price.json").write_text(json.dumps({
                     "records": [
                         {"Code": "2330", "ClosingPrice": "1,450.00"},
@@ -42,7 +47,8 @@ class HistoricalCloseParsingTests(unittest.TestCase):
 
                 result = json.loads(pathlib.Path("data/series/closes.json").read_text(encoding="utf-8"))
                 self.assertEqual(result["meta"]["dates"], ["2026-12-01"])
-                self.assertEqual(result["closes"], {"2330": [1450.0]})
+                self.assertEqual(result["closes"], {"2330": [1450.0]},
+                    "announcement-only folders must not create empty chart dates or displace real quote dates")
             finally:
                 os.chdir(previous_cwd)
 
