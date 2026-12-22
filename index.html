@@ -745,8 +745,9 @@ function marketPulse(){
   const twRows=rows(tw),otRows=rows(ot);
   const twTotal=sumField(twRows,'三大法人買賣超股數');
   const otTotal=sumField(otRows,'TotalDifference');
-  const flowCell=(label,result,day)=>{
-   if(!result)return '<div><span>'+label+'</span><b class="mu">資料不足</b><small class="mu" style="display:block">'+(day||'未取得資料')+'</small></div>';
+  const flowCell=(label,result,day,sourceAvailable=true)=>{
+   if(!sourceAvailable)return '<div><span>'+label+'</span><b class="mu">來源未載入</b><small class="mu" style="display:block">官方資料檔不存在或讀取失敗</small></div>';
+   if(!result)return '<div><span>'+label+'</span><b class="mu">資料不足</b><small class="mu" style="display:block">'+(day||'未取得資料')+'・來源欄位缺漏或有效紀錄不足</small></div>';
    const v=result.total/10000,k=result.total>0?'up':result.total<0?'dn':'';
    return '<div><span>'+label+'</span><b class="'+k+'">'+sign(v)+f(v,2)+' 萬股</b><small class="mu" style="display:block">'+(day||'日期未知')+'・'+f(result.count)+' 筆有效資料</small></div>';
   };
@@ -758,10 +759,12 @@ function marketPulse(){
   const combined=bothSame?flowCell('上市＋上櫃合計',{total:twTotal.total+otTotal.total,count:twTotal.count+otTotal.count},twDate):'';
   const dateNotice=twDate&&otDate&&twDate!==otDate
    ?'<div class="mu w" style="margin-top:8px">兩市場資料日期不同（上市 '+twDateText+'／上櫃 '+otDateText+'），不合併計算，避免跨日比較。</div>'
-   :(!twDate||!otDate?'<div class="mu w" style="margin-top:8px">至少一個市場缺少可用資料日期；不計算兩市場合計。</div>':'');
+   :(!twDate||!otDate
+     ?'<div class="mu w" style="margin-top:8px">'+(!tw?'上市三大法人（T86）資料來源尚未載入；':(!twDate?'上市 T86 資料日期缺漏；':''))+(!ot?'上櫃三大法人資料來源尚未載入；':(!otDate?'上櫃法人資料日期缺漏；':''))+'不計算兩市場合計。</div>'
+     :'');
   const twStale=!!twDate&&PortfolioDataStatus.classifyDate(twDate,Date.now(),5)!=='fresh';
   const otStale=!!otDate&&PortfolioDataStatus.classifyDate(otDate,Date.now(),5)!=='fresh';
-  const flowHtml='<div style="margin-top:14px;padding-top:12px;border-top:1px solid var(--bd)"><div class="row"><b>三大法人買賣超</b><span class="mu">單位：萬股</span></div><div class="hb"><div>'+flowCell('上市・三大法人',twTotal,twDateText)+'</div><div>'+flowCell('上櫃・三大法人',otTotal,otDateText)+'</div>'+combined+'</div>'+
+  const flowHtml='<div style="margin-top:14px;padding-top:12px;border-top:1px solid var(--bd)"><div class="row"><b>三大法人買賣超</b><span class="mu">單位：萬股</span></div><div class="hb"><div>'+flowCell('上市・三大法人',twTotal,twDateText,!!tw)+'</div><div>'+flowCell('上櫃・三大法人',otTotal,otDateText,!!ot)+'</div>'+combined+'</div>'+
    (twTotal?'<div class="mu" style="margin-top:8px">上市法人拆分：外陸資 '+(twForeign?sign(twForeign.total)+f(twForeign.total/10000,2):'資料不足')+'、投信 '+(twTrust?sign(twTrust.total)+f(twTrust.total/10000,2):'資料不足')+'、自營商 '+(twDealer?sign(twDealer.total)+f(twDealer.total/10000,2):'資料不足')+' 萬股。</div>':'')+
    dateNotice+(twStale||otStale?'<div class="mu bad" style="margin-top:6px">法人資料日期過舊或無效，請勿視為今日資金流向。</div>':'')+
    '<div class="mu" style="margin-top:6px">正值代表買超，負值代表賣超；上市與上櫃各自依官方資料加總，只有資料日期相同時才顯示合計。個股買賣超加總不等於資金金額，也不是行情預測。來源：<a href="https://www.twse.com.tw/zh/trading/foreign/t86.html" target="_blank" rel="noopener">證交所 T86</a>／<a href="https://www.tpex.org.tw/zh-tw/mainboard/trading/major-institutional/3itrade/day.html" target="_blank" rel="noopener">櫃買中心三大法人</a>。</div></div>';
@@ -1089,7 +1092,11 @@ function stockInstitutional(s){
  const twse=(s.mk==='上市'||s.mk==='上市ETF');
  const name=twse?'twse_institutional':(s.mk==='上櫃'?'tpex_institutional':null);
  if(!name)return null;
- const source=D[name],records=source&&Array.isArray(source.records)?source.records:[];
+ const source=D[name];
+ if(!source||!Array.isArray(source.records)){
+  return{date:null,sourceUnavailable:true,marketName:twse?'上市':'上櫃'};
+ }
+ const records=source.records;
  const codeKey=twse?'證券代號':'SecuritiesCompanyCode';
  const rec=records.find(r=>String(r[codeKey]||'').trim()===String(s.code));
  if(!rec)return{date:source&&source.meta&&source.meta.data_date||null,missing:true};
@@ -1111,6 +1118,7 @@ function stockInstitutional(s){
 function institutionalDetail(s){
  const x=stockInstitutional(s);
  if(!x)return '<div class="mu" style="margin-top:10px">個股法人買賣超：此證券類型目前沒有可用資料。</div>';
+ if(x.sourceUnavailable)return '<div class="mu" style="margin-top:10px">個股法人買賣超：'+x.marketName+'三大法人資料來源尚未載入或抓取失敗；這不代表該股票沒有法人交易紀錄。</div>';
  if(x.missing)return '<div class="mu" style="margin-top:10px">個股法人買賣超：官方資料未找到此代號紀錄（資料日期 '+(x.date||'未知')+'），不補值。</div>';
  const cell=(label,v)=>'<tr><td>'+label+'</td><td class="'+(v>0?'up':v<0?'dn':'')+'">'+(v==null?'資料不足':(v>0?'+':'')+f(v)+' 股')+'</td></tr>';
  return '<div style="margin-top:12px;padding:10px;border:1px solid var(--bd);border-radius:12px"><b style="font-size:14px">個股三大法人買賣超</b><div class="mu" style="margin:4px 0 8px">資料日期 '+(x.date||'未知')+'・單位：股</div><table>'+cell('外陸資（不含外資自營商）',x.foreign)+cell('投信',x.trust)+cell('自營商',x.dealer)+cell('三大法人合計',x.total)+'</table><div class="mu" style="margin-top:6px">正值代表買超，負值代表賣超。此處是股數，不是新台幣金額；不同資料日期不可直接與其他市場比較。</div></div>';
