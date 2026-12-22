@@ -724,7 +724,9 @@ function marketPulse(){
    const breadthLine=item.validRows
     ?'<b class="up">上漲 '+f(item.up)+'</b>・<b class="dn">下跌 '+f(item.down)+'</b>・平盤 '+f(item.flat)
     :'漲跌家數資料不足';
-   const volumeLine=item.volumeCount?f(item.volume/100000000,2)+' 億股':'資料不足';
+   const volumeLine=item.volumeComplete
+    ?f(item.volume/100000000,2)+' 億股'
+    :'資料不足（成交量欄位缺漏／無效 '+f(item.volumeRows-item.volumeCount)+' 檔）';
    return '<div style="padding:10px;border:1px solid var(--bd);border-radius:12px;min-width:0"><div class="row"><b>'+label+'</b><span class="'+stateClass+'">'+stateLabel+'</span></div><div class="mu" style="margin-top:4px">資料日期：'+(item.date||'缺漏或無效')+'</div><div style="margin-top:6px">'+breadthLine+'</div><div class="mu" style="margin-top:4px">成交量：'+volumeLine+'・有效漲跌資料 '+f(item.validRows)+' 檔</div></div>';
   };
   let breadthNotice='';
@@ -735,7 +737,7 @@ function marketPulse(){
   }else if(!breadth.combined){
    breadthNotice='<div class="mu w" style="margin-top:8px">兩市場日期相同，但至少一方缺少有效漲跌資料；不計算合計。</div>';
   }
-  const breadthHtml='<div style="margin-top:14px;padding-top:12px;border-top:1px solid var(--bd)"><div class="row"><b>上市／上櫃漲跌與成交量</b><span class="mu">成交量單位：億股</span></div><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:8px;margin-top:8px">'+statCell('上市',breadth.listed)+statCell('上櫃',breadth.otc)+(breadth.combined?statCell('同日合計',breadth.combined):'')+'</div>'+breadthNotice+'<div class="mu" style="margin-top:6px">漲跌家數只統計有有效漲跌值的個股；成交量僅加總有效漲跌紀錄中大於 0 的成交股數。上市與上櫃只有資料日期相同且雙方均有有效資料時才合計。</div></div>';
+  const breadthHtml='<div style="margin-top:14px;padding-top:12px;border-top:1px solid var(--bd)"><div class="row"><b>上市／上櫃漲跌與成交量</b><span class="mu">成交量單位：億股</span></div><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:8px;margin-top:8px">'+statCell('上市',breadth.listed)+statCell('上櫃',breadth.otc)+(breadth.combined?statCell('同日合計',breadth.combined):'')+'</div>'+breadthNotice+'<div class="mu" style="margin-top:6px">漲跌家數只統計有有效漲跌值的個股；成交量以來源全部紀錄驗證，只有每筆均有非負有效股數時才顯示總量，缺漏時不以部分小計代替市場總量。上市與上櫃只有資料日期相同且雙方均有有效資料時才合計。</div></div>';
   const rows=obj=>obj&&Array.isArray(obj.records)?obj.records:[];
   const sumField=(records,key)=>MarketOverview.sumField(records,key);
   const tw=D.twse_institutional||null,ot=D.tpex_institutional||null;

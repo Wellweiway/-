@@ -33,47 +33,74 @@
     const result = {
       available: !!records,
       date: validDate(rawDate),
-      up: 0, down: 0, flat: 0, validRows: 0, volume: 0, volumeCount: 0
+      up: 0, down: 0, flat: 0, validRows: 0,
+      volume: null, volumeCount: 0, volumeRows: records ? records.length : 0,
+      volumeComplete: !!(records && records.length)
     };
     if (!records) return result;
+    let volumeTotal = 0;
     records.forEach(record => {
-      if (!record || typeof record !== "object" || Array.isArray(record)) return;
+      if (!record || typeof record !== "object" || Array.isArray(record)) {
+        result.volumeComplete = false;
+        return;
+      }
+
+      // Turnover is a source-wide total, not just the sum of rows whose
+      // percentage change happened to parse. Include zero-volume observations;
+      // if any source row lacks a valid non-negative volume, fail closed.
+      const shares = number(record[volumeField]);
+      if (shares === null || shares < 0) {
+        result.volumeComplete = false;
+      } else {
+        volumeTotal += shares;
+        result.volumeCount += 1;
+        if (!Number.isFinite(volumeTotal)) result.volumeComplete = false;
+      }
+
       const change = number(record.Change);
       if (change === null) return;
       result.validRows += 1;
       if (change > 0) result.up += 1;
       else if (change < 0) result.down += 1;
       else result.flat += 1;
-      const shares = number(record[volumeField]);
-      if (shares !== null && shares > 0) {
-        result.volume += shares;
-        result.volumeCount += 1;
-      }
     });
+    result.volume = result.volumeComplete ? volumeTotal : null;
     return result;
   }
 
   function sumField(records, field) {
-    if (!denseArray(records) || typeof field !== "string" || !field) return null;
+    if (!denseArray(records) || !records.length ||
+        typeof field !== "string" || !field) return null;
     let total = 0;
     let count = 0;
     for (const record of records) {
-      if (!record || typeof record !== "object" || Array.isArray(record)) continue;
+      if (!record || typeof record !== "object" || Array.isArray(record)) return null;
       const value = number(record[field]);
-      if (value === null) continue;
+      // Do not present a partial subtotal as the market-wide institutional
+      // total. Missing, malformed, or coercible values invalidate the result.
+      if (value === null) return null;
       total += value;
       if (!Number.isFinite(total)) return null;
       count += 1;
     }
-    return count ? { total, count } : null;
+    return count === records.length
+      ? { total, count, totalRows: records.length, complete: true }
+      : null;
   }
 
   function combine(left, right) {
+    const volume = left.volumeComplete && right.volumeComplete
+      ? left.volume + right.volume
+      : null;
+    const volumeComplete = volume !== null && Number.isFinite(volume);
     return {
       available: true, date: left.date,
       up: left.up + right.up, down: left.down + right.down,
       flat: left.flat + right.flat, validRows: left.validRows + right.validRows,
-      volume: left.volume + right.volume, volumeCount: left.volumeCount + right.volumeCount
+      volume: volumeComplete ? volume : null,
+      volumeCount: left.volumeCount + right.volumeCount,
+      volumeRows: left.volumeRows + right.volumeRows,
+      volumeComplete
     };
   }
 
