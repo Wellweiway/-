@@ -392,6 +392,34 @@ assert.equal(interleavedWrittenKeyStorage.getItem("wl"), oldState.wl);
 
 // Prepare all JSON before writing anything, so an unserializable object cannot
 // leave the first few keys changed while a later key fails serialization.
+
+const lateInterleavedWrittenKeyStorage = new FakeStorage(oldState);
+const lateInterleavedSetItem = lateInterleavedWrittenKeyStorage.setItem.bind(lateInterleavedWrittenKeyStorage);
+let changedEarlierKeyAfterLastWrite = false;
+lateInterleavedWrittenKeyStorage.setItem = (key, value) => {
+  lateInterleavedSetItem(key, value);
+  if (key === "tg" && !changedEarlierKeyAfterLastWrite) {
+    changedEarlierKeyAfterLastWrite = true;
+    lateInterleavedWrittenKeyStorage.values.set(
+      "hd", JSON.stringify([{ code: "2330", sh: 450, avg: 915 }])
+    );
+  }
+};
+const lateInterleavedWrittenKeyResult = writeStorageAtomically(
+  lateInterleavedWrittenKeyStorage, nextState
+);
+assert.equal(lateInterleavedWrittenKeyResult.ok, false,
+  "the all-key verification must reject a cross-tab update to an earlier key after the final write");
+assert.equal(lateInterleavedWrittenKeyResult.concurrentChange, true);
+assert.equal(lateInterleavedWrittenKeyResult.rollbackFailed, false);
+assert.deepEqual(JSON.parse(lateInterleavedWrittenKeyStorage.getItem("hd")), [
+  { code: "2330", sh: 450, avg: 915 }
+], "the final verification rollback must preserve the other tab's newer holding value");
+assert.equal(lateInterleavedWrittenKeyStorage.getItem("wl"), oldState.wl,
+  "the final verification rollback must restore other keys from the interrupted backup operation");
+assert.equal(lateInterleavedWrittenKeyStorage.getItem("tg"), oldState.tg,
+  "the final verification rollback must restore the final key instead of leaving a mixed snapshot");
+
 const circularRestore = { hd: [], wl: [], tg: {} };
 circularRestore.hd.push({ code: "2330", sh: 1, avg: 1, self: circularRestore });
 const circularRestoreStorage = new FakeStorage(oldState);

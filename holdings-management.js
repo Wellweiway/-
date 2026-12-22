@@ -79,6 +79,17 @@ function writeStorageAtomically(storage, values, expectedRawByKey) {
       storage.setItem(key, serialized[key]);
       written.push(key);
     }
+
+    // Recheck the complete set after the last write. Another tab can still
+    // update an earlier key while a later key is being written; without this
+    // pass a restore could report success with a mixed old/new portfolio.
+    for (const key of keys) {
+      if (storage.getItem(key) !== serialized[key]) {
+        const error = new Error("其他分頁在整組還原完成前更新了資料：" + key);
+        error.code = "storage/concurrent-change";
+        throw error;
+      }
+    }
     return { ok: true };
   } catch (cause) {
     let rollbackFailed = false;
