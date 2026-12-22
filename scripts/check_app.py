@@ -62,8 +62,8 @@ def check_inline_javascript() -> None:
         fail("Stock chart SVG viewBox attribute is malformed")
     for required in (
         "PortfolioDataStatus.classifyDate(date,Date.now(),5)",
-        "PortfolioDataStatus.classifyDate(twDate,Date.now(),5)!=='fresh'",
-        "PortfolioDataStatus.classifyDate(otDate,Date.now(),5)!=='fresh'",
+        "PortfolioDataStatus.classifyDate(twDateRaw,Date.now(),5)!=='fresh'",
+        "PortfolioDataStatus.classifyDate(otDateRaw,Date.now(),5)!=='fresh'",
     ):
         if required not in html:
             fail("Market freshness must use Taiwan-calendar date classification: " + required)
