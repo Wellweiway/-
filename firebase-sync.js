@@ -9,9 +9,19 @@
     "margin:10px 12px;padding:10px 14px;border:1px solid #2c3441;border-radius:12px;background:#1c222d;color:#ece8df;font-size:13px";
   const message = document.createElement("div");
   message.id = "cloudSyncMessage";
-  message.textContent = "雲端同步：準備連線中…";
+  const statusText = document.createElement("div");
+  statusText.id = "cloudSyncStatusText";
+  statusText.setAttribute("role", "status");
+  statusText.setAttribute("aria-live", "polite");
+  statusText.setAttribute("aria-atomic", "true");
+  statusText.textContent = "雲端同步：準備連線中…";
+  const interactionArea = document.createElement("div");
+  interactionArea.id = "cloudSyncActions";
+  message.append(statusText, interactionArea);
   const authArea = document.createElement("div");
   authArea.id = "cloudSyncAuth";
+  authArea.setAttribute("role", "group");
+  authArea.setAttribute("aria-label", "雲端同步帳號操作");
   authArea.style.cssText = "display:flex;flex-wrap:wrap;gap:8px;margin-top:8px";
   box.append(message, authArea);
 
@@ -83,7 +93,8 @@
   let authObserverHealthy = false;
 
   const say = (text, error) => {
-    message.textContent = "雲端同步：" + text;
+    statusText.textContent = "雲端同步：" + text;
+    interactionArea.replaceChildren();
     message.style.color = error ? "#ff8a80" : "#ece8df";
   };
 
@@ -161,7 +172,8 @@
     button.textContent = label;
     button.disabled = !!disabled;
     button.style.cssText =
-      "padding:8px 11px;border:1px solid #8fb8d4;border-radius:9px;background:#263746;color:#ece8df;font-size:13px";
+      "min-height:44px;max-width:100%;padding:9px 12px;border:1px solid #8fb8d4;border-radius:9px;background:#263746;color:#ece8df;font-size:13px;line-height:1.4;white-space:normal;touch-action:manipulation" +
+      (disabled ? ";opacity:.55;cursor:not-allowed" : ";cursor:pointer");
     button.addEventListener("click", handler);
     return button;
   }
@@ -606,7 +618,7 @@
       say("已暫停同步；本機與雲端資料均未覆寫", true);
     });
     actions.append(keepLocal, loadCloud, later);
-    message.append(details, actions);
+    interactionArea.append(details, actions);
   }
 
   async function reconcileUserData(user, version) {
@@ -740,7 +752,7 @@
     if (code === "auth/operation-not-allowed") {
       return withCode("Firebase 尚未啟用 Google 登入提供者；請在 Authentication → Sign-in method 啟用 Google。");
     }
-    if (code === "auth/popup-blocked") return withCode("登入視窗被瀏覽器封鎖；請允許此網站開啟彈出視窗後重試。");
+    if (code === "auth/popup-blocked") return withCode("登入視窗被瀏覽器封鎖；請允許此網站開啟彈出視窗，或改用 Safari／Chrome 等一般瀏覽器開啟，不要使用 App 內建瀏覽器。");
     if (code === "auth/popup-closed-by-user") return withCode("你已關閉登入視窗，資料沒有變更。");
     if (code === "auth/unauthorized-domain") return withCode("目前網站網域尚未加入 Firebase Authentication 的授權網域。");
     if (code === "auth/network-request-failed") return withCode("網路連線中斷或瀏覽器無法連線 Firebase；資料仍保留，請確認網路後重新連線。");
