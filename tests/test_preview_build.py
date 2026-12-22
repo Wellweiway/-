@@ -43,6 +43,9 @@ def main() -> None:
     assert "data/latest/" in worker
     assert "X-App-Data-Cache" in worker
     assert "taiwan-stock-app-shell-v8" in worker
+    offline_docs = (ROOT / "docs" / "PWA-OFFLINE-CACHE.md").read_text(encoding="utf-8")
+    assert "taiwan-stock-app-shell-v8" in offline_docs
+    assert "taiwan-stock-app-shell-v7" not in offline_docs
     assert "price-alerts.js" in worker
     assert "stock-screener.js" in worker
     assert "cross-tab-change-guard.js" in worker
