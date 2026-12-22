@@ -1,5 +1,9 @@
 "use strict";
 
+const NumericValues = typeof module !== "undefined" && module.exports
+  ? require("./numeric-values.js")
+  : typeof window !== "undefined" ? window.AppNumbers : null;
+
 function normalizeOcrText(value) {
   return String(value == null ? "" : value)
     .replace(/[０-９]/g, ch => String.fromCharCode(ch.charCodeAt(0) - 0xFEE0))
@@ -52,8 +56,8 @@ function parseOcrHoldings(text, stocks) {
     const numbers = [];
     let match;
     while ((match = numberPattern.exec(numericLine))) {
-      const value = Number(match[0].replace(/,/g, ""));
-      if (Number.isFinite(value)) numbers.push({ value, start: match.index, end: match.index + match[0].length, raw: match[0] });
+      const value = NumericValues ? NumericValues.parse(match[0]) : null;
+      if (value !== null) numbers.push({ value, start: match.index, end: match.index + match[0].length, raw: match[0] });
     }
     const afterCode = numbers;
     const quantityIndex = afterCode.findIndex(item => Number.isInteger(item.value) && item.value > 0 && item.value <= 100000000);

@@ -39,6 +39,12 @@ const bad = parseOcrHoldings("2330 台積電 0 0\n2317 鴻海 200", stocks);
 assert.equal(bad.rows.length, 0);
 assert.equal(bad.skipped.length, 2);
 
+const malformedGrouping = parseOcrHoldings("2330 台積電 1,2 900.5", stocks);
+assert.equal(malformedGrouping.rows.length, 0,
+  "malformed comma grouping must not be converted into a guessed quantity");
+assert.equal(malformedGrouping.skipped.length, 1);
+assert.match(malformedGrouping.skipped[0].reason, /股數/);
+
 
 const recognitionGuard = HoldingsImageImport.createRecognitionGuard();
 const oldImageRecognition = recognitionGuard.begin();
