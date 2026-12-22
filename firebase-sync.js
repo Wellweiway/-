@@ -406,41 +406,52 @@
       throw invalid;
     }
 
-    const previous = {};
-    keys.forEach(key => { previous[key] = localStorage.getItem(key); });
-    const written = [];
-    applying = true;
+    const previous = Object.create(null);
     try {
-      keys.forEach(key => {
-        localStorage.setItem(key, JSON.stringify(payload[key]));
-        written.push(key);
-      });
+      keys.forEach(key => { previous[key] = localStorage.getItem(key); });
     } catch (cause) {
-      let rollbackFailed = false;
-      for (let i = written.length - 1; i >= 0; i -= 1) {
-        const key = written[i];
-        try {
-          if (previous[key] == null) {
-            if (typeof localStorage.removeItem === "function") localStorage.removeItem(key);
-            else localStorage.setItem(key, "");
-          } else {
-            localStorage.setItem(key, previous[key]);
-          }
-        } catch (rollbackError) {
-          rollbackFailed = true;
-          console.error("Local payload rollback failed for " + key + ":", rollbackError);
-        }
-      }
-      const error = new Error(rollbackFailed
-        ? "套用雲端資料失敗，部分本機資料回復也失敗"
-        : "套用雲端資料失敗；已回復套用前的本機資料");
+      const error = new Error("讀取套用前的本機資料失敗；雲端資料沒有套用");
       error.code = "sync/local-apply-failed";
       error.cause = cause;
-      error.rollbackFailed = rollbackFailed;
+      error.rollbackFailed = false;
       throw error;
+    }
+
+    applying = true;
+    try {
+      // Use the shared atomic restore helper so another tab's newer write
+      // cannot be overwritten by rollback if a later local write fails.
+      const result = HoldingsManagement.writeStorageAtomically(
+        localStorage, payload, previous
+      );
+      if (!result.ok) {
+        const error = new Error(result.reason || "雲端資料未能安全套用");
+        error.code = "sync/local-apply-failed";
+        error.cause = result.cause;
+        error.rollbackFailed = !!result.rollbackFailed;
+        error.concurrentChange = !!result.concurrentChange;
+        throw error;
+      }
     } finally {
       applying = false;
     }
+  }
+
+  async function recoverConcurrentLocalApply(error, user, version, action) {
+    if (!error || error.code !== "sync/local-apply-failed" ||
+        !error.concurrentChange || !sessionIsCurrent(user, version)) return false;
+    say("另一個分頁在" + action + "期間修改本機資料；已保留偵測到的較新內容。正在重新比較最新資料，請再確認兩邊差異…", true);
+    await reconcileAfterLocalChange(user, version);
+    return true;
+  }
+
+  function localApplyFailureText(error) {
+    if (error && error.concurrentChange) {
+      return "另一個分頁已更新本機資料；較新的內容已保留，請重新比較後再決定";
+    }
+    return error && error.rollbackFailed
+      ? "本機資料回復不完整，請立即匯出備份並勿再切換資料"
+      : "本機資料已回復";
   }
 
   function updateApp() {
@@ -605,8 +616,9 @@
         applyPayload(cloud);
       } catch (error) {
         console.error("Explicit cloud payload apply failed:", error);
+        if (await recoverConcurrentLocalApply(error, user, version, "載入雲端")) return;
         say(error && error.code === "sync/local-apply-failed"
-          ? "載入雲端失敗；" + (error.rollbackFailed ? "本機資料回復也遇到問題，請立即匯出備份並勿再切換資料" : "本機資料已回復") + "。雲端資料未變更"
+          ? "載入雲端失敗；" + localApplyFailureText(error) + "。雲端資料未變更"
           : "雲端資料未能安全套用；本機資料未變更", true);
         return;
       }
@@ -648,8 +660,9 @@
           applyPayload(cloud);
         } catch (error) {
           console.error("Initial cloud payload apply failed:", error);
+          if (await recoverConcurrentLocalApply(error, user, version, "初次載入雲端")) return;
           say(error && error.code === "sync/local-apply-failed"
-            ? "載入雲端失敗；" + (error.rollbackFailed ? "本機資料回復也遇到問題，請立即匯出備份並勿再切換資料" : "本機資料已回復") + "。雲端資料未變更"
+            ? "載入雲端失敗；" + localApplyFailureText(error) + "。雲端資料未變更"
             : "雲端資料未能安全套用；本機資料未變更", true);
           return;
         }
@@ -736,7 +749,7 @@
       } else if (e && e.code === "sync/payload-too-large") {
         say("本機同步資料超過雲端文件安全容量；沒有寫入雲端，完整本機資料仍保留。請先匯出完整備份，再檢查是否有不必要的大型備註欄位", true);
       } else if (e && e.code === "sync/local-apply-failed") {
-        say("套用雲端資料失敗；" + (e.rollbackFailed ? "本機回復不完整，請立即匯出備份" : "本機資料已回復") + "。雲端資料未變更", true);
+        say("套用雲端資料失敗；" + localApplyFailureText(e) + "。雲端資料未變更", true);
       } else {
         say("讀取雲端失敗：" + firebaseServiceErrorText(e), true);
       }

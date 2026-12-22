@@ -1,6 +1,7 @@
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const vm = require("node:vm");
+const HoldingsManagement = require("../holdings-management.js");
 
 const source = fs.readFileSync("firebase-sync.js", "utf8");
 const html = fs.readFileSync("index.html", "utf8");
@@ -46,7 +47,7 @@ class FakeStorage {
 const clone = value => JSON.parse(JSON.stringify(value));
 const delay = () => new Promise(resolve => setTimeout(resolve, 0));
 
-function makeHarness({ local, cloudByUid, cachedCloudByUid, serverReadMetadata, cloudUpdatedAtByUid, initialUser, initialObserverError, googleUser, linkError, signOutError, onSignOutError, popupError, confirmResult, beforeTransaction, afterTransaction, beforeRead, beforeLink, failStorageKey } = {}) {
+function makeHarness({ local, cloudByUid, cachedCloudByUid, serverReadMetadata, cloudUpdatedAtByUid, initialUser, initialObserverError, googleUser, linkError, signOutError, onSignOutError, popupError, confirmResult, beforeTransaction, afterTransaction, beforeRead, beforeLink, failStorageKey, onStorageWrite } = {}) {
   const elements = [];
   const header = new FakeElement("header");
   const storage = new FakeStorage({
@@ -54,11 +55,12 @@ function makeHarness({ local, cloudByUid, cachedCloudByUid, serverReadMetadata, 
     wl: JSON.stringify(local?.wl || []),
     tg: JSON.stringify(local?.tg || {})
   });
-  if (failStorageKey) {
+  if (failStorageKey || onStorageWrite) {
     const originalSetItem = storage.setItem.bind(storage);
     storage.setItem = (key, value) => {
       if (key === failStorageKey) throw new Error("simulated storage quota failure");
       originalSetItem(key, value);
+      if (onStorageWrite) onStorageWrite(key, String(value), storage);
     };
   }
   const cloud = new Map(Object.entries(cloudByUid || {}).map(([uid, payload]) => [uid, clone(payload)]));
@@ -248,6 +250,7 @@ function makeHarness({ local, cloudByUid, cachedCloudByUid, serverReadMetadata, 
   const context = vm.createContext({
     window: windowObject,
     firebase,
+    HoldingsManagement,
     document,
     Storage: FakeStorage,
     localStorage: storage,
@@ -1719,6 +1722,57 @@ async function testCloudApplyFailureRollsBackEarlierLocalKeys() {
 }
 
 
+
+async function testCloudApplyRollbackPreservesNewerCrossTabValue() {
+  const local = {
+    hd: [{ code: "2330", sh: 10, avg: 900 }],
+    wl: ["2317"],
+    tg: { "2330": { t: 1000, s: 900 } }
+  };
+  const cloudPayload = {
+    hd: [{ code: "2330", sh: 25, avg: 780 }],
+    wl: ["2454"],
+    tg: { "2330": { t: 1200, s: 1050 } }
+  };
+  const newerCrossTabHoldings = [{ code: "2330", sh: 77, avg: 730 }];
+  let changedAnotherTab = false;
+  const user = { uid: "google-user", isAnonymous: false };
+  const h = makeHarness({
+    local,
+    cloudByUid: { "google-user": cloudPayload },
+    initialUser: user,
+    failStorageKey: "wl",
+    onStorageWrite(key, value, storage) {
+      if (key === "hd" && !changedAnotherTab) {
+        changedAnotherTab = true;
+        // Simulate another tab writing a newer value after this tab writes hd.
+        storage.values.set("hd", JSON.stringify(newerCrossTabHoldings));
+      }
+    }
+  });
+  await h.ready();
+
+  const loadCloud = h.findButton(h.message, "載入雲端（先備份本機）");
+  assert.ok(loadCloud);
+  await loadCloud.click();
+  await h.ready();
+
+  assert.equal(changedAnotherTab, true);
+  assert.deepEqual(JSON.parse(h.storage.getItem("hd")), newerCrossTabHoldings,
+    "rollback must not overwrite holdings another tab changed after the cloud apply began");
+  assert.deepEqual(JSON.parse(h.storage.getItem("wl")), local.wl,
+    "the later failed key must retain its original value");
+  assert.deepEqual(JSON.parse(h.storage.getItem("tg")), local.tg,
+    "keys not reached before the failed write must remain unchanged");
+  assert.deepEqual(h.cloud.get("google-user"), cloudPayload,
+    "a local apply failure must never modify the cloud document");
+  assert.ok(h.storage.getItem("stockAppState.syncConflictBackup.v1"),
+    "the original local/cloud safety snapshot must exist before applying");
+  assert.match(h.message.textContent, /本機與雲端資料不同/,
+    "after detecting a cross-tab update the app must re-read and present a fresh conflict");
+  assert.equal(h.writes.length, 0);
+}
+
 async function testAutomaticCloudRestoreRollsBackOnLocalStorageFailure() {
   const empty = { hd: [], wl: [], tg: {} };
   const cloud = {
@@ -2482,6 +2536,7 @@ async function testFirebaseSyncRejectsUnsafeLocalShareCounts() {
   await testFirebaseSyncRejectsInvertedTargetAndStop();
   await testFirebaseSyncRejectsUnsafeLocalShareCounts();
   await testCloudApplyFailureRollsBackEarlierLocalKeys();
+  await testCloudApplyRollbackPreservesNewerCrossTabValue();
   await testAutomaticCloudRestoreRollsBackOnLocalStorageFailure();
   await testAutomaticCloudRestoreStopsWhenBackupCannotBeSaved();
   await testKeepLocalRejectsLocalChangesAfterConflictComparison();
