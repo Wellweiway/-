@@ -56,15 +56,38 @@ class TwseT86Tests(unittest.TestCase):
             if len(calls) == 2:
                 return {"date": "115/12/01", "fields": ["證券代號"], "data": []}
             return {
-                "date": "115/11/30",
+                "date": "115/11/29",
                 "fields": ["證券代號", "三大法人買賣超股數"],
                 "data": [["2330", "-100"]],
             }
 
         records, data_date, _ = fetch_twse_t86(fake_fetch, "2026-12-01")
-        self.assertEqual(data_date, "2026-11-30")
+        self.assertEqual(data_date, "2026-11-29")
         self.assertEqual(records, [{"證券代號": "2330", "三大法人買賣超股數": "-100"}])
         self.assertEqual(len(calls), 3)
+
+    def test_rejects_invalid_and_mismatched_report_dates_before_accepting(self):
+        calls = []
+        def fake_fetch(url):
+            calls.append(url)
+            requested = parse_qs(urlparse(url).query)["date"][0]
+            payload_date = {"20261201": "bad-date", "20261130": "115/11/29",
+                            "20261129": "115/11/29"}[requested]
+            return {"date": payload_date,
+                    "fields": ["證券代號", "三大法人買賣超股數"],
+                    "data": [["2330", "-100"]]}
+        records, data_date, _ = fetch_twse_t86(fake_fetch, "2026-12-01")
+        self.assertEqual(records[0]["證券代號"], "2330")
+        self.assertEqual(data_date, "2026-11-29")
+        self.assertEqual(len(calls), 3)
+
+    def test_missing_report_date_uses_requested_date_only_when_absent(self):
+        records, data_date, _ = fetch_twse_t86(
+            lambda _url: {"fields": ["證券代號", "三大法人買賣超股數"],
+                          "data": [["2330", "100"]]},
+            "2026-12-01")
+        self.assertEqual(data_date, "2026-12-01")
+        self.assertEqual(records[0]["證券代號"], "2330")
 
     def test_raises_when_no_date_in_window_has_data(self):
         calls = []
@@ -79,6 +102,19 @@ class TwseT86Tests(unittest.TestCase):
 
 
 
+
+
+class AtomicDailyJsonWriteTests(unittest.TestCase):
+    def test_failed_serialization_preserves_previous_snapshot(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            target = pathlib.Path(temporary) / "snapshot.json"
+            target.write_text('{"last_good":true}', encoding="utf-8")
+            with self.assertRaises(TypeError):
+                write_json(target, {"bad": object()})
+            self.assertEqual(target.read_text(encoding="utf-8"), '{"last_good":true}')
+            self.assertEqual(list(pathlib.Path(temporary).glob(".snapshot.json.*.tmp")), [])
+            write_json(target, {"latest": True})
+            self.assertEqual(read_json(target), {"latest": True})
 
 
 class InvalidSourceDateTests(unittest.TestCase):
@@ -121,6 +157,7 @@ class InvalidSourceDateTests(unittest.TestCase):
                         "Date",
                         filt=False,
                         min_rows=1,
+                        single_date=True,
                     )
 
                     status, fetched_records = process(
@@ -142,6 +179,70 @@ class InvalidSourceDateTests(unittest.TestCase):
                     )
                 finally:
                     os.chdir(previous_cwd)
+
+
+class MalformedSnapshotTests(unittest.TestCase):
+    def test_non_object_row_is_rejected_and_previous_snapshot_is_preserved(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            previous_cwd = os.getcwd()
+            os.chdir(temporary)
+            try:
+                previous = {"meta": {"data_date": "2026-12-16"},
+                            "records": [{"Code": "2330", "Date": "115/12/16"}]}
+                write_json("data/latest/twse_price.json", previous)
+                cfg = D("twse_price", "twse", "/price", "daily", "Date",
+                        filt=False, min_rows=1, single_date=True)
+                status, records = process(
+                    cfg, {}, "2026-12-17", "2026-12-17T15:30:00+08:00", {},
+                    lambda _url: [{"Code": "2330", "Date": "115/12/17"}, "bad-row"])
+                self.assertEqual(status["result"], "failed")
+                self.assertIn("非物件紀錄", status["error"])
+                self.assertIsNone(records)
+                self.assertEqual(read_json("data/latest/twse_price.json"), previous)
+            finally:
+                os.chdir(previous_cwd)
+
+
+class MixedSourceDateTests(unittest.TestCase):
+    def test_single_date_snapshot_rejects_mixed_dates_and_preserves_last_good(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            previous_cwd = os.getcwd()
+            os.chdir(temporary)
+            try:
+                previous = {"meta": {"data_date": "2026-12-16"},
+                            "records": [{"Code": "2330", "Date": "115/12/16"}]}
+                write_json("data/latest/twse_price.json", previous)
+                cfg = D("twse_price", "twse", "/price", "daily", "Date",
+                        filt=False, min_rows=1, single_date=True)
+                records_in = [
+                    {"Code": "2330", "Date": "115/12/17"},
+                    {"Code": "2317", "Date": "115/12/16"}]
+                status, records = process(
+                    cfg, {}, "2026-12-17", "2026-12-17T15:30:00+08:00", {},
+                    lambda _url: records_in)
+                self.assertEqual(status["result"], "failed")
+                self.assertIn("單日快照", status["error"])
+                self.assertIsNone(records)
+                self.assertEqual(read_json("data/latest/twse_price.json"), previous)
+            finally:
+                os.chdir(previous_cwd)
+
+    def test_multi_day_index_data_remains_supported(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            previous_cwd = os.getcwd()
+            os.chdir(temporary)
+            try:
+                cfg = D("twse_index_taiex", "twse", "/index", "daily", "Date", filt=False)
+                source = [{"Date": "115/12/16", "Close": "100"},
+                          {"Date": "115/12/17", "Close": "101"}]
+                status, records = process(
+                    cfg, {}, "2026-12-17", "2026-12-17T15:30:00+08:00", {},
+                    lambda _url: source)
+                self.assertEqual(status["result"], "ok")
+                self.assertEqual(status["data_date"], "2026-12-17")
+                self.assertEqual(len(records), 2)
+            finally:
+                os.chdir(previous_cwd)
 
 
 class UnchangedSnapshotMetadataTests(unittest.TestCase):

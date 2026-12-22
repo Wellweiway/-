@@ -10,6 +10,7 @@ import csv
 import io
 import re
 import unicodedata
+import tempfile
 
 from datetime import datetime, timezone, timedelta
 
@@ -170,19 +171,34 @@ def fetch_twse_t86(fetch, fetch_date):
                     % payload.get("stat")
                 )
 
+            if any(not isinstance(field, str) or not field.strip() for field in fields):
+                raise ValueError("T86 欄位名稱缺漏或格式無效")
+            if len(set(fields)) != len(fields):
+                raise ValueError("T86 欄位名稱重複")
             records = []
+            malformed_rows = 0
             for row in rows:
                 if not isinstance(row, (list, tuple)) or len(row) != len(fields):
+                    malformed_rows += 1
                     continue
                 records.append(dict(zip(fields, row)))
-
+            if malformed_rows:
+                raise ValueError("T86 有 %d 筆資料列欄位數不符，拒絕部分匯入" % malformed_rows)
             if not records:
-                raise ValueError("T86 欄位與資料列數不一致，無有效紀錄")
+                raise ValueError("T86 沒有有效紀錄")
+            if any(not code_of(record) for record in records):
+                raise ValueError("T86 至少一筆紀錄缺少證券代號，拒絕部分匯入")
 
-            actual_date = (
-                parse_date(payload.get("date"))
-                or query_date.isoformat()
-            )
+            raw_actual_date = payload.get("date")
+            if raw_actual_date is None or not str(raw_actual_date).strip():
+                actual_date = query_date.isoformat()
+            else:
+                actual_date = parse_date(raw_actual_date)
+                if actual_date is None:
+                    raise ValueError("T86 回傳的報表日期格式無效")
+                if actual_date != query_date.isoformat():
+                    raise ValueError("T86 回傳日期 %s 與查詢日期 %s 不一致" %
+                                     (actual_date, query_date.isoformat()))
             return records, actual_date, url
 
         except Exception as exc:
@@ -210,18 +226,29 @@ def read_json(path):
 
 
 def write_json(path, obj):
-    folder = os.path.dirname(path)
-
-    if folder:
-        os.makedirs(folder, exist_ok=True)
-
-    with open(path, "w", encoding="utf-8") as f:
-        json.dump(
-            obj,
-            f,
-            ensure_ascii=False,
-            separators=(",", ":")
-        )
+    folder = os.path.dirname(path) or "."
+    os.makedirs(folder, exist_ok=True)
+    fd, temporary_path = tempfile.mkstemp(
+        prefix="." + os.path.basename(path) + ".",
+        suffix=".tmp",
+        dir=folder,
+    )
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            json.dump(obj, f, ensure_ascii=False, separators=(",", ":"))
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(temporary_path, path)
+    except BaseException:
+        try:
+            os.close(fd)
+        except OSError:
+            pass
+        try:
+            os.unlink(temporary_path)
+        except FileNotFoundError:
+            pass
+        raise
 
 
 # =========================================================
@@ -345,7 +372,8 @@ def D(
     keep=None,
     min_rows=0,
     wlkey=None,
-    usewl=None
+    usewl=None,
+    single_date=False
 ):
     return dict(
         name=name,
@@ -360,7 +388,8 @@ def D(
         keep=keep,
         min_rows=min_rows,
         wlkey=wlkey,
-        usewl=usewl
+        usewl=usewl,
+        single_date=single_date
     )
 
 
@@ -404,20 +433,20 @@ DATASETS = [
     D(
         "twse_etf_price", "twse",
         "/exchangeReport/STOCK_DAY_ALL", "daily", "Date",
-        usewl="twse_fund", min_rows=100
+        usewl="twse_fund", min_rows=100, single_date=True
     ),
 
     # 上市股票
     D(
         "twse_price", "twse",
         "/exchangeReport/STOCK_DAY_ALL", "daily", "Date",
-        min_rows=300
+        min_rows=300, single_date=True
     ),
 
     D(
         "twse_valuation", "twse",
         "/exchangeReport/BWIBBU_d", "daily", "Date",
-        min_rows=300
+        min_rows=300, single_date=True
     ),
 
     D(
@@ -433,7 +462,7 @@ DATASETS = [
 
     D(
         "twse_daytrade_list", "twse",
-        "/exchangeReport/TWTB4U", "daily", "Date"
+        "/exchangeReport/TWTB4U", "daily", "Date", single_date=True
     ),
 
     D(
@@ -506,23 +535,23 @@ DATASETS = [
     D(
         "tpex_price", "tpex",
         "/tpex_mainboard_quotes", "daily", "Date",
-        min_rows=700
+        min_rows=700, single_date=True
     ),
 
     D(
         "tpex_valuation", "tpex",
         "/tpex_mainboard_peratio_analysis", "daily", "Date",
-        min_rows=300
+        min_rows=300, single_date=True
     ),
 
     D(
         "tpex_institutional", "tpex",
-        "/tpex_3insti_daily_trading", "daily", "Date"
+        "/tpex_3insti_daily_trading", "daily", "Date", single_date=True
     ),
 
     D(
         "tpex_margin", "tpex",
-        "/tpex_mainboard_margin_balance", "daily", "Date"
+        "/tpex_mainboard_margin_balance", "daily", "Date", single_date=True
     ),
 
     D(
@@ -596,13 +625,10 @@ def process(cfg, whitelists, fetch_date, now_iso, first_seen, fetch):
 
         if not isinstance(raw, list):
             raise ValueError("回傳不是清單")
-
-        raw = [
-            r for r in raw
-            if isinstance(r, dict)
-        ]
-
         st["raw_count"] = len(raw)
+        malformed_records = sum(not isinstance(record, dict) for record in raw)
+        if malformed_records:
+            raise ValueError("回傳含 %d 筆非物件紀錄，拒絕部分匯入" % malformed_records)
 
         # 取得資料日期；T86 日期由外層 JSON 的 date 欄位提供。
         if cfg["date_key"]:
@@ -618,7 +644,9 @@ def process(cfg, whitelists, fetch_date, now_iso, first_seen, fetch):
                     "資料日期欄位有 %d 筆缺漏或格式無效，拒絕混入無法確認日期的紀錄"
                     % invalid_dates
                 )
-
+            distinct_dates = sorted(set(ds))
+            if cfg.get("single_date") and len(distinct_dates) > 1:
+                raise ValueError("單日快照包含多個資料日期：%s" % ", ".join(distinct_dates[:5]))
             dd = max(ds) if ds else None
 
         recs = raw
