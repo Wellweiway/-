@@ -19,6 +19,7 @@ class FakeElement {
     this.disabled = false;
     this._text = "";
     this.id = "";
+    this.attributes = {};
   }
   set textContent(value) {
     this._text = String(value);
@@ -31,6 +32,7 @@ class FakeElement {
   replaceChildren(...items) { this.children = [...items]; }
   insertAdjacentElement(_where, element) { this.children.push(element); }
   addEventListener(name, callback) { this.listeners[name] = callback; }
+  setAttribute(name, value) { this.attributes[name] = String(value); }
   async click() {
     if (this.disabled) throw new Error("Attempted to click a disabled control");
     if (this.listeners.click) return await this.listeners.click();
