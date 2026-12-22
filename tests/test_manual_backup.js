@@ -112,6 +112,12 @@ const accountKey = "stockAppState.preGoogleLoginBackup.v1";
 assert.deepEqual(Object.keys(completeRestore), [
   "wl", "hd", "tg", "pa", "sc", conflictKey, accountKey
 ], "a complete archive must map every supported local and recovery category to its storage key");
+assert.throws(() => ManualBackup.buildRestoreValues({ ...completeBackup, pa: [{ broken: true }] }),
+  /價格提醒資料格式不正確/,
+  "the restore-value builder must validate all categories before producing any storage mutation");
+assert.throws(() => ManualBackup.buildRestoreValues({ ...completeBackup, preGoogleLoginBackup: { broken: true } }),
+  /Google 登入前備份格式不正確/,
+  "the restore-value builder must reject malformed recovery snapshots before writing");
 
 class BackupRestoreStorage {
   constructor(values) { this.values = new Map(Object.entries(values)); }
