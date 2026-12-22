@@ -874,6 +874,11 @@ function readAppListStorage(key,validator){
   return{ok:false,value:null,reason:'本機資料無法解析，為避免遺失沒有自動清除或覆蓋。'};
  }
 }
+window.refreshAppStorageWriteSnapshots=function(values){
+ return HoldingsManagement.refreshStorageWriteSnapshots(
+  values,LS.rawSnapshots,APP_LIST_STORAGE_SNAPSHOTS
+ );
+};
 const ruleTP=(b,etf,c)=>{const st=dn(b*(1-STOP[c.h]*PF[c.pf]/100),etf);return{stop:st,tgt:up(b+2*(b-st),etf)}};
 const rvd=()=>{const d=DAYS[$('hold').value],x=new Date();if(d==null)return'每季檢視';x.setDate(x.getDate()+d);return x.toLocaleDateString('zh-TW',{month:'numeric',day:'numeric'})};
 const tgOf=c=>LS.obj('tg')[c]||{};
@@ -1575,7 +1580,7 @@ $('bi').onclick=()=>{
   backupStatus(result.reason,true);
   return alert(result.reason);
  }
- const cacheRefresh=HoldingsManagement.refreshStorageWriteSnapshots(values,LS.rawSnapshots,APP_LIST_STORAGE_SNAPSHOTS);
+ const cacheRefresh=window.refreshAppStorageWriteSnapshots(values);
  try{window.dispatchEvent(new Event('app-local-sync-data-changed'))}catch(eventError){console.warn('雲端同步狀態未能即時更新',eventError)}
  rw();rh();renderPriceAlerts();renderSavedScreenerPresets();
  backupStatus(cacheRefresh.ok

@@ -139,6 +139,19 @@ async function main() {
     wl: JSON.stringify(local.wl),
     tg: JSON.stringify(local.tg)
   });
+  const emulatorWriteSnapshots = Object.create(null);
+  ["hd", "wl", "tg"].forEach(key => {
+    emulatorWriteSnapshots[key] = storage.getItem(key);
+  });
+  const appWindow = {
+    firebaseConfig: { projectId: PROJECT_ID },
+    firebase: firebaseFacade,
+    refreshAppStorageWriteSnapshots(values) {
+      return HoldingsManagement.refreshStorageWriteSnapshots(
+        values, emulatorWriteSnapshots, Object.create(null)
+      );
+    }
+  };
   const document = {
     querySelector(selector) {
       assert.equal(selector, "header");
@@ -147,7 +160,7 @@ async function main() {
     createElement(tag) { return new FakeElement(tag); }
   };
   const context = vm.createContext({
-    window: { firebaseConfig: { projectId: PROJECT_ID }, firebase: firebaseFacade },
+    window: appWindow,
     firebase: firebaseFacade,
     HoldingsManagement,
     document,
@@ -240,6 +253,16 @@ async function main() {
     "a server-only comparison should recover after network connectivity returns");
   assert.deepEqual(JSON.parse(storage.getItem("hd")), cloudC.hd,
     "successful online re-comparison must retain the already-restored portfolio");
+
+  const editedAfterCloudLoad = [{ code: "2330", sh: 88, avg: 710 }];
+  const postSyncEdit = HoldingsManagement.writePortfolioStorageValue(
+    storage, "hd", editedAfterCloudLoad, emulatorWriteSnapshots.hd
+  );
+  assert.equal(postSyncEdit.ok, true,
+    "loading cloud data must refresh the app write snapshot before the next edit");
+  assert.deepEqual(JSON.parse(storage.getItem("hd")), editedAfterCloudLoad);
+  assert.deepEqual((await ref.get()).data().payload, cloudC,
+    "a local edit after cloud apply must not alter Firestore without an explicit choice");
 
   // A newly created anonymous session must not upload pre-existing local
   // holdings to Firestore before the user explicitly links a Google account.

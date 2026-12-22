@@ -406,6 +406,12 @@
       throw invalid;
     }
 
+    if (typeof window.refreshAppStorageWriteSnapshots !== "function") {
+      const error = new Error("App 的本機資料版本快照功能尚未就緒；雲端資料沒有套用");
+      error.code = "sync/local-snapshot-refresh-unavailable";
+      throw error;
+    }
+
     const previous = Object.create(null);
     try {
       keys.forEach(key => { previous[key] = localStorage.getItem(key); });
@@ -430,6 +436,15 @@
         error.cause = result.cause;
         error.rollbackFailed = !!result.rollbackFailed;
         error.concurrentChange = !!result.concurrentChange;
+        throw error;
+      }
+      const refreshed = window.refreshAppStorageWriteSnapshots(payload);
+      if (!refreshed || !refreshed.ok) {
+        const error = new Error(
+          "雲端資料已載入，但畫面資料版本快照更新失敗；請重新載入 App 後再編輯"
+        );
+        error.code = "sync/local-snapshot-refresh-failed";
+        error.snapshotRefreshFailed = true;
         throw error;
       }
     } finally {

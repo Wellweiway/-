@@ -63,6 +63,10 @@ function makeHarness({ local, cloudByUid, cachedCloudByUid, serverReadMetadata, 
       if (onStorageWrite) onStorageWrite(key, String(value), storage);
     };
   }
+  const portfolioWriteSnapshots = Object.create(null);
+  ["hd", "wl", "tg"].forEach(key => {
+    portfolioWriteSnapshots[key] = storage.getItem(key);
+  });
   const cloud = new Map(Object.entries(cloudByUid || {}).map(([uid, payload]) => [uid, clone(payload)]));
   const cachedCloud = new Map(Object.entries(cachedCloudByUid || {}).map(([uid, payload]) => [uid, clone(payload)]));
   const cloudUpdatedAt = new Map(Object.entries(cloudUpdatedAtByUid || {}));
@@ -243,6 +247,11 @@ function makeHarness({ local, cloudByUid, cachedCloudByUid, serverReadMetadata, 
   const windowObject = {
     firebaseConfig: { projectId: "test-project" },
     firebase,
+    refreshAppStorageWriteSnapshots(values) {
+      return HoldingsManagement.refreshStorageWriteSnapshots(
+        values, portfolioWriteSnapshots, Object.create(null)
+      );
+    },
     addEventListener(name, callback) {
       (windowListeners[name] || (windowListeners[name] = [])).push(callback);
     }
@@ -283,6 +292,7 @@ function makeHarness({ local, cloudByUid, cachedCloudByUid, serverReadMetadata, 
 
   return {
     storage, cloud, writes, reads, prompts, popupCalls, message, authArea, findButton, emitAuthState, emitAuthError,
+    portfolioWriteSnapshots,
     authObserverCount() { return authListeners.size + authErrorListeners.size; },
     emitStorageEvent(key) {
       for (const callback of windowListeners.storage || []) {
@@ -1685,6 +1695,42 @@ async function testInvalidCloudNestedRecordsFailClosed() {
   assert.equal(h.findButton(h.message, "載入雲端（先備份本機）"), null);
 }
 
+
+async function testCloudApplyRefreshesLocalWriteSnapshotForNextEdit() {
+  const local = {
+    hd: [{ code: "2330", sh: 10, avg: 900 }],
+    wl: ["2317"],
+    tg: { "2330": { t: 1000, s: 900 } }
+  };
+  const cloud = {
+    hd: [{ code: "2330", sh: 25, avg: 780 }],
+    wl: ["2454"],
+    tg: { "2330": { t: 1200, s: 1050 } }
+  };
+  const user = { uid: "google-user", isAnonymous: false };
+  const h = makeHarness({ local, cloudByUid: { "google-user": cloud }, initialUser: user });
+  await h.ready();
+
+  const loadCloud = h.findButton(h.message, "載入雲端（先備份本機）");
+  assert.ok(loadCloud, "a differing local/cloud payload must offer the explicit load action");
+  await loadCloud.click();
+  await h.ready();
+  assert.deepEqual(JSON.parse(h.storage.getItem("hd")), cloud.hd);
+  assert.deepEqual(JSON.parse(h.storage.getItem("wl")), cloud.wl);
+  assert.deepEqual(JSON.parse(h.storage.getItem("tg")), cloud.tg);
+
+  const nextHoldings = [{ code: "2330", sh: 66, avg: 750 }];
+  const edited = HoldingsManagement.writePortfolioStorageValue(
+    h.storage, "hd", nextHoldings, h.portfolioWriteSnapshots.hd
+  );
+  assert.equal(edited.ok, true,
+    "the local compare-before-write guard must accept the next edit after cloud data is applied");
+  assert.deepEqual(JSON.parse(h.storage.getItem("hd")), nextHoldings);
+  assert.deepEqual(h.cloud.get("google-user"), cloud,
+    "a local edit after loading cloud data must remain local until an explicit sync choice");
+  assert.equal(h.writes.length, 0);
+}
+
 async function testCloudApplyFailureRollsBackEarlierLocalKeys() {
   const local = {
     hd: [{ code: "2330", sh: 10, avg: 900 }],
@@ -2535,6 +2581,7 @@ async function testFirebaseSyncRejectsUnsafeLocalShareCounts() {
   await testFirebaseSyncRejectsUnsafeShareCounts();
   await testFirebaseSyncRejectsInvertedTargetAndStop();
   await testFirebaseSyncRejectsUnsafeLocalShareCounts();
+  await testCloudApplyRefreshesLocalWriteSnapshotForNextEdit();
   await testCloudApplyFailureRollsBackEarlierLocalKeys();
   await testCloudApplyRollbackPreservesNewerCrossTabValue();
   await testAutomaticCloudRestoreRollsBackOnLocalStorageFailure();

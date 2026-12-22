@@ -95,9 +95,11 @@ assert.equal(importGuard.finish(latestImport), true,
 
 const indexHtml = require("node:fs").readFileSync("index.html", "utf8");
 const atomicRestorePosition = indexHtml.indexOf("HoldingsManagement.writeStorageAtomically(localStorage,values,storageSnapshot.value)");
-const snapshotRefreshPosition = indexHtml.indexOf("HoldingsManagement.refreshStorageWriteSnapshots(values,LS.rawSnapshots,APP_LIST_STORAGE_SNAPSHOTS)");
+const sharedSnapshotRefreshPosition = indexHtml.indexOf("window.refreshAppStorageWriteSnapshots=function(values)");
+const snapshotRefreshPosition = indexHtml.indexOf("window.refreshAppStorageWriteSnapshots(values)", atomicRestorePosition);
 const syncEventPosition = indexHtml.indexOf("window.dispatchEvent(new Event('app-local-sync-data-changed'))", atomicRestorePosition);
-assert.ok(atomicRestorePosition >= 0 && snapshotRefreshPosition > atomicRestorePosition &&
+assert.ok(sharedSnapshotRefreshPosition >= 0 &&
+  atomicRestorePosition >= 0 && snapshotRefreshPosition > atomicRestorePosition &&
   syncEventPosition > snapshotRefreshPosition,
   "successful local restore must refresh the in-memory compare-before-write snapshots before notifying sync listeners");
 for (const marker of [
@@ -113,4 +115,7 @@ for (const marker of [
 assert.match(indexHtml, /if\(!backupFileImportGuard\.finish\(importToken\)\)return;\s*\$\('bt'\)\.value='';\s*backupStatus\('匯入失敗/,
   "a failed replacement file must clear previous backup text to prevent accidental restore of stale content");
 
+const firebaseSyncSource = require("node:fs").readFileSync("firebase-sync.js", "utf8");
+assert.ok(firebaseSyncSource.includes("window.refreshAppStorageWriteSnapshots(payload)"),
+  "cloud payload application must refresh local compare-before-write snapshots");
 console.log("PASS: manual backup JSON validation, UTF-8 size limits, legacy compatibility, BOM handling, optional categories, malformed-file rejection, and stale async import protection");
