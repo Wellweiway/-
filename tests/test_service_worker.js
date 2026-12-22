@@ -56,6 +56,8 @@ class FakeCacheStorage {
     this.stores = new Map();
     this.deleted = [];
     this.failOpen = new Set();
+    this.failDelete = new Set();
+    this.failKeys = 0;
   }
   async open(name) {
     if (this.failOpen.has(name)) throw new Error("simulated Cache Storage unavailable");
@@ -63,10 +65,15 @@ class FakeCacheStorage {
     return this.stores.get(name);
   }
   async keys() {
+    if (this.failKeys > 0) {
+      this.failKeys -= 1;
+      throw new Error("simulated Cache Storage key enumeration failure");
+    }
     return [...this.stores.keys()];
   }
   async delete(name) {
     this.deleted.push(name);
+    if (this.failDelete.has(name)) throw new Error("simulated Cache Storage deletion failure");
     return this.stores.delete(name);
   }
   async match(key) {
@@ -465,6 +472,75 @@ async function main() {
     "a later successful activation should clean up the obsolete shell cache");
   assert.equal(await (await publicAfterActivate.match(quotaLegacyUrl)).text(),
     "only legacy snapshot copy", "the retained legacy snapshot must migrate after storage recovers");
+
+
+  // Cache Storage open/enumeration failures must not prevent the new worker
+  // from claiming clients. Legacy snapshots remain in old shell caches so
+  // fetch-time fallback can still serve them and a later activation can retry.
+  const activationOpenFailureName = "taiwan-stock-app-shell-v2";
+  const activationOpenFailureCache = new FakeCache(activationOpenFailureName);
+  const activationOpenFailureUrl = "data/latest/activation_open_failure.json";
+  activationOpenFailureCache.entries.set(normalizeKey(activationOpenFailureUrl),
+    new Response("legacy snapshot after public-cache open failure", { status: 200 }));
+  caches.stores.set(activationOpenFailureName, activationOpenFailureCache);
+  caches.failOpen.add(PUBLIC_CACHE);
+  self.claimed = false;
+  await dispatchActivate();
+  assert.equal(self.claimed, true,
+    "a public cache open failure must not prevent the new worker from claiming clients");
+  assert.ok(caches.stores.has(activationOpenFailureName),
+    "a public cache open failure must leave every old shell cache untouched");
+  caches.failOpen.delete(PUBLIC_CACHE);
+  await dispatchActivate();
+  assert.ok(!caches.stores.has(activationOpenFailureName),
+    "a later activation must migrate and retire the preserved old shell cache");
+  assert.equal(await (await publicAfterActivate.match(activationOpenFailureUrl)).text(),
+    "legacy snapshot after public-cache open failure");
+
+  const activationKeysFailureName = "taiwan-stock-app-shell-v1";
+  const activationKeysFailureCache = new FakeCache(activationKeysFailureName);
+  const activationKeysFailureUrl = "data/latest/activation_keys_failure.json";
+  activationKeysFailureCache.entries.set(normalizeKey(activationKeysFailureUrl),
+    new Response("legacy snapshot after cache-key enumeration failure", { status: 200 }));
+  caches.stores.set(activationKeysFailureName, activationKeysFailureCache);
+  caches.failKeys = 2;
+  self.claimed = false;
+  await dispatchActivate();
+  assert.equal(self.claimed, true,
+    "cache-key enumeration failure must not block worker activation");
+  assert.ok(caches.stores.has(activationKeysFailureName),
+    "failed cache enumeration must preserve every old shell cache");
+  assert.equal(await (await activationKeysFailureCache.match(activationKeysFailureUrl)).text(),
+    "legacy snapshot after cache-key enumeration failure");
+  caches.failKeys = 0;
+  await dispatchActivate();
+  assert.ok(!caches.stores.has(activationKeysFailureName),
+    "the next successful activation must retry migration after enumeration recovers");
+  assert.equal(await (await publicAfterActivate.match(activationKeysFailureUrl)).text(),
+    "legacy snapshot after cache-key enumeration failure");
+
+  const activationDeleteFailureName = "taiwan-stock-app-shell-v5";
+  const activationDeleteFailureCache = new FakeCache(activationDeleteFailureName);
+  const activationDeleteFailureUrl = "data/latest/activation_delete_failure.json";
+  activationDeleteFailureCache.entries.set(normalizeKey(activationDeleteFailureUrl),
+    new Response("legacy snapshot after cache deletion failure", { status: 200 }));
+  caches.stores.set(activationDeleteFailureName, activationDeleteFailureCache);
+  caches.failDelete.add(activationDeleteFailureName);
+  self.claimed = false;
+  await dispatchActivate();
+  assert.equal(self.claimed, true,
+    "obsolete cache deletion failure must not prevent the new worker from claiming clients");
+  assert.ok(caches.stores.has(activationDeleteFailureName),
+    "failed cleanup must leave the old cache available for a later retry");
+  assert.equal(await (await publicAfterActivate.match(activationDeleteFailureUrl)).text(),
+    "legacy snapshot after cache deletion failure",
+    "the snapshot must be safely migrated before its old cache can be deleted");
+  caches.failDelete.delete(activationDeleteFailureName);
+  self.claimed = false;
+  await dispatchActivate();
+  assert.equal(self.claimed, true);
+  assert.ok(!caches.stores.has(activationDeleteFailureName),
+    "a later activation should retry and finish best-effort cache cleanup");
 
   const ignoredRequests = [
     getRequest("https://api.example.test/private/holdings"),

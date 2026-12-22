@@ -213,62 +213,98 @@ self.addEventListener("message", event => {
 
 self.addEventListener("activate", event => {
   event.waitUntil((async () => {
-    const publicCache = await caches.open(PUBLIC_DATA_CACHE_NAME);
-    const existingCaches = await caches.keys();
+    let publicCache = null;
+    let existingCaches = [];
+    let canEnumerateCaches = false;
+
+    // Cache Storage is an optimization. If it cannot be opened or enumerated,
+    // keep every legacy cache and let fetch-time fallback serve its snapshots.
+    // Do not block worker activation merely because optional cache maintenance
+    // is unavailable.
+    try {
+      publicCache = await caches.open(PUBLIC_DATA_CACHE_NAME);
+    } catch (cacheError) {
+      // Legacy shell caches remain untouched and readable through fetch fallback.
+    }
+    if (publicCache) {
+      try {
+        existingCaches = await caches.keys();
+        canEnumerateCaches = true;
+      } catch (cacheError) {
+        // Without a complete cache list, migration and deletion are unsafe.
+      }
+    }
 
     // Migrate public snapshots written by older workers before removing their
     // shell caches. A newer entry already in the dedicated public-data cache wins.
     // Cache read failures must not be mistaken for cache misses: preserve the
     // old cache and retry on a later activation instead of losing its snapshot.
     const retainShellCaches = new Set();
-    for (const cacheName of existingCaches) {
-      if (!cacheName.startsWith("taiwan-stock-app-shell-")) continue;
-      let oldCache;
-      let oldRequests;
-      try {
-        oldCache = await caches.open(cacheName);
-        oldRequests = await oldCache.keys();
-      } catch (cacheError) {
-        retainShellCaches.add(cacheName);
-        continue;
-      }
-      for (const request of oldRequests) {
-        const url = new URL(request.url);
-        if (!isPublicSnapshot(url)) continue;
-        const currentResult = await safeCacheMatch(publicCache, url.href);
-        if (!currentResult.ok) {
+    if (publicCache && canEnumerateCaches) {
+      for (const cacheName of existingCaches) {
+        if (!cacheName.startsWith("taiwan-stock-app-shell-")) continue;
+        let oldCache;
+        let oldRequests;
+        try {
+          oldCache = await caches.open(cacheName);
+          oldRequests = await oldCache.keys();
+        } catch (cacheError) {
           retainShellCaches.add(cacheName);
           continue;
         }
-        if (!currentResult.response) {
-          const legacyResult = await safeCacheMatch(oldCache, request);
-          if (!legacyResult.ok) {
+        for (const request of oldRequests) {
+          const url = new URL(request.url);
+          if (!isPublicSnapshot(url)) continue;
+          const currentResult = await safeCacheMatch(publicCache, url.href);
+          if (!currentResult.ok) {
             retainShellCaches.add(cacheName);
             continue;
           }
-          const response = legacyResult.response;
-          if (response && response.ok) {
-            try {
-              await publicCache.put(url.href, response.clone());
-            } catch (cacheError) {
+          if (!currentResult.response) {
+            const legacyResult = await safeCacheMatch(oldCache, request);
+            if (!legacyResult.ok) {
               retainShellCaches.add(cacheName);
               continue;
             }
+            const response = legacyResult.response;
+            if (response && response.ok) {
+              try {
+                await publicCache.put(url.href, response.clone());
+              } catch (cacheError) {
+                retainShellCaches.add(cacheName);
+                continue;
+              }
+            }
+          }
+          try {
+            await oldCache.delete(request);
+          } catch (cacheError) {
+            retainShellCaches.add(cacheName);
           }
         }
-        try {
-          await oldCache.delete(request);
-        } catch (cacheError) {
-          retainShellCaches.add(cacheName);
-        }
       }
+
+      // Removing obsolete shell caches is cleanup, not a prerequisite for the
+      // new worker to control clients. If enumeration/deletion fails, leave the
+      // old cache in place; the next activation can retry without losing data.
+      let currentCaches = existingCaches;
+      try {
+        currentCaches = await caches.keys();
+      } catch (cacheError) {
+        currentCaches = [];
+      }
+      await Promise.all(currentCaches
+        .filter(key => key.startsWith("taiwan-stock-app-shell-") &&
+          key !== CACHE_NAME && !retainShellCaches.has(key))
+        .map(async key => {
+          try {
+            await caches.delete(key);
+          } catch (cacheError) {
+            // Leave the cache intact and retry cleanup on a later activation.
+          }
+        }));
     }
 
-    const keys = await caches.keys();
-    await Promise.all(keys
-      .filter(key => key.startsWith("taiwan-stock-app-shell-") &&
-        key !== CACHE_NAME && !retainShellCaches.has(key))
-      .map(key => caches.delete(key)));
     await self.clients.claim();
   })());
 });

@@ -227,6 +227,36 @@ for (const key of restoreKeys.filter(key => key !== "pa")) {
     "other keys must return to their prior state without overwriting the newer pa value: " + key);
 }
 
+
+const clearedBackup = {
+  v: 1, wl: [], hd: [], tg: {}, pa: [], sc: [],
+  syncConflictBackup: null,
+  preGoogleLoginBackup: null
+};
+const clearedValues = ManualBackup.buildRestoreValues(clearedBackup);
+assert.deepEqual(Object.keys(clearedValues), [
+  "wl", "hd", "tg", "pa", "sc", conflictKey, accountKey
+], "an explicit clear archive must include every category that it intends to clear");
+const clearedStorage = new BackupRestoreStorage(originalStorageValues);
+const clearedResult = HoldingsManagement.writeStorageAtomically(
+  clearedStorage, clearedValues, rawSnapshot(clearedStorage)
+);
+assert.equal(clearedResult.ok, true);
+for (const key of ["hd", "wl", "tg", "pa", "sc"]) {
+  assert.deepEqual(JSON.parse(clearedStorage.getItem(key)), clearedValues[key],
+    "explicit empty arrays/maps must clear the matching storage category: " + key);
+}
+assert.equal(JSON.parse(clearedStorage.getItem(conflictKey)), null,
+  "an explicit null conflict snapshot must clear the previous local recovery snapshot");
+assert.equal(JSON.parse(clearedStorage.getItem(accountKey)), null,
+  "an explicit null account-switch snapshot must clear the previous local recovery snapshot");
+const clearedCacheRefresh = HoldingsManagement.refreshStorageWriteSnapshots(
+  clearedValues, { hd: "old", wl: "old", tg: "old" }, { pa: "old", sc: "old" }
+);
+assert.equal(clearedCacheRefresh.ok, true);
+assert.deepEqual(clearedCacheRefresh.updatedKeys, ["wl", "hd", "tg", "pa", "sc"],
+  "empty editable categories must refresh all in-memory stale-write guards");
+
 const legacyRestoreValues = ManualBackup.buildRestoreValues(legacyBackup);
 assert.deepEqual(Object.keys(legacyRestoreValues), ["wl", "hd", "tg"],
   "legacy v1 archives must not synthesize absent optional categories");
