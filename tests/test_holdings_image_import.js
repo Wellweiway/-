@@ -27,6 +27,14 @@ const fullWidth = parseOcrHoldings("２３３０ 台積電 １,０００ １,４
 assert.equal(fullWidth.rows.length, 1);
 assert.equal(fullWidth.rows[0].average, 1450.5);
 
+const prefixTotals = parseOcrHoldings(
+  "帳戶市值 100,000 2330 台積電 100 900.5",
+  stocks
+);
+assert.deepEqual(prefixTotals.rows.map(row => [row.code, row.shares, row.average]), [
+  ["2330", 100, 900.5]
+], "account totals before the stock code must never be mistaken for the holding's share count or average price");
+
 const bad = parseOcrHoldings("2330 台積電 0 0\n2317 鴻海 200", stocks);
 assert.equal(bad.rows.length, 0);
 assert.equal(bad.skipped.length, 2);
