@@ -46,7 +46,7 @@ class FakeStorage {
 const clone = value => JSON.parse(JSON.stringify(value));
 const delay = () => new Promise(resolve => setTimeout(resolve, 0));
 
-function makeHarness({ local, cloudByUid, cachedCloudByUid, serverReadMetadata, cloudUpdatedAtByUid, initialUser, initialObserverError, googleUser, linkError, signOutError, popupError, confirmResult, beforeTransaction, afterTransaction, beforeRead, beforeLink, failStorageKey } = {}) {
+function makeHarness({ local, cloudByUid, cachedCloudByUid, serverReadMetadata, cloudUpdatedAtByUid, initialUser, initialObserverError, googleUser, linkError, signOutError, onSignOutError, popupError, confirmResult, beforeTransaction, afterTransaction, beforeRead, beforeLink, failStorageKey } = {}) {
   const elements = [];
   const header = new FakeElement("header");
   const storage = new FakeStorage({
@@ -119,7 +119,10 @@ function makeHarness({ local, cloudByUid, cachedCloudByUid, serverReadMetadata, 
       return { user: googleUser };
     },
     async signOut() {
-      if (signOutError) throw signOutError;
+      if (signOutError) {
+        if (onSignOutError) onSignOutError(emitAuthState);
+        throw signOutError;
+      }
       emitAuthState(null);
     }
   };
@@ -546,6 +549,58 @@ async function testGoogleSignOutCancellationAndFailureAreSafe() {
   assert.deepEqual(failed.cloud.get("google-user"), local);
   assert.deepEqual(JSON.parse(failed.storage.getItem("hd")), local.hd);
   assert.equal(failed.writes.length, 0);
+
+  const newUser = {
+    uid: "new-google-user",
+    isAnonymous: false,
+    email: "new@example.com"
+  };
+  const switchedDuringFailure = makeHarness({
+    local,
+    cloudByUid: {
+      "google-user": local,
+      "new-google-user": local
+    },
+    initialUser: user,
+    signOutError: failure,
+    onSignOutError(emitAuthState) {
+      // Simulate the shared Firebase Auth state changing in another tab
+      // immediately before the old sign-out request rejects.
+      emitAuthState(newUser);
+    }
+  });
+  await switchedDuringFailure.ready();
+  await switchedDuringFailure.findButton(
+    switchedDuringFailure.authArea,
+    "登出 Google 帳號（保留本機資料）"
+  ).click();
+  await switchedDuringFailure.ready();
+
+  assert.match(switchedDuringFailure.authArea.textContent, /new@example\.com/,
+    "a newer account selected in another tab must remain the active account");
+  assert.ok(switchedDuringFailure.findButton(
+    switchedDuringFailure.authArea, "重新比較雲端資料"
+  ), "a stale sign-out failure must not replace the new account controls with reconnect");
+  assert.ok(switchedDuringFailure.findButton(
+    switchedDuringFailure.authArea, "切換 Google 帳號"
+  ));
+  assert.ok(switchedDuringFailure.findButton(
+    switchedDuringFailure.authArea, "登出 Google 帳號（保留本機資料）"
+  ));
+  assert.equal(switchedDuringFailure.findButton(
+    switchedDuringFailure.authArea, "重新連線"
+  ), null);
+  assert.deepEqual(switchedDuringFailure.cloud.get("google-user"), local);
+  assert.deepEqual(switchedDuringFailure.cloud.get("new-google-user"), local);
+  assert.equal(switchedDuringFailure.writes.length, 0,
+    "recovering a newer account must not create any blind cloud write");
+  await switchedDuringFailure.findButton(
+    switchedDuringFailure.authArea, "重新比較雲端資料"
+  ).click();
+  await switchedDuringFailure.ready();
+  assert.match(switchedDuringFailure.message.textContent, /本機與此帳號的雲端資料一致/,
+    "the new account must remain usable after the stale sign-out request fails");
+
 }
 
 async function testGoogleAccountSwitchStopsWhenPreSwitchBackupFails() {

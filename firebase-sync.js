@@ -951,6 +951,17 @@
     } catch (error) {
       console.error("Firebase Google sign-out failed:", error);
       const current = currentObservedUser();
+      if (current && current.uid !== user.uid && authObserverHealthy) {
+        // Another tab may have switched the shared Firebase Auth session
+        // while this sign-out request was pending. Never let the stale
+        // request replace the newer account's controls with "reconnect".
+        if (!sessionIsCurrent(current, sessionVersion)) {
+          await activateUser(current, true);
+        } else {
+          updateAuthControls(current);
+        }
+        return;
+      }
       if (current && current.uid === user.uid) {
         activeUid = user.uid;
         uid = user.uid;
