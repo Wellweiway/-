@@ -1410,7 +1410,15 @@ function backupSummaryText(summary){
   (summary.alerts===null?'':'・價格提醒 '+summary.alerts+' 筆')+
   (summary.screeners===null?'':'・選股條件 '+summary.screeners+' 組');
 }
+const backupFileImportGuard=ManualBackup.createImportGuard();
+function cancelPendingBackupFileImport(message){
+ if(!backupFileImportGuard.hasPending())return;
+ backupFileImportGuard.cancel();
+ if(message)backupStatus(message);
+}
+$('bt').oninput=()=>cancelPendingBackupFileImport('已取消尚未完成的檔案匯入；目前文字是手動輸入內容，尚未還原。');
 $('bx').onclick=async()=>{
+ cancelPendingBackupFileImport();
  const result=currentManualBackup();
  if(!result.ok){backupStatus(result.reason,true);return alert(result.reason);}
  $('bt').value=result.text;$('bt').focus();$('bt').select();
@@ -1424,6 +1432,7 @@ $('bx').onclick=async()=>{
  }
 };
 $('bd').onclick=async()=>{
+ cancelPendingBackupFileImport();
  const result=currentManualBackup();
  if(!result.ok){backupStatus(result.reason,true);return alert(result.reason);}
  $('bt').value=result.text;
@@ -1474,22 +1483,31 @@ function readBackupFile(file){
 $('backupFile').onchange=async event=>{
  const file=event.target.files&&event.target.files[0];
  if(!file)return;
+ const importToken=backupFileImportGuard.begin();
+ // Reset immediately so the same file can be selected again while this read is pending.
+ event.target.value='';
+ // Never leave an older valid backup in the textbox after a new file is selected.
+ $('bt').value='';
+ backupStatus('正在讀取 '+file.name+'；先前備份文字已清除，尚未還原。');
  try{
   if(Number.isFinite(file.size)&&file.size>ManualBackup.MAX_BYTES)throw new Error('備份檔超過 5 MiB 安全上限；未讀取檔案。');
   const raw=await readBackupFile(file);
+  if(!backupFileImportGuard.isCurrent(importToken))return;
   const parsed=ManualBackup.parse(raw);
   if(!parsed.ok)throw new Error(parsed.reason);
   const normalized=ManualBackup.serialize(parsed.value);
   if(!normalized.ok)throw new Error(normalized.reason);
+  if(!backupFileImportGuard.finish(importToken))return;
   $('bt').value=normalized.text;
   backupStatus('檔案驗證通過：'+file.name+'。'+backupSummaryText(parsed.summary)+'。尚未還原；請確認內容後再按下方「驗證並還原備份」。');
  }catch(error){
+  if(!backupFileImportGuard.finish(importToken))return;
+  $('bt').value='';
   backupStatus('匯入失敗：'+(error&&error.message?error.message:String(error))+'；本機資料沒有變更。',true);
- }finally{
-  event.target.value='';
  }
 };
 $('bi').onclick=()=>{
+ cancelPendingBackupFileImport('已取消尚未完成的檔案匯入；正在驗證目前文字。');
  const parsed=ManualBackup.parse($('bt').value);
  if(!parsed.ok){backupStatus(parsed.reason,true);return alert(parsed.reason);}
  const o=parsed.value;

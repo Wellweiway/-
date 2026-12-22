@@ -72,4 +72,39 @@ circular.hd = [{ code: "2330", sh: 1, avg: 1 }];
 circular.hd[0].self = circular;
 assert.match(ManualBackup.serialize(circular).reason, /無法安全轉換成 JSON/);
 
-console.log("PASS: manual backup JSON validation, UTF-8 size limits, legacy compatibility, BOM handling, optional categories, and malformed-file rejection");
+
+const importGuard = ManualBackup.createImportGuard();
+const firstImport = importGuard.begin();
+assert.equal(importGuard.hasPending(), true);
+const secondImport = importGuard.begin();
+assert.equal(importGuard.isCurrent(firstImport), false,
+  "a later file selection must invalidate an earlier asynchronous read");
+assert.equal(importGuard.finish(firstImport), false,
+  "a stale file read must not write into the backup textbox");
+assert.equal(importGuard.isCurrent(secondImport), true);
+assert.equal(importGuard.finish(secondImport), true);
+assert.equal(importGuard.hasPending(), false);
+const cancelledImport = importGuard.begin();
+importGuard.cancel();
+assert.equal(importGuard.isCurrent(cancelledImport), false,
+  "manual text editing or an export action must cancel a pending file read");
+assert.equal(importGuard.finish(cancelledImport), false);
+const latestImport = importGuard.begin();
+assert.equal(importGuard.finish(latestImport), true,
+  "the most recent valid import must still be allowed to complete");
+
+const indexHtml = require("node:fs").readFileSync("index.html", "utf8");
+for (const marker of [
+  "const backupFileImportGuard=ManualBackup.createImportGuard()",
+  "const importToken=backupFileImportGuard.begin()",
+  "if(!backupFileImportGuard.isCurrent(importToken))return",
+  "if(!backupFileImportGuard.finish(importToken))return",
+  "$('bt').value=''",
+  "$('bt').oninput=()=>cancelPendingBackupFileImport"
+]) {
+  assert.ok(indexHtml.includes(marker), "backup import UI must include: " + marker);
+}
+assert.match(indexHtml, /if\(!backupFileImportGuard\.finish\(importToken\)\)return;\s*\$\('bt'\)\.value='';\s*backupStatus\('匯入失敗/,
+  "a failed replacement file must clear previous backup text to prevent accidental restore of stale content");
+
+console.log("PASS: manual backup JSON validation, UTF-8 size limits, legacy compatibility, BOM handling, optional categories, malformed-file rejection, and stale async import protection");

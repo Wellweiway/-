@@ -97,13 +97,40 @@
     return { ok: true, text, bytes, summary: result.summary };
   }
 
+  function createImportGuard() {
+    let sequence = 0;
+    let pending = null;
+    return {
+      begin() {
+        pending = ++sequence;
+        return pending;
+      },
+      cancel() {
+        sequence += 1;
+        pending = null;
+      },
+      isCurrent(token) {
+        return pending === token && token === sequence;
+      },
+      finish(token) {
+        if (pending !== token || token !== sequence) return false;
+        pending = null;
+        return true;
+      },
+      hasPending() {
+        return pending !== null;
+      }
+    };
+  }
+
   root.ManualBackup = {
     MAX_BYTES,
     utf8ByteLength,
     summarize,
     validate,
     parse,
-    serialize
+    serialize,
+    createImportGuard
   };
   if (typeof module !== "undefined" && module.exports) module.exports = root.ManualBackup;
 })(typeof window !== "undefined" ? window : globalThis);

@@ -188,7 +188,10 @@ def check_inline_javascript() -> None:
     for required in ("從 JSON 檔匯入", "下載 JSON 備份", "navigator.canShare({files:[sharedFile]})", "navigator.share({files:[sharedFile]", "備份檔已儲存到安全位置",
                      "ManualBackup.parse", "ManualBackup.serialize",
                      "ManualBackup.MAX_BYTES", "function currentManualBackup()",
-                     "function readBackupFile(file)", "備份檔超過 5 MiB 安全上限"):
+                     "function readBackupFile(file)", "備份檔超過 5 MiB 安全上限",
+                     "ManualBackup.createImportGuard()", "const importToken=backupFileImportGuard.begin()",
+                     "backupFileImportGuard.isCurrent(importToken)", "先前備份文字已清除",
+                     "cancelPendingBackupFileImport(message)"):
         if required not in html:
             fail("Complete manual backup file import/export flow is missing: " + required)
     if "manual-backup.js" not in html:
