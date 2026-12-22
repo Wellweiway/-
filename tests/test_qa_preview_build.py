@@ -127,8 +127,23 @@ def test_rejects_mismatched_auth_domain() -> None:
     raise AssertionError("Mismatched QA authDomain must be rejected.")
 
 
+
+def assert_preview_assets_are_workflow_triggers(workflow: str) -> None:
+    for relative in REQUIRED_FILES:
+        if relative.startswith("data/latest/"):
+            marker = '"data/latest/**"'
+        elif relative.startswith("icon-"):
+            marker = '"icon-*.png"'
+        else:
+            marker = '"' + relative + '"'
+        assert marker in workflow, (
+            "preview workflow must rebuild when a required asset changes: " + relative
+        )
+
+
 def main() -> None:
     workflow = (ROOT / ".github" / "workflows" / "qa-firebase-preview.yml").read_text(encoding="utf-8")
+    assert_preview_assets_are_workflow_triggers(workflow)
     assert "vars.FIREBASE_PREVIEW_PROJECT_ID" in workflow
     assert "vars.FIREBASE_PREVIEW_API_KEY" in workflow
     assert "vars.FIREBASE_PREVIEW_AUTH_DOMAIN" in workflow

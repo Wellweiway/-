@@ -14,6 +14,7 @@ sys.path.insert(0, str(ROOT))
 from scripts.build_preview import (  # noqa: E402
     PREVIEW_GUIDANCE,
     SYNC_GUIDANCE,
+    REQUIRED_FILES,
     build_preview,
 )
 
@@ -21,6 +22,20 @@ from scripts.build_preview import (  # noqa: E402
 def write(path: Path, content: str = "fixture") -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(content, encoding="utf-8")
+
+
+
+def assert_preview_assets_are_workflow_triggers(workflow: str) -> None:
+    for relative in REQUIRED_FILES:
+        if relative.startswith("data/latest/"):
+            marker = '"data/latest/**"'
+        elif relative.startswith("icon-"):
+            marker = '"icon-*.png"'
+        else:
+            marker = '"' + relative + '"'
+        assert marker in workflow, (
+            "preview workflow must rebuild when a required asset changes: " + relative
+        )
 
 
 def main() -> None:
@@ -45,6 +60,8 @@ def main() -> None:
     assert '<script src="pwa-update.js"></script>' in app_html
     assert 'type: "SKIP_WAITING"' in (ROOT / "pwa-update.js").read_text(encoding="utf-8")
     workflow = (ROOT / ".github" / "workflows" / "safe-hosting-preview.yml").read_text(encoding="utf-8")
+    assert_preview_assets_are_workflow_triggers(workflow)
+    assert '"firebase-sync.js"' in workflow, "QA preview must rebuild when its Firebase sync module changes"
     assert "vars.FIREBASE_PREVIEW_PROJECT_ID" in workflow
     assert "secrets.FIREBASE_PREVIEW_SERVICE_ACCOUNT" in workflow
     assert 'if [ "$FIREBASE_PREVIEW_PROJECT_ID" = "taiwan-stock-research-7d037" ]' in workflow
