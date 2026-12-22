@@ -1575,9 +1575,12 @@ $('bi').onclick=()=>{
   backupStatus(result.reason,true);
   return alert(result.reason);
  }
+ const cacheRefresh=HoldingsManagement.refreshStorageWriteSnapshots(values,LS.rawSnapshots,APP_LIST_STORAGE_SNAPSHOTS);
  try{window.dispatchEvent(new Event('app-local-sync-data-changed'))}catch(eventError){console.warn('雲端同步狀態未能即時更新',eventError)}
  rw();rh();renderPriceAlerts();renderSavedScreenerPresets();
- backupStatus('已成功還原至目前裝置。雲端資料沒有因這次操作自動變更；請在確認本機內容後，再手動比較雲端。');
+ backupStatus(cacheRefresh.ok
+  ?'已成功還原至目前裝置。畫面資料版本已同步更新，可以繼續編輯。雲端資料沒有因這次操作自動變更；請在確認本機內容後，再手動比較雲端。'
+  :'還原已成功，但畫面資料版本快照更新失敗；請重新載入 App 後再編輯。雲端資料沒有因這次操作自動變更。',!cacheRefresh.ok);
  alert('已還原');
 };
 function tab(t){document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.t==t));document.querySelectorAll('section').forEach(s=>s.classList.toggle('on',s.id==t))}

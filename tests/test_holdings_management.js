@@ -3,6 +3,47 @@ const assert = require("node:assert/strict");
 const HoldingsManagement = require("../holdings-management.js");
 const { updateHolding, removeHolding, writeStorageAtomically } = HoldingsManagement;
 
+
+const portfolioWriteSnapshots = {
+  hd: '"old-holdings"',
+  wl: '"old-watchlist"',
+  tg: '"old-targets"'
+};
+const listWriteSnapshots = { pa: '"old-alerts"', sc: '"old-screeners"' };
+const restoredWriteValues = {
+  hd: [{ code: "2330", sh: 20, avg: 900 }],
+  wl: ["2317"],
+  tg: { "2330": { t: 1200, s: 900 } },
+  pa: [{ id: "alert-1", code: "2330", above: 1100 }],
+  sc: [],
+  "stockAppState.syncConflictBackup.v1": null
+};
+const refreshedWriteSnapshots = HoldingsManagement.refreshStorageWriteSnapshots(
+  restoredWriteValues, portfolioWriteSnapshots, listWriteSnapshots
+);
+assert.equal(refreshedWriteSnapshots.ok, true);
+assert.deepEqual(refreshedWriteSnapshots.updatedKeys, ["hd", "wl", "tg", "pa", "sc"]);
+for (const key of ["hd", "wl", "tg"]) {
+  assert.equal(portfolioWriteSnapshots[key], JSON.stringify(restoredWriteValues[key]),
+    "a successful backup restore must refresh the in-memory compare-before-write snapshot for " + key);
+}
+for (const key of ["pa", "sc"]) {
+  assert.equal(listWriteSnapshots[key], JSON.stringify(restoredWriteValues[key]),
+    "a successful backup restore must refresh the list snapshot for " + key);
+}
+const unchangedPortfolioSnapshots = { ...portfolioWriteSnapshots };
+const unchangedListSnapshots = { ...listWriteSnapshots };
+const malformedCacheRefresh = HoldingsManagement.refreshStorageWriteSnapshots({
+  hd: [{ code: "2330", sh: 30, avg: 800 }],
+  pa: (() => { const circular = []; circular.push(circular); return circular; })()
+}, portfolioWriteSnapshots, listWriteSnapshots);
+assert.equal(malformedCacheRefresh.ok, false,
+  "unserializable cache input must be rejected");
+assert.deepEqual(portfolioWriteSnapshots, unchangedPortfolioSnapshots,
+  "cache refresh must be all-or-nothing across portfolio snapshot updates");
+assert.deepEqual(listWriteSnapshots, unchangedListSnapshots,
+  "a failed portfolio/list refresh must not partially update either cache");
+
 const original = [
   { code: "2330", sh: 100, avg: 900, note: "keep" },
   { code: "0050", sh: 1000, avg: 150 }

@@ -94,6 +94,12 @@ assert.equal(importGuard.finish(latestImport), true,
   "the most recent valid import must still be allowed to complete");
 
 const indexHtml = require("node:fs").readFileSync("index.html", "utf8");
+const atomicRestorePosition = indexHtml.indexOf("HoldingsManagement.writeStorageAtomically(localStorage,values,storageSnapshot.value)");
+const snapshotRefreshPosition = indexHtml.indexOf("HoldingsManagement.refreshStorageWriteSnapshots(values,LS.rawSnapshots,APP_LIST_STORAGE_SNAPSHOTS)");
+const syncEventPosition = indexHtml.indexOf("window.dispatchEvent(new Event('app-local-sync-data-changed'))", atomicRestorePosition);
+assert.ok(atomicRestorePosition >= 0 && snapshotRefreshPosition > atomicRestorePosition &&
+  syncEventPosition > snapshotRefreshPosition,
+  "successful local restore must refresh the in-memory compare-before-write snapshots before notifying sync listeners");
 for (const marker of [
   "const backupFileImportGuard=ManualBackup.createImportGuard()",
   "const importToken=backupFileImportGuard.begin()",

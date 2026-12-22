@@ -118,6 +118,52 @@ function writeStorageAtomically(storage, values, expectedRawByKey) {
   }
 }
 
+function refreshStorageWriteSnapshots(values, portfolioSnapshots, listSnapshots) {
+  if (!values || typeof values !== "object" || Array.isArray(values) ||
+      !portfolioSnapshots || typeof portfolioSnapshots !== "object" || Array.isArray(portfolioSnapshots) ||
+      !listSnapshots || typeof listSnapshots !== "object" || Array.isArray(listSnapshots)) {
+    return { ok: false, reason: "無法更新本機資料版本快照" };
+  }
+
+  const portfolioUpdates = Object.create(null);
+  const listUpdates = Object.create(null);
+  try {
+    Object.keys(values).forEach(key => {
+      const isPortfolioKey = isPortfolioStorageKey(key);
+      const isListKey = key === "pa" || key === "sc";
+      if (!isPortfolioKey && !isListKey) return;
+      if (isPortfolioKey && !validPortfolioStorageValue(key, values[key])) {
+        throw new TypeError("還原後的核心資料格式不正確：" + key);
+      }
+      const serialized = JSON.stringify(values[key]);
+      if (typeof serialized !== "string") {
+        throw new TypeError("還原後的資料無法建立版本快照：" + key);
+      }
+      if (isPortfolioKey) portfolioUpdates[key] = serialized;
+      else listUpdates[key] = serialized;
+    });
+  } catch (cause) {
+    return {
+      ok: false,
+      reason: "還原已寫入本機，但無法安全更新畫面資料版本快照；請重新載入 App 後再編輯",
+      cause
+    };
+  }
+
+  // Serialize every relevant value before touching either cache so a malformed
+  // item cannot leave only some in-memory write guards refreshed.
+  Object.keys(portfolioUpdates).forEach(key => {
+    portfolioSnapshots[key] = portfolioUpdates[key];
+  });
+  Object.keys(listUpdates).forEach(key => {
+    listSnapshots[key] = listUpdates[key];
+  });
+  return {
+    ok: true,
+    updatedKeys: Object.keys(portfolioUpdates).concat(Object.keys(listUpdates))
+  };
+}
+
 function validStockCode(value) {
   return typeof value === "string" && /^[0-9A-Za-z]{2,8}$/.test(value);
 }
@@ -377,7 +423,7 @@ function backupSnapshotRestoreValues(backup) {
 }
 
 const HoldingsManagement = {
-  updateHolding, removeHolding, writeStorageAtomically,
+  updateHolding, removeHolding, writeStorageAtomically, refreshStorageWriteSnapshots,
   validateBackup, validHoldingRecord, validTargetMap,
   isPortfolioStorageKey, validPortfolioStorageValue, writePortfolioStorageValue,
   writeValidatedListStorageValue,
