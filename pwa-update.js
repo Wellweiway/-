@@ -29,7 +29,7 @@
   const button = document.createElement("button");
   button.type = "button";
   button.textContent = "更新 App";
-  button.style.cssText = "margin-left:12px;padding:7px 12px;border:0;border-radius:9px;background:#9bc9e8;color:#111722;font-weight:700";
+  button.style.cssText = "min-height:44px;max-width:100%;margin-left:12px;padding:9px 12px;border:0;border-radius:9px;background:#9bc9e8;color:#111722;font-weight:700;line-height:1.35;white-space:normal;touch-action:manipulation";
   button.addEventListener("click", () => {
     if (reloadRequired) {
       if (!window.confirm("其他分頁已完成 App 更新。請先確認目前頁面沒有尚未儲存的輸入，確定重新載入嗎？")) return;

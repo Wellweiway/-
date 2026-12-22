@@ -40,6 +40,8 @@ vm.runInNewContext(source, { window, document, console });
 assert.equal(children.length, 1);
 const banner = children[0];
 assert.equal(banner.style.display, "none");
+assert.match(banner.children[1].style.cssText, /min-height:44px/,
+  "the cross-tab reload control must be easy to tap on a phone");
 listeners.get("storage")({ key: "unrelated-setting", newValue: "x" });
 assert.equal(banner.style.display, "none", "unrelated keys must not interrupt the app");
 listeners.get("storage")({ key: "hd", newValue: "[]" });

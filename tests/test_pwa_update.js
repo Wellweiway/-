@@ -96,6 +96,8 @@ assert.equal(banner.style.display, "none");
   assert.equal(banner.style.display, "block",
     "an already-installing worker should show the prompt after installation completes");
   const updateButton = banner.children[1];
+  assert.match(updateButton.style.cssText, /min-height:44px/,
+    "the PWA update control must have a mobile-friendly touch target");
 
   confirmResult = false;
   updateButton.click();

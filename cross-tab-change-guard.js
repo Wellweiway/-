@@ -18,7 +18,7 @@
   const button = document.createElement("button");
   button.type = "button";
   button.textContent = "重新載入資料";
-  button.style.cssText = "margin-left:12px;padding:7px 12px;border:0;border-radius:9px;background:#f0c77d;color:#211a10;font-weight:700";
+  button.style.cssText = "min-height:44px;max-width:100%;margin-left:12px;padding:9px 12px;border:0;border-radius:9px;background:#f0c77d;color:#211a10;font-weight:700;line-height:1.35;white-space:normal;touch-action:manipulation";
   button.addEventListener("click", () => {
     if (!window.confirm("其他分頁已修改本機資料。重新載入會捨棄目前分頁尚未儲存的輸入，請先確認已保存，確定重新載入嗎？")) return;
     window.location.reload();
