@@ -1,24 +1,24 @@
 {
-  "run_utc": "2026-11-23T20:26:29.473465+00:00",
+  "run_utc": "2026-12-21T18:04:35.058347+00:00",
   "checks": [
     {
       "name": "TWSE STOCK_DAY_ALL",
       "url": "https://openapi.twse.com.tw/v1/exchangeReport/STOCK_DAY_ALL",
       "status": 200,
-      "records": 1393,
-      "data_date_raw": "1151120",
+      "records": 1405,
+      "data_date_raw": "1151218",
       "sample": {
-        "Date": "1151120",
+        "Date": "1151218",
         "Code": "00400A",
         "Name": "主動國泰動能高息",
-        "TradeVolume": "64502440",
-        "TradeValue": "640498037",
-        "OpeningPrice": "10.10",
-        "HighestPrice": "10.18",
-        "LowestPrice": "9.78",
-        "ClosingPrice": "9.80",
-        "Change": "-0.7600",
-        "Transaction": "19063"
+        "TradeVolume": "24346277",
+        "TradeValue": "269654668",
+        "OpeningPrice": "11.32",
+        "HighestPrice": "11.37",
+        "LowestPrice": "10.75",
+        "ClosingPrice": "10.87",
+        "Change": "-0.1800",
+        "Transaction": "4329"
       },
       "ok": true
     },
