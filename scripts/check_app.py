@@ -2,6 +2,7 @@
 """Read-only smoke checks for the Taiwan stock research PWA."""
 from __future__ import annotations
 
+import hashlib
 import json
 import math
 import pathlib
@@ -393,8 +394,180 @@ def check_series() -> None:
     print(f"PASS: historical series shape ({len(dates)} dates, {len(closes)} symbols)")
 
 
+def check_public_snapshots() -> None:
+    status_path = ROOT / "data" / "status.json"
+    if not status_path.is_file():
+        fail("data/status.json is missing")
+    try:
+        status = json.loads(status_path.read_text(encoding="utf-8"))
+    except Exception as exc:
+        fail(f"data/status.json is invalid JSON: {exc}")
+
+    def valid_date(value: object) -> bool:
+        if not isinstance(value, str) or re.fullmatch(r"\\d{4}-\\d{2}-\\d{2}", value) is None:
+            return False
+        try:
+            from datetime import date
+            return date.fromisoformat(value).isoformat() == value
+        except ValueError:
+            return False
+
+    fetch_date = status.get("fetch_date")
+    if not valid_date(fetch_date):
+        fail("data/status.json fetch_date must be a valid ISO calendar date")
+    try:
+        from datetime import datetime
+        run_at = datetime.fromisoformat(status.get("run_at", ""))
+        if run_at.tzinfo is None:
+            fail("data/status.json run_at must include a timezone")
+    except (TypeError, ValueError):
+        fail("data/status.json run_at must be a valid timezone-aware timestamp")
+
+    datasets = status.get("datasets")
+    if not isinstance(datasets, list) or not datasets:
+        fail("data/status.json datasets must be a non-empty list")
+    names = set()
+    snapshots = {}
+    for item in datasets:
+        if not isinstance(item, dict):
+            fail("data/status.json contains a non-object dataset status")
+        name = item.get("name")
+        if not isinstance(name, str) or re.fullmatch(r"[a-z0-9_]+", name) is None:
+            fail(f"Invalid dataset name in status: {name!r}")
+        if name in names:
+            fail(f"Duplicate dataset status: {name}")
+        names.add(name)
+
+        result = item.get("result")
+        if result not in ("ok", "unchanged", "fallback", "stale_skipped", "failed"):
+            fail(f"Unknown dataset result for {name}: {result!r}")
+        for field in ("raw_count", "kept_count"):
+            value = item.get(field)
+            if type(value) is not int or value < 0:
+                fail(f"{name} {field} must be a non-negative integer")
+        data_date = item.get("data_date")
+        if data_date is not None and not valid_date(data_date):
+            fail(f"{name} data_date is not a valid ISO calendar date: {data_date!r}")
+
+        snapshot_path = ROOT / "data" / "latest" / f"{name}.json"
+        if not snapshot_path.is_file():
+            fail(f"{name} is listed in status but its latest snapshot is missing")
+        try:
+            snapshot = json.loads(snapshot_path.read_text(encoding="utf-8"))
+        except Exception as exc:
+            fail(f"{name} latest snapshot is invalid JSON: {exc}")
+        if not isinstance(snapshot, dict) or not isinstance(snapshot.get("meta"), dict):
+            fail(f"{name} latest snapshot must contain a metadata object")
+        meta = snapshot["meta"]
+        records = snapshot.get("records")
+        if meta.get("name") != name:
+            fail(f"{name} snapshot metadata names another dataset: {meta.get('name')!r}")
+        if not isinstance(records, list) or any(not isinstance(row, dict) for row in records):
+            fail(f"{name} snapshot records must be a list of objects")
+        if len(records) != item["kept_count"] or meta.get("kept_count") != len(records):
+            fail(f"{name} status / metadata / actual record counts do not match")
+        if meta.get("raw_count") != item["raw_count"]:
+            fail(f"{name} status and snapshot raw_count do not match")
+        if meta.get("data_date") != data_date:
+            fail(f"{name} status and snapshot data_date do not match")
+        fetched_at = meta.get("fetched_at")
+        try:
+            fetched_time = datetime.fromisoformat(fetched_at)
+            if fetched_time.tzinfo is None:
+                raise ValueError("timezone missing")
+        except (TypeError, ValueError):
+            fail(f"{name} fetched_at must be a valid timezone-aware timestamp")
+        expected_hash = hashlib.sha256(
+            json.dumps(records, ensure_ascii=False, sort_keys=True).encode("utf-8")
+        ).hexdigest()
+        if meta.get("content_hash") != expected_hash:
+            fail(f"{name} content_hash does not match its records")
+        snapshots[name] = (data_date, records)
+
+    # These daily market sources must agree on the same trading date.
+    market_price_names = ("twse_price", "tpex_price")
+    market_dates = []
+    for name in market_price_names:
+        if name not in snapshots:
+            fail(f"Required market quote snapshot is not listed: {name}")
+        data_date, records = snapshots[name]
+        if not valid_date(data_date):
+            fail(f"{name} must have a valid data_date")
+        key = "Date"
+        row_dates = {parse_source_date(row.get(key)) for row in records}
+        if None in row_dates or row_dates != {data_date}:
+            fail(f"{name} records do not all match snapshot data_date {data_date}")
+        market_dates.append(data_date)
+    if market_dates[0] != market_dates[1]:
+        fail("TWSE and TPEx latest quote dates do not match")
+
+    for name, code_key in (("twse_valuation", "Code"), ("tpex_valuation", "SecuritiesCompanyCode")):
+        if name not in snapshots:
+            fail(f"Required valuation snapshot is not listed: {name}")
+        data_date, records = snapshots[name]
+        if data_date != market_dates[0]:
+            fail(f"{name} date does not match the latest quote date")
+        if not records:
+            fail(f"{name} has no valuation observations")
+        if code_key not in records[0]:
+            fail(f"{name} source code field is missing")
+
+    series_path = ROOT / "data" / "series" / "closes.json"
+    try:
+        series = json.loads(series_path.read_text(encoding="utf-8"))
+    except Exception as exc:
+        fail(f"closes.json is invalid JSON: {exc}")
+    series_dates = series.get("meta", {}).get("dates")
+    series_values = series.get("closes")
+    if not isinstance(series_dates, list) or not series_dates:
+        fail("closes.json must contain a non-empty dates list")
+    if series_dates[-1] != market_dates[0]:
+        fail("closes.json latest date must match the latest TWSE / TPEx quote date")
+    if not isinstance(series_values, dict) or not series_values:
+        fail("closes.json closes must be a non-empty object")
+    for index, day in enumerate(series_dates):
+        if not valid_date(day):
+            fail(f"closes.json contains an invalid date: {day!r}")
+        if not any(values[index] is not None for values in series_values.values()):
+            fail(f"closes.json contains an empty market date: {day}")
+
+    # The TWSE T86 file is intentionally not fabricated when the official
+    # source has not yet been loaded; surface the gap in the Actions log.
+    if "twse_institutional" not in snapshots:
+        print("WARN: TWSE institutional T86 snapshot is not loaded; UI must label this source unavailable")
+    print(
+        "PASS: public snapshot integrity "
+        f"({len(snapshots)} datasets, quote date {market_dates[0]}, "
+        f"{len(series_dates)} non-empty close dates, {len(series_values)} symbols)"
+    )
+
+
+def parse_source_date(value: object):
+    if not isinstance(value, str):
+        return None
+    normalized = value.translate(str.maketrans("０１２３４５６７８９", "0123456789")).strip()
+    match = re.fullmatch(r"(\\d{3,4})[-/.年](\\d{1,2})[-/.月](\\d{1,2})日?", normalized)
+    if match:
+        year, month, day = map(int, match.groups())
+    elif re.fullmatch(r"\\d{7,8}", normalized):
+        if len(normalized) == 7:
+            year, month, day = int(normalized[:3]), int(normalized[3:5]), int(normalized[5:])
+        else:
+            year, month, day = int(normalized[:4]), int(normalized[4:6]), int(normalized[6:])
+    else:
+        return None
+    if len(str(year)) == 3:
+        year += 1911
+    try:
+        from datetime import date
+        return date(year, month, day).isoformat()
+    except ValueError:
+        return None
+
+
 if __name__ == "__main__":
     check_inline_javascript()
     check_firestore_emulator_rules()
     check_python_scripts()
     check_series()
+    check_public_snapshots()
