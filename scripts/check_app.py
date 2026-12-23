@@ -503,31 +503,37 @@ def check_public_snapshots() -> None:
 
     # These daily market sources must agree on the same trading date.
     market_price_names = ("twse_price", "tpex_price")
-    market_dates = []
+    market_dates = {}
     for name in market_price_names:
         if name not in snapshots:
             fail(f"Required market quote snapshot is not listed: {name}")
         data_date, records = snapshots[name]
         if not valid_date(data_date):
             fail(f"{name} must have a valid data_date")
-        key = "Date"
-        row_dates = {parse_source_date(row.get(key)) for row in records}
+        row_dates = {parse_source_date(row.get("Date")) for row in records}
         if None in row_dates or row_dates != {data_date}:
             fail(f"{name} records do not all match snapshot data_date {data_date}")
-        market_dates.append(data_date)
-    if market_dates[0] != market_dates[1]:
-        fail("TWSE and TPEx latest quote dates do not match")
+        market_dates[name] = data_date
 
-    for name, code_key in (("twse_valuation", "Code"), ("tpex_valuation", "SecuritiesCompanyCode")):
+    # Each market's valuation belongs to its own quote date. TWSE and TPEx
+    # feeds can publish at different times; do not mark a legitimate one-day
+    # lag as corruption. The UI already blocks cross-market aggregates when
+    # source dates differ.
+    for name, market_name, code_key in (
+        ("twse_valuation", "twse_price", "Code"),
+        ("tpex_valuation", "tpex_price", "SecuritiesCompanyCode"),
+    ):
         if name not in snapshots:
             fail(f"Required valuation snapshot is not listed: {name}")
         data_date, records = snapshots[name]
-        if data_date != market_dates[0]:
-            fail(f"{name} date does not match the latest quote date")
+        if data_date != market_dates[market_name]:
+            fail(f"{name} date does not match its own market quote date")
         if not records:
             fail(f"{name} has no valuation observations")
         if code_key not in records[0]:
             fail(f"{name} source code field is missing")
+
+    latest_market_date = max(market_dates.values())
 
     series_path = ROOT / "data" / "series" / "closes.json"
     try:
@@ -538,8 +544,8 @@ def check_public_snapshots() -> None:
     series_values = series.get("closes")
     if not isinstance(series_dates, list) or not series_dates:
         fail("closes.json must contain a non-empty dates list")
-    if series_dates[-1] != market_dates[0]:
-        fail("closes.json latest date must match the latest TWSE / TPEx quote date")
+    if series_dates[-1] != latest_market_date:
+        fail("closes.json latest date must match the newest valid TWSE / TPEx quote date")
     if not isinstance(series_values, dict) or not series_values:
         fail("closes.json closes must be a non-empty object")
     for index, day in enumerate(series_dates):
@@ -558,7 +564,8 @@ def check_public_snapshots() -> None:
         print(f"WARN: data/status.json reports {status['fallback_count']} datasets using cached fallback data")
     print(
         "PASS: public snapshot integrity "
-        f"({len(snapshots)} datasets, quote date {market_dates[0]}, "
+        f"({len(snapshots)} datasets, TWSE quote {market_dates['twse_price']}, "
+        f"TPEx quote {market_dates['tpex_price']}, "
         f"{len(series_dates)} non-empty close dates, {len(series_values)} symbols)"
     )
 
