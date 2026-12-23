@@ -259,6 +259,52 @@ class TwseDatedRwdFallbackTests(unittest.TestCase):
         self.assertEqual(url, primary_url)
         self.assertEqual(len(calls), 2)
 
+    def test_process_persists_official_same_day_rwd_price_snapshot(self):
+        previous_cwd = os.getcwd()
+        with tempfile.TemporaryDirectory() as temporary:
+            os.chdir(temporary)
+            try:
+                fields = [
+                    "證券代號", "證券名稱", "成交股數", "成交筆數", "成交金額",
+                    "開盤價", "最高價", "最低價", "收盤價", "漲跌(+/-)", "漲跌價差"
+                ]
+                def fake_fetch(url):
+                    query = parse_qs(urlparse(url).query)
+                    if "STOCK_DAY_ALL" in url:
+                        return [{"Date": "115/12/21", "Code": "2330", "ClosingPrice": "100.00"}]
+                    if "MI_INDEX" in url and query.get("date") == ["20261223"]:
+                        return {"stat": "查無資料", "date": "20261223", "tables": []}
+                    if "MI_INDEX" in url and query.get("date") == ["20261222"]:
+                        return {
+                            "stat": "OK", "date": "20261222",
+                            "tables": [{
+                                "fields": fields,
+                                "data": [["2330", "台積電", "12,345", "100", "12345000",
+                                          "100", "102", "99", "101", "+", "1.00"]],
+                            }],
+                        }
+                    raise AssertionError("Unexpected URL: " + url)
+
+                config = D(
+                    "twse_price", "twse", "/exchangeReport/STOCK_DAY_ALL",
+                    "daily", "Date", filt=False, min_rows=1, single_date=True
+                )
+                status, records = process(
+                    config, {}, "2026-12-23", "2026-12-23T15:30:00+08:00", {},
+                    fake_fetch
+                )
+                latest = read_json("data/latest/twse_price.json")
+                history = read_json("data/history/2026-12-22/twse_price.json")
+                self.assertEqual(status["result"], "ok")
+                self.assertEqual(status["data_date"], "2026-12-22")
+                self.assertIn("MI_INDEX", status["url"])
+                self.assertEqual(records[0]["ClosingPrice"], "101")
+                self.assertEqual(latest["meta"]["data_date"], "2026-12-22")
+                self.assertIn("MI_INDEX", latest["meta"]["source_url"])
+                self.assertEqual(history["records"], records)
+            finally:
+                os.chdir(previous_cwd)
+
     def test_same_date_openapi_snapshot_does_not_call_rwd(self):
         calls = []
         primary = [{"Date": "115/12/22", "Code": "2330", "ClosingPrice": "100.00"}]

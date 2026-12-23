@@ -296,7 +296,7 @@ def _twse_price_records(payload, query_date):
         direction = normalize_text(direction)
         delta = normalize_text(row.get("漲跌價差"))
         compact_delta = delta.replace(",", "").strip()
-        if direction in ("+", "-") and re.fullmatch(r"(?:[0-9]+(?:\\.[0-9]*)?|\\.[0-9]+)", compact_delta):
+        if direction in ("+", "-") and re.fullmatch(r"(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)", compact_delta):
             magnitude = compact_delta.lstrip("+-")
             change = ("-" if direction == "-" else "+") + magnitude
         else:
@@ -320,13 +320,13 @@ def _twse_price_records(payload, query_date):
 
 def _twse_fiscal_period(value):
     period = normalize_text(value)
-    match = re.fullmatch(r"([0-9]{3,4})\\s*[/.-]\\s*([1-4])", period)
+    match = re.fullmatch(r"([0-9]{3,4})\s*[/.-]\s*([1-4])", period)
     if match:
         year = int(match.group(1))
         if len(match.group(1)) == 3:
             year += 1911
         return "%dQ%d" % (year, int(match.group(2)))
-    match = re.fullmatch(r"([0-9]{4})\\s*[Qq]\\s*([1-4])", period)
+    match = re.fullmatch(r"([0-9]{4})\s*[Qq]\s*([1-4])", period)
     if match:
         return "%dQ%d" % (int(match.group(1)), int(match.group(2)))
     return period
