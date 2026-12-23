@@ -404,7 +404,7 @@ def check_public_snapshots() -> None:
         fail(f"data/status.json is invalid JSON: {exc}")
 
     def valid_date(value: object) -> bool:
-        if not isinstance(value, str) or re.fullmatch(r"\\d{4}-\\d{2}-\\d{2}", value) is None:
+        if not isinstance(value, str) or re.fullmatch(r"\d{4}-\d{2}-\d{2}", value) is None:
             return False
         try:
             from datetime import date
@@ -546,10 +546,10 @@ def parse_source_date(value: object):
     if not isinstance(value, str):
         return None
     normalized = value.translate(str.maketrans("０１２３４５６７８９", "0123456789")).strip()
-    match = re.fullmatch(r"(\\d{3,4})[-/.年](\\d{1,2})[-/.月](\\d{1,2})日?", normalized)
+    match = re.fullmatch(r"(\d{3,4})[-/.年](\d{1,2})[-/.月](\d{1,2})日?", normalized)
     if match:
         year, month, day = map(int, match.groups())
-    elif re.fullmatch(r"\\d{7,8}", normalized):
+    elif re.fullmatch(r"\d{7,8}", normalized):
         if len(normalized) == 7:
             year, month, day = int(normalized[:3]), int(normalized[3:5]), int(normalized[5:])
         else:
