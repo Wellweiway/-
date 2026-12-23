@@ -439,17 +439,31 @@ def check_public_snapshots() -> None:
         names.add(name)
 
         result = item.get("result")
-        if result not in ("ok", "unchanged", "fallback", "stale_skipped", "failed"):
+        if result not in (
+            "ok", "unchanged", "fallback", "stale_skipped", "failed",
+            "fallback_cached", "unavailable_optional"
+        ):
             fail(f"Unknown dataset result for {name}: {result!r}")
-        for field in ("raw_count", "kept_count"):
-            value = item.get(field)
-            if type(value) is not int or value < 0:
+        raw_count = item.get("raw_count")
+        kept_count = item.get("kept_count")
+        for field, value in (("raw_count", raw_count), ("kept_count", kept_count)):
+            if value is not None and (type(value) is not int or value < 0):
                 fail(f"{name} {field} must be a non-negative integer")
+        if result not in ("fallback_cached", "unavailable_optional") and (
+            raw_count is None or kept_count is None
+        ):
+            fail(f"{name} successful fetch status must include raw_count and kept_count")
         data_date = item.get("data_date")
         if data_date is not None and not valid_date(data_date):
             fail(f"{name} data_date is not a valid ISO calendar date: {data_date!r}")
 
         snapshot_path = ROOT / "data" / "latest" / f"{name}.json"
+        if result == "unavailable_optional" and not snapshot_path.is_file():
+            if name not in ("twse_institutional", "twse_delisted"):
+                fail(f"Unexpected unavailable optional dataset without a snapshot: {name}")
+            if data_date is not None or kept_count not in (None, 0):
+                fail(f"{name} unavailable_optional status must not claim an available snapshot")
+            continue
         if not snapshot_path.is_file():
             fail(f"{name} is listed in status but its latest snapshot is missing")
         try:
@@ -464,11 +478,14 @@ def check_public_snapshots() -> None:
             fail(f"{name} snapshot metadata names another dataset: {meta.get('name')!r}")
         if not isinstance(records, list) or any(not isinstance(row, dict) for row in records):
             fail(f"{name} snapshot records must be a list of objects")
-        if len(records) != item["kept_count"] or meta.get("kept_count") != len(records):
-            fail(f"{name} status / metadata / actual record counts do not match")
-        if meta.get("raw_count") != item["raw_count"]:
-            fail(f"{name} status and snapshot raw_count do not match")
-        if meta.get("data_date") != data_date:
+        if len(records) != meta.get("kept_count"):
+            fail(f"{name} metadata and actual record counts do not match")
+        if kept_count is not None and len(records) != kept_count:
+            fail(f"{name} status and actual record counts do not match")
+        if raw_count is not None and result not in ("stale_skipped", "fallback_cached", "failed"):
+            if meta.get("raw_count") != raw_count:
+                fail(f"{name} status and snapshot raw_count do not match")
+        if data_date is not None and meta.get("data_date") != data_date:
             fail(f"{name} status and snapshot data_date do not match")
         fetched_at = meta.get("fetched_at")
         try:
@@ -535,6 +552,10 @@ def check_public_snapshots() -> None:
     # source has not yet been loaded; surface the gap in the Actions log.
     if "twse_institutional" not in snapshots:
         print("WARN: TWSE institutional T86 snapshot is not loaded; UI must label this source unavailable")
+    if status.get("failed_count", 0):
+        print(f"WARN: data/status.json reports {status['failed_count']} failed datasets or range checks")
+    if status.get("fallback_count", 0):
+        print(f"WARN: data/status.json reports {status['fallback_count']} datasets using cached fallback data")
     print(
         "PASS: public snapshot integrity "
         f"({len(snapshots)} datasets, quote date {market_dates[0]}, "
