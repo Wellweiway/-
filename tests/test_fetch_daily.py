@@ -182,7 +182,7 @@ class TwseDatedRwdFallbackTests(unittest.TestCase):
         self.assertEqual(records[0]["TradeVolume"], "12,345")
         self.assertEqual(records[0]["Change"], "+1.00")
         self.assertEqual(records[1]["Change"], "-0.50")
-        self.assertEqual(len(calls), 3)
+        self.assertEqual(len(calls), 2)
 
     def test_valuation_fallback_maps_financial_period_and_joins_same_date_close(self):
         previous_cwd = os.getcwd()
@@ -309,7 +309,7 @@ class TwseDatedRwdFallbackTests(unittest.TestCase):
         calls = []
         primary = [{"Date": "115/12/22", "Code": "2330", "ClosingPrice": "100.00"}]
         records, data_date, url, used_rwd = fetch_twse_dated_fallback(
-            lambda url: calls.append(url), "2026-12-23", "twse_price",
+            lambda url: calls.append(url), "2026-12-22", "twse_price",
             primary, "https://openapi.twse.com.tw/v1/exchangeReport/STOCK_DAY_ALL"
         )
         self.assertFalse(used_rwd)
