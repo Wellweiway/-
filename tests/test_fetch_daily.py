@@ -14,7 +14,7 @@ from urllib.parse import parse_qs, urlparse
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from scripts.fetch_daily import D, fetch_twse_t86, parse_date, process, read_json, write_json
+from scripts.fetch_daily import (D, fetch_twse_dated_fallback, fetch_twse_t86, parse_date, process, read_json, write_json)
 
 
 class StrictSourceDateParsingTests(unittest.TestCase):
@@ -135,6 +135,141 @@ class TwseT86Tests(unittest.TestCase):
 
 
 
+
+
+class TwseDatedRwdFallbackTests(unittest.TestCase):
+    def test_price_fallback_maps_official_daily_close_table_and_uses_newer_date(self):
+        calls = []
+        fields = [
+            "證券代號", "證券名稱", "成交股數", "成交筆數", "成交金額",
+            "開盤價", "最高價", "最低價", "收盤價", "漲跌(+/-)", "漲跌價差",
+            "最後揭示買價", "最後揭示買量", "最後揭示賣價", "最後揭示賣量", "本益比"
+        ]
+        rows = [
+            ["2330", "台積電", "12,345", "100", "12,345,000", "100.00",
+             "102.00", "99.00", "101.00", "<p style='color:red'>+</p>", "1.00",
+             "100.50", "10", "101.00", "20", "20.00"],
+            ["2317", "鴻海", "2,000", "50", "200,000", "99.00",
+             "100.00", "98.00", "99.50", "<p style='color:green'>-</p>", "0.50",
+             "99.00", "5", "99.50", "5", "10.00"],
+        ]
+
+        def fake_fetch(url):
+            calls.append(url)
+            query = parse_qs(urlparse(url).query)
+            if "STOCK_DAY_ALL" in url:
+                return [{"Date": "115/12/21", "Code": "2330", "ClosingPrice": "100.00"}]
+            if "MI_INDEX" in url and query.get("date") == ["20261223"]:
+                return {"stat": "查無資料", "date": "20261223", "tables": []}
+            if "MI_INDEX" in url and query.get("date") == ["20261222"]:
+                return {
+                    "stat": "OK", "date": "20261222",
+                    "tables": [{"fields": fields, "data": rows}]
+                }
+            raise AssertionError("Unexpected URL: " + url)
+
+        primary_url = "https://openapi.twse.com.tw/v1/exchangeReport/STOCK_DAY_ALL"
+        records, data_date, url, used_rwd = fetch_twse_dated_fallback(
+            fake_fetch, "2026-12-23", "twse_price",
+            [{"Date": "115/12/21", "Code": "2330", "ClosingPrice": "100.00"}],
+            primary_url,
+        )
+        self.assertTrue(used_rwd)
+        self.assertEqual(data_date, "2026-12-22")
+        self.assertIn("date=20261222", url)
+        self.assertEqual([r["Code"] for r in records], ["2330", "2317"])
+        self.assertEqual(records[0]["Date"], "2026-12-22")
+        self.assertEqual(records[0]["TradeVolume"], "12,345")
+        self.assertEqual(records[0]["Change"], "+1.00")
+        self.assertEqual(records[1]["Change"], "-0.50")
+        self.assertEqual(len(calls), 3)
+
+    def test_valuation_fallback_maps_financial_period_and_joins_same_date_close(self):
+        previous_cwd = os.getcwd()
+        with tempfile.TemporaryDirectory() as temporary:
+            os.chdir(temporary)
+            try:
+                write_json("data/latest/twse_price.json", {
+                    "meta": {"name": "twse_price", "data_date": "2026-12-22"},
+                    "records": [{"Code": "2330", "ClosingPrice": "101.00"}],
+                })
+                calls = []
+                fields = [
+                    "證券代號", "證券名稱", "殖利率(%)", "股利年度",
+                    "本益比", "股價淨值比", "財報年/季"
+                ]
+
+                def fake_fetch(url):
+                    calls.append(url)
+                    query = parse_qs(urlparse(url).query)
+                    if "BWIBBU_d" in url and query.get("date") == ["20261223"]:
+                        return {"stat": "查無資料", "date": "20261223", "fields": [], "data": []}
+                    if "BWIBBU_d" in url and query.get("date") == ["20261222"]:
+                        return {
+                            "stat": "OK", "date": "20261222", "fields": fields,
+                            "data": [["2330", "台積電", "2.50", 114, "20.00", "5.00", "115/3"]],
+                        }
+                    raise AssertionError("Unexpected URL: " + url)
+
+                primary_url = "https://openapi.twse.com.tw/v1/exchangeReport/BWIBBU_d"
+                records, data_date, url, used_rwd = fetch_twse_dated_fallback(
+                    fake_fetch, "2026-12-23", "twse_valuation",
+                    [{"Date": "2026-12-21", "Code": "2330", "PEratio": "20.0"}],
+                    primary_url,
+                )
+                self.assertTrue(used_rwd)
+                self.assertEqual(data_date, "2026-12-22")
+                self.assertIn("date=20261222", url)
+                self.assertEqual(records[0]["Date"], "2026-12-22")
+                self.assertEqual(records[0]["ClosePrice"], "101.00")
+                self.assertEqual(records[0]["DividendYear"], "114")
+                self.assertEqual(records[0]["FiscalYearQuarter"], "2026Q3")
+                self.assertEqual(len(calls), 2)
+            finally:
+                os.chdir(previous_cwd)
+
+    def test_malformed_newer_table_is_rejected_and_primary_snapshot_is_kept(self):
+        calls = []
+        def fake_fetch(url):
+            calls.append(url)
+            query = parse_qs(urlparse(url).query)
+            if query.get("date") == ["20261223"]:
+                return {"stat": "查無資料", "date": "20261223", "tables": []}
+            if query.get("date") == ["20261222"]:
+                return {
+                    "stat": "OK", "date": "20261222",
+                    "tables": [{
+                        "fields": ["證券代號", "證券名稱", "成交股數", "成交筆數",
+                                   "成交金額", "開盤價", "最高價", "最低價", "收盤價",
+                                   "漲跌(+/-)", "漲跌價差"],
+                        "data": [["2330", "台積電", "100", "1", "10000", "99",
+                                  "101", "98"]]
+                    }]
+                }
+            raise AssertionError("Unexpected URL: " + url)
+
+        primary = [{"Date": "115/12/21", "Code": "2330", "ClosingPrice": "100.00"}]
+        primary_url = "https://openapi.twse.com.tw/v1/exchangeReport/STOCK_DAY_ALL"
+        records, data_date, url, used_rwd = fetch_twse_dated_fallback(
+            fake_fetch, "2026-12-23", "twse_price", primary, primary_url
+        )
+        self.assertFalse(used_rwd)
+        self.assertEqual(records, primary)
+        self.assertEqual(data_date, "2026-12-21")
+        self.assertEqual(url, primary_url)
+        self.assertEqual(len(calls), 2)
+
+    def test_same_date_openapi_snapshot_does_not_call_rwd(self):
+        calls = []
+        primary = [{"Date": "115/12/22", "Code": "2330", "ClosingPrice": "100.00"}]
+        records, data_date, url, used_rwd = fetch_twse_dated_fallback(
+            lambda url: calls.append(url), "2026-12-23", "twse_price",
+            primary, "https://openapi.twse.com.tw/v1/exchangeReport/STOCK_DAY_ALL"
+        )
+        self.assertFalse(used_rwd)
+        self.assertEqual(records, primary)
+        self.assertEqual(data_date, "2026-12-22")
+        self.assertEqual(calls, [])
 
 
 class StaleSnapshotProtectionTests(unittest.TestCase):

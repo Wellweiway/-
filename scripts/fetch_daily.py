@@ -216,6 +216,227 @@ def fetch_twse_t86(fetch, fetch_date):
 # JSON 讀寫
 # =========================================================
 
+def _twse_report_date(payload, query_date):
+    raw_date = payload.get("date")
+    parsed_date = parse_date(raw_date)
+    if parsed_date != query_date.isoformat():
+        raise ValueError(
+            "TWSE RWD 報表日期與查詢日期不一致：%r != %s"
+            % (raw_date, query_date.isoformat())
+        )
+    return parsed_date
+
+
+def _twse_report_rows(fields, rows, required_fields, report_name):
+    if not isinstance(fields, list) or not fields:
+        raise ValueError("%s 欄位清單缺漏" % report_name)
+    normalized_fields = [normalize_text(field) for field in fields]
+    if any(not field for field in normalized_fields):
+        raise ValueError("%s 欄位名稱空白" % report_name)
+    if len(set(normalized_fields)) != len(normalized_fields):
+        raise ValueError("%s 欄位名稱重複" % report_name)
+    missing = sorted(set(required_fields) - set(normalized_fields))
+    if missing:
+        raise ValueError("%s 缺少必要欄位：%s" % (report_name, ", ".join(missing)))
+    if not isinstance(rows, list) or not rows:
+        raise ValueError("%s 沒有資料列" % report_name)
+
+    records = []
+    seen_codes = set()
+    for index, row in enumerate(rows):
+        if not isinstance(row, (list, tuple)) or len(row) != len(normalized_fields):
+            raise ValueError("%s 第 %d 列欄位數不符，拒絕部分匯入" % (report_name, index + 1))
+        record = dict(zip(normalized_fields, row))
+        code = normalize_text(record.get("證券代號"))
+        if not code:
+            raise ValueError("%s 第 %d 列缺少證券代號" % (report_name, index + 1))
+        if code in seen_codes:
+            raise ValueError("%s 證券代號重複：%s" % (report_name, code))
+        seen_codes.add(code)
+        records.append(record)
+    return records
+
+
+def _twse_price_records(payload, query_date):
+    if not isinstance(payload, dict) or normalize_text(payload.get("stat")).upper() != "OK":
+        raise ValueError("TWSE MI_INDEX 尚無有效資料：%r" % (
+            payload.get("stat") if isinstance(payload, dict) else type(payload).__name__
+        ))
+    report_date = _twse_report_date(payload, query_date)
+    tables = payload.get("tables")
+    if not isinstance(tables, list) or not tables:
+        raise ValueError("TWSE MI_INDEX tables 缺漏")
+
+    required = {
+        "證券代號", "證券名稱", "成交股數", "成交筆數", "成交金額",
+        "開盤價", "最高價", "最低價", "收盤價", "漲跌(+/-)", "漲跌價差"
+    }
+    selected = None
+    selected_fields = None
+    for table in tables:
+        if not isinstance(table, dict):
+            continue
+        fields = table.get("fields")
+        if not isinstance(fields, list):
+            continue
+        normalized = [normalize_text(field) for field in fields]
+        if required.issubset(set(normalized)):
+            selected = table
+            selected_fields = normalized
+            break
+    if selected is None:
+        raise ValueError("TWSE MI_INDEX 找不到每日收盤行情欄位表")
+
+    raw_records = _twse_report_rows(
+        selected_fields, selected.get("data"), required, "TWSE 每日收盤行情"
+    )
+    records = []
+    for row in raw_records:
+        direction = re.sub(r"<[^>]*>", "", str(row.get("漲跌(+/-)") or ""))
+        direction = normalize_text(direction)
+        delta = normalize_text(row.get("漲跌價差"))
+        compact_delta = delta.replace(",", "").strip()
+        if direction in ("+", "-") and re.fullmatch(r"(?:[0-9]+(?:\\.[0-9]*)?|\\.[0-9]+)", compact_delta):
+            magnitude = compact_delta.lstrip("+-")
+            change = ("-" if direction == "-" else "+") + magnitude
+        else:
+            change = delta
+
+        records.append({
+            "Date": report_date,
+            "Code": normalize_text(row.get("證券代號")),
+            "Name": normalize_text(row.get("證券名稱")),
+            "TradeVolume": normalize_text(row.get("成交股數")),
+            "Transaction": normalize_text(row.get("成交筆數")),
+            "TradeValue": normalize_text(row.get("成交金額")),
+            "OpeningPrice": normalize_text(row.get("開盤價")),
+            "HighestPrice": normalize_text(row.get("最高價")),
+            "LowestPrice": normalize_text(row.get("最低價")),
+            "ClosingPrice": normalize_text(row.get("收盤價")),
+            "Change": change,
+        })
+    return records
+
+
+def _twse_fiscal_period(value):
+    period = normalize_text(value)
+    match = re.fullmatch(r"([0-9]{3,4})\\s*[/.-]\\s*([1-4])", period)
+    if match:
+        year = int(match.group(1))
+        if len(match.group(1)) == 3:
+            year += 1911
+        return "%dQ%d" % (year, int(match.group(2)))
+    match = re.fullmatch(r"([0-9]{4})\\s*[Qq]\\s*([1-4])", period)
+    if match:
+        return "%dQ%d" % (int(match.group(1)), int(match.group(2)))
+    return period
+
+
+def _twse_valuation_records(payload, query_date):
+    if not isinstance(payload, dict) or normalize_text(payload.get("stat")).upper() != "OK":
+        raise ValueError("TWSE BWIBBU_d 尚無有效資料：%r" % (
+            payload.get("stat") if isinstance(payload, dict) else type(payload).__name__
+        ))
+    report_date = _twse_report_date(payload, query_date)
+    required = {
+        "證券代號", "證券名稱", "殖利率(%)", "股利年度",
+        "本益比", "股價淨值比", "財報年/季"
+    }
+    raw_records = _twse_report_rows(
+        payload.get("fields"), payload.get("data"), required, "TWSE BWIBBU_d"
+    )
+
+    price_by_code = {}
+    quote_snapshot = read_json("data/latest/twse_price.json")
+    if isinstance(quote_snapshot, dict):
+        quote_meta = quote_snapshot.get("meta")
+        quote_rows = quote_snapshot.get("records")
+        if (
+            isinstance(quote_meta, dict)
+            and quote_meta.get("data_date") == report_date
+            and isinstance(quote_rows, list)
+        ):
+            for quote in quote_rows:
+                if isinstance(quote, dict):
+                    code = normalize_text(quote.get("Code"))
+                    if code:
+                        price_by_code[code] = normalize_text(quote.get("ClosingPrice"))
+
+    records = []
+    for row in raw_records:
+        code = normalize_text(row.get("證券代號"))
+        close_price = normalize_text(row.get("收盤價"))
+        if not close_price:
+            close_price = price_by_code.get(code, "")
+        records.append({
+            "Date": report_date,
+            "Code": code,
+            "Name": normalize_text(row.get("證券名稱")),
+            "ClosePrice": close_price,
+            "DividendYield": normalize_text(row.get("殖利率(%)")),
+            "DividendYear": normalize_text(row.get("股利年度")),
+            "PEratio": normalize_text(row.get("本益比")),
+            "PBratio": normalize_text(row.get("股價淨值比")),
+            "FiscalYearQuarter": _twse_fiscal_period(row.get("財報年/季")),
+        })
+    return records
+
+
+def fetch_twse_dated_fallback(fetch, fetch_date, dataset_name, primary_records, primary_url):
+    """
+    若 TWSE OpenAPI 落後，回查最近 8 個日曆日的官方 RWD 日期報表。
+    只有整張表的欄位、代號、列長度及報表日期全部有效，且日期晚於
+    OpenAPI 快照時才採用；否則保留 OpenAPI 原始資料。
+    """
+    if dataset_name not in ("twse_price", "twse_etf_price", "twse_valuation"):
+        raise ValueError("不支援的 TWSE 日期備援資料集：%s" % dataset_name)
+    if not isinstance(primary_records, list) or not primary_records:
+        return primary_records, None, primary_url, False
+
+    primary_dates = {
+        parse_date(get_field(record, "Date"))
+        for record in primary_records
+        if isinstance(record, dict)
+    }
+    if len(primary_dates) != 1 or None in primary_dates:
+        # Preserve the original response so the standard strict date validator
+        # rejects it instead of masking a malformed OpenAPI snapshot.
+        return primary_records, None, primary_url, False
+    primary_date = next(iter(primary_dates))
+
+    today = datetime.strptime(fetch_date, "%Y-%m-%d").date()
+    for offset in range(8):
+        query_date = today - timedelta(days=offset)
+        if query_date.isoformat() <= primary_date:
+            break
+        ymd = query_date.strftime("%Y%m%d")
+        if dataset_name == "twse_valuation":
+            url = (
+                "https://www.twse.com.tw/rwd/zh/afterTrading/BWIBBU_d"
+                "?date=%s&selectType=ALL&response=json" % ymd
+            )
+        else:
+            url = (
+                "https://www.twse.com.tw/rwd/zh/afterTrading/MI_INDEX"
+                "?date=%s&type=ALLBUT0999&response=json" % ymd
+            )
+        try:
+            payload = fetch(url)
+            if dataset_name == "twse_valuation":
+                records = _twse_valuation_records(payload, query_date)
+            else:
+                records = _twse_price_records(payload, query_date)
+            if not records:
+                raise ValueError("TWSE RWD 報表轉換後沒有紀錄")
+            return records, query_date.isoformat(), url, True
+        except Exception:
+            # A missing report, incomplete table or mismatched response date
+            # is a rejected candidate. Try the next older calendar day.
+            continue
+
+    return primary_records, primary_date, primary_url, False
+
+
 def read_json(path):
     try:
         with open(path, encoding="utf-8") as f:
@@ -615,10 +836,20 @@ def process(cfg, whitelists, fetch_date, now_iso, first_seen, fetch):
 
     try:
 
-        # TWSE T86 使用官方 RWD JSON，需把欄位陣列轉成一般紀錄。
+        # TWSE T86 使用官方 RWD JSON；個股價格／估值在 OpenAPI 落後時，
+        # 以同一官方日期報表補齊，避免只更新價格或只更新估值。
         if cfg["name"] == "twse_institutional":
             raw, dd, url = fetch_twse_t86(fetch, fetch_date)
             st["url"] = url
+        elif cfg["name"] in ("twse_price", "twse_etf_price", "twse_valuation"):
+            primary_records = fetch(url)
+            raw, dd, selected_url, used_rwd = fetch_twse_dated_fallback(
+                fetch, fetch_date, cfg["name"], primary_records, url
+            )
+            url = selected_url
+            st["url"] = selected_url
+            if used_rwd:
+                st["note"] = "OpenAPI 尚未發布最新交易日，已改用證交所官方指定日期 RWD 報表"
         else:
             raw = fetch(url)
             dd = None
@@ -981,6 +1212,12 @@ def main(fetch=fetch_json):
 
     whitelists = {}
     results = []
+    request_cache = {}
+
+    def cached_fetch(url):
+        if url not in request_cache:
+            request_cache[url] = fetch(url)
+        return request_cache[url]
 
     for cfg in DATASETS:
 
@@ -990,7 +1227,7 @@ def main(fetch=fetch_json):
             fetch_date,
             now.isoformat(),
             first_seen,
-            fetch
+            cached_fetch
         )
 
         # 公司名單失敗時沿用舊名單
@@ -1045,7 +1282,7 @@ def main(fetch=fetch_json):
                 path,
                 key,
                 code,
-                fetch
+                cached_fetch
             )
         )
 
